@@ -9,6 +9,18 @@ export async function buildWorkshop(check){
  const root=fileURLToPath(new URL('../',import.meta.url));
  const file=root+'workshop.js';
  const result=await build({absWorkingDir:root,entryPoints:['engine/atelier/entry.js'],bundle:true,
+  // The iframe only needs the default pole labels. Derive them at build
+  // time without duplicating the full diction, corpora and chains.
+  plugins:[{name:'condition-poles',setup(plugin){
+   plugin.onResolve({filter:/tag-system\/builtin\.json$/},args=>{
+    if(args.importer!==root+'engine/condition-engine.mjs')return;
+    return {path:'labels',namespace:'condition-poles'};
+   });
+   plugin.onLoad({filter:/.*/,namespace:'condition-poles'},async()=>{
+    const {poles}=JSON.parse(await readFile(root+'data/tag-system/builtin.json','utf8'));
+    return {contents:JSON.stringify({poles:poles.map(({label})=>({label}))}),loader:'json'};
+   });
+  }}],
   platform:'browser',loader:{'.css':'text'},target:'chrome110',format:'iife',globalName:'workbench',
   legalComments:'inline',charset:'utf8',minifyWhitespace:true,write:false});
  const license=await readFile(root+'node_modules/yaml/LICENSE','utf8');

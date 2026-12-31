@@ -8,6 +8,7 @@
 | 当初为什么这样选，哪些体验应当留下 | [设计思路](design.md) |
 | 从工坊改一个值，到图鉴、正文和实际请求，经过哪些入口 | [框架结构](structure.md) |
 | 世界、数据库、调度、创作和扩展怎样一起验收 | [重构蓝图](blueprint.md) |
+| 一维门槛、多维画像和四极如何共用，哪些记忆能参与匹配 | [标签、维度与召回](dimensions.md) · [渡口样书](../examples/ferry-dimensions.worldbook.json) |
 | 哪一份文件放原文、玩法选项或某张表的某一栏 | [分类型母版](../masters/README.md) |
 | 去哪里找曾经讨论过的细节、反例和验证用例 | [旧手册原件索引](sources.md) |
 | 哪些内容还没移交，何时可以停写旧手册 | [替代与回退](transition.md) |
@@ -20,6 +21,7 @@
 
 ```sh
 python3 tools/master-files.py --check
+node tools/architecture/master-forms.mjs --review
 node tools/architecture/master-forms.mjs --key '库.T_STATIC_ITEMS_SKILLS.material'
 node --test tests/table-map.test.js
 ```

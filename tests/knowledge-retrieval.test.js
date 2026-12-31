@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {bindKnowledgeRetrieval,retrievalDataReader} from '../engine/knowledge-retrieval.mjs'
+import {createTagSpace} from '../engine/tag-space.mjs'
+import {createDimensions} from '../engine/dimensions.mjs'
 
 const scope={world_ref:'w',session_ref:'s',branch_ref:'b',target:'object',channel:'desk'}
 const cue=(id,...terms)=>({id,terms,points:30})
@@ -11,13 +13,13 @@ const b={...a,key:'flavor',level:3,parent:a.key,rate:50,cap:30,cues:[cue('local'
  when:{all:[{stat:'remaining',min:1},{tag:'pair.active',min:3},{pole:'戒备',min:80},{pole:'迂回',min:70}]}}
 const question='柜台的设备怎么返还'
 const none={items:[],text:''}
-function setup(rules=[a,b]){
+function setup(rules=[a,b],registry={}){
  const f={...scope,actor:'a',recipient:'a',purpose:'self',now:20,revision:3}
  const grants={allowed:true,revoked:false,self:true,clearance:3,stat:{visits:1},flags:{verified:true,suspended:false}}
  const data={stat:{remaining:1},tag:{'pair.active':3},pole:{戒备:80,迂回:70}}
  const log=[],block={},inputs={},bodies={balance:'已确认',flavor:'下一步'}
  function proof(key){return {...f,version:7,key}}
- const host={rules,registry:{stats:['visits','remaining'],axes:['x','y','z','w']},frame:()=>f,
+ const host={rules,registry:{stats:['visits','remaining'],axes:['x','y','z','w'],...registry},frame:()=>f,
   access:key=>{log.push('g:'+key);return {...proof(key),...grants,...block[key]}},
   facts:key=>{log.push('f:'+key);return {...proof(key),...data,...inputs[key]}},
   material:key=>{log.push('m:'+key);return bodies[key]}}
@@ -142,4 +144,117 @@ test('diagnostic faults reveal no payload and a new request honors new permissio
  assert.deepEqual(report,{retrieval:{stage:'error',code:'RETRIEVAL_DIAGNOSTIC'}})
  s.ask();assert.deepEqual(s.grants,before)
  s.grants.self=false;assert.deepEqual(s.ask(),none)
+})
+
+const dimensions=createDimensions([
+ {id:'climate.fog',label:'雾',aliases:['雾度'],min:-50,max:100},
+ {id:'scent',label:'气味',min:0,max:1}
+])
+const tag='memory.rain'
+const rain=dimensions.compile({雾度:{target:-10,radius:20,weight:3},气味:{min:0.5}})
+const catalog=(profile=rain)=>({dimensions,profiles:new Map([[tag,profile]])})
+const readings=(fog=-10,scent=1)=>({'climate.fog':fog,scent})
+
+test('a registered single-dimension tag can narrow a memory without a coordinate group',()=>{
+ const space=createTagSpace({dimensions:[{id:'wind',label:'风速',min:0,max:40}],
+  tags:[{id:'pier',label:'宜渡',profile:{风速:{max:8}}}]})
+ const s=setup([{...a,dimension:{tag:'pier',min:70}}],space)
+ s.data.dimension={wind:8}
+ assert.equal(s.ask().text,'已确认')
+ s.data.dimension={wind:9}
+ assert.deepEqual(s.ask(),none)
+ delete s.data.dimension
+ assert.deepEqual(s.ask(),none)
+})
+test('arbitrary dimensions can narrow or re-rank only independently supported memories',()=>{
+ const x={...a,group:'scene',dimension:{tag,min:62,boost:20}},y={...a,key:'another',group:'scene'}
+ const s=setup([x,y],catalog())
+ s.bodies.another='默认'
+ assert.equal(s.ask().text,'默认')
+ s.data.dimension=readings(0) // 62.5% fit, 12 extra points
+ assert.deepEqual(s.ask().items,[{key:'balance',score:72,inherited:0}])
+ s.data.dimension=readings(1)
+ assert.equal(s.ask().text,'默认')
+ s.data.dimension=readings()
+ assert.equal(s.ask().items[0].score,80)
+ const plain=setup([{...a,dimension:{tag,min:100}}],catalog())
+ plain.data.dimension=readings()
+ assert.equal(plain.ask().items[0].score,60)
+ plain.data.dimension=readings(-10,0)
+ assert.deepEqual(plain.ask(),none)
+ const fallback=setup([x,{...y,priority:x.priority+1}],catalog())
+ fallback.bodies.another='优先'
+ fallback.data.dimension=readings()
+ assert.equal(fallback.ask().items[0].key,'another')
+})
+
+test('priority, access, factual conditions, negative cues and lexical thresholds cannot be bought with a tag',()=>{
+ const calls=[],tracked={ids:rain.ids,score:values=>{calls.push(Object.keys(values));return rain.score(values)}}
+ const rule={...a,when:{stat:'remaining',min:1},dimension:{tag,boost:100}}
+ const s=setup([rule],catalog(tracked))
+ s.data.dimension={...readings(),unrelated:100}
+ s.grants.revoked=true
+ assert.deepEqual(s.ask(),none);assert.deepEqual(s.log,['g:balance'])
+ s.grants.revoked=false
+ s.data.stat.remaining=0
+ assert.deepEqual(s.ask(),none)
+ s.data.stat.remaining=1
+ for(const q of ['设备','设备。返还','假设'+question])assert.deepEqual(s.ask(q),none)
+ const high=setup([{...rule,threshold:61}],catalog(tracked))
+ high.data.dimension=readings()
+ assert.deepEqual(high.ask(),none)
+ assert.deepEqual(calls,[])
+ assert.equal(s.ask().items[0].score,100)
+ assert.deepEqual(calls,[['climate.fog','scent']])
+})
+
+test('a missing dimension is not a weak fit, even at zero or under negation',()=>{
+ for(const options of [{dimension:{tag,min:0}},{dimension:{tag,boost:50}},{when:{not:{profile:tag,min:1}}}]){
+  const s=setup([{...a,...options}],catalog())
+  s.data.profile={[tag]:100}
+  let invoked=false
+  for(const values of [undefined,{},readings('-10'),readings(Infinity),readings(-51),readings(0,null),
+    {'climate.fog':0},{雾度:-10,scent:1},Object.create(readings()),{'climate.fog':0,get scent(){invoked=true;return 1}}]){
+   s.data.dimension=values
+   assert.deepEqual(s.ask(),none)
+  }
+  assert.equal(invoked,false)
+  assert.ok(!s.log.includes('m:balance'))
+  s.data.dimension=readings(-10,0)
+  assert.equal(s.ask().items[0].score,60)
+ }
+})
+
+test('dimension matches never seed a child or propagate extra points down a chain',()=>{
+ const root={...a,dimension:{tag,boost:60}}
+ const s=setup([root,{...b,cap:90,threshold:61}],catalog())
+ s.data.dimension=readings()
+ assert.deepEqual(s.ask().items,[{key:'balance',score:100,inherited:0}])
+ const t=setup([root,{...b,cap:90,dimension:{tag,min:80,boost:15}}],catalog())
+ t.data.dimension=readings()
+ assert.deepEqual(t.ask().items[1],{key:'flavor',score:75,inherited:30})
+ t.inputs.flavor={dimension:readings(0)}
+ assert.equal(t.ask().items.length,1)
+})
+
+test('readings cannot install a profile, bypass registry validation or keep a stale ticket alive',async()=>{
+ const rule={...a,dimension:{tag,boost:20}}
+ for(const d of [{tag},{tag,min:-1},{tag,min:101},{tag,boost:0},{tag,boost:10.5},{tag,boost:101},
+  {tag,min:10,target:0},{tag:'missing',min:1},null]){
+  assert.throws(()=>setup([{...a,dimension:d}],catalog()))
+ }
+ assert.throws(()=>setup([rule]))
+ assert.throws(()=>setup([rule],catalog({ids:['未登记'],score:()=>100})))
+ assert.throws(()=>setup([{...a,requires:[{profile:tag,min:1}]}],catalog()))
+ const s=setup([rule],catalog())
+ s.data.dimension=readings()
+ const run=bindKnowledgeRetrieval(s.host)
+ const ticket=run.prepare(question,80)
+ s.data.dimension=readings(0)
+ assert.deepEqual(ticket.take(),none)
+ const next=run.prepare(question,80)
+ s.host.registry.profiles.delete(tag)
+ assert.deepEqual(next.take(),none)
+ assert.deepEqual((await retrievalDataReader(s.ask)()).retrieval,
+  {code:'RETRIEVAL_SUMMARY',stage:'empty',selected:0,units:0})
 })

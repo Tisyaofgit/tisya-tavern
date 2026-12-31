@@ -1,0 +1,58 @@
+{
+  "entries": {
+    "0": {
+      "uid": 0,
+      "displayIndex": 0,
+      "content": "@tisya/1\n@define 渡口\n@package sample.ferry {\"version\":\"1.0.0\"}\n@dimension tide {\"label\":\"潮高\",\"aliases\":[\"潮位\"],\"min\":-50,\"max\":150,\"unit\":\"厘米\"}\n@dimension wind {\"label\":\"风速\",\"min\":0,\"max\":80,\"unit\":\"米每秒\"}\n@tag ferry.calm {\"label\":\"宜渡\",\"profile\":{\"潮位\":{\"target\":40,\"radius\":20,\"weight\":3},\"风速\":{\"max\":8}}}\n@macro 水尺 {\"table\":\"T_DYN_GLOBAL_GAUGES\",\"subject\":\"record\",\"recordId\":\"tide\",\"field\":\"value\",\"mode\":\"value\"}\n@macro 风表 {\"table\":\"T_DYN_GLOBAL_GAUGES\",\"subject\":\"record\",\"recordId\":\"wind\",\"field\":\"value\",\"mode\":\"value\"}\n@locate 合宜 {\"profile\":\"宜渡\",\"values\":{\"tide\":\"水尺\",\"wind\":\"风表\"}}",
+      "comment": "渡口",
+      "disable": false,
+      "key": [],
+      "keysecondary": [],
+      "constant": false,
+      "selective": true,
+      "selectiveLogic": 0,
+      "order": 100,
+      "position": 0,
+      "excludeRecursion": true,
+      "preventRecursion": true,
+      "probability": 100,
+      "useProbability": true
+    },
+    "1": {
+      "uid": 1,
+      "displayIndex": 1,
+      "content": "@tisya/1\n@entry 开渡\n@when {\"macro\":\"合宜\",\"compare\":\"gte\",\"value\":\"70\"}\n---\n船夫用脚跟把跳板往岸上送了半尺，朝候船棚里招了招手。",
+      "comment": "开渡",
+      "disable": false,
+      "key": [],
+      "keysecondary": [],
+      "constant": false,
+      "selective": true,
+      "selectiveLogic": 0,
+      "order": 100,
+      "position": 0,
+      "excludeRecursion": true,
+      "preventRecursion": true,
+      "probability": 100,
+      "useProbability": true
+    },
+    "2": {
+      "uid": 2,
+      "displayIndex": 2,
+      "content": "@tisya/1\n@entry 候渡\n@when {\"macro\":\"合宜\",\"compare\":\"lt\",\"value\":\"70\"}\n---\n船夫把缆绳又绕了一圈。岸上的茶摊多摆了两条板凳。",
+      "comment": "候渡",
+      "disable": false,
+      "key": [],
+      "keysecondary": [],
+      "constant": false,
+      "selective": true,
+      "selectiveLogic": 0,
+      "order": 100,
+      "position": 0,
+      "excludeRecursion": true,
+      "preventRecursion": true,
+      "probability": 100,
+      "useProbability": true
+    }
+  }
+}

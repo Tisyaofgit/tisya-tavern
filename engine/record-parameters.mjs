@@ -13,6 +13,7 @@ const known=(type,v)=>{
 };
 export function comparisonType(m,fieldType){
  if(m?.mode==='membership')return 'boolean';
+ if(m?.mode==='bookReading')return m.type;
  if(m?.mode==='bookState')return 'string';
  if(m?.mode==='calendar')return m.output==='label'?'string':'number';
  if(m?.mode==='effective')return 'number';

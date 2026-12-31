@@ -47,12 +47,12 @@ function compileBook(module){
  for(const {machine} of states)if(machine)for(const when of machine.whens)tests.push({when,enabled:true});
  const sources=triggerSources(tests,config.rules);
  const {position,key:identity,version,stamp,projection,formats}=module;
- return {entries,pools,config,formats,sources,states,position,key:identity,version,stamp,projection,
+ return {entries,pools,config,formats,sources,states,readings:module.readings,position,key:identity,version,stamp,projection,
   providers:[...module.visible].map(record=>record.key)};
 }
 export function compileWorldbooks(sources,definitions){
  const parsed=[],counts={books:0,definitions:0,entries:0,pools:0,items:0,macros:0,rules:0,
-  packages:0,dependencies:0,calendars:0,formulas:0,forms:0,types:0,assignments:0,states:0,tables:0,fields:0,skins:0,builtins:0};
+  packages:0,dependencies:0,calendars:0,formulas:0,forms:0,types:0,assignments:0,states:0,tables:0,fields:0,skins:0,builtins:0,tags:0,axes:0,dimensions:0,locates:0};
  for(const source of sources){
   if(!source.entries.some(row=>isProgramEntry(row)&&row.disable!==true))continue;
   const book=parseWorldbookProgram(source);
@@ -85,7 +85,7 @@ async function project(book,scope,stats,shared,turn){
  const {snapshot,playerBinding}=scope;
  const projected=book.projection(snapshot);
  const source=projected===snapshot?shared.source:recordFrameCache(projected,playerBinding).source;
- const cache={source,cells:shared.cells,tests:new Map(),bookStates:new Map()};
+ const cache={source,cells:shared.cells,tests:new Map(),bookStates:new Map(),readings:book.readings,measured:new Map(),readingStats:stats};
  const edition=openBookEdition(book,snapshot.state.runtime);
  for(const {owner,name,machine} of book.states){
   const saved=machine&&edition.labels.get(name);
@@ -197,7 +197,7 @@ function validateReceipt(receipt,operationId,ref){
 // invokes the draw closure inside it. A preview / swipe has no new chance.
 export async function deliverWorldbooks(program,scope){
  const {snapshot,lineage,messages,type,current,commit}=scope;
- const stats={...program.counts,eligible:0,unknown:0,selected:0,draws:0,replayed:0,committed:0,steps:0,transitions:0,blocked:0,upgrades:0};
+ const stats={...program.counts,eligible:0,unknown:0,selected:0,draws:0,replayed:0,committed:0,steps:0,transitions:0,blocked:0,upgrades:0,measured:0,unresolved:0};
  const guard=()=>{if(!current()||!lineage)stale();};
  guard();
  const ref=turnReference(lineage,messages,type),operationId='worldbook-program:'+ref;

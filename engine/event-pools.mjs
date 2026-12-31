@@ -50,8 +50,9 @@ export function compilePools(source,{registry,actors={},slots={},stats=[],calcul
  shape(definition,'id pools')
  guard(validKey(definition.id)&&Array.isArray(definition.pools)&&definition.pools.length>0)
  let size=0
- const tag=k=>{guard(validTag(k)&&registry?.tags?.has(k),'POOL_TAG');requiredTags.add(k)}
- const checkGate=when=>{validateCondition(when,{actors,slots,stats});validateGateTags(when,tag)}
+ const tag=k=>{guard(validTag(k)&&registry?.tags?.has(k)&&(!registry.space||registry.space.resolveTag(k)===k),'POOL_TAG');requiredTags.add(k)}
+ const gates={actors,slots,stats,tagSpace:registry?.space,dimensions:registry?.space?.dimensions,profiles:registry?.space?.profiles}
+ const checkGate=when=>{validateCondition(when,gates);validateGateTags(when,tag)}
  for(const p of definition.pools){
   shape(p,'id title mode tags match when items')
   guard(validKey(p.id)&&name(p.title)&&!pools.has(p.id)&&modeSet.includes(p.mode)&&['any','all'].includes(p.match??'any'),'POOL_ID')
@@ -66,7 +67,7 @@ export function compilePools(source,{registry,actors={},slots={},stats=[],calcul
    guard(validKey(item.id)&&name(item.title)&&!ids.has(item.id),'POOL_ENTRY')
    ids.add(item.id);size++
    if(own(item,'when'))checkGate(item.when)
-   if(own(item,'prefer')){validateVector(item.prefer);validateGateTags({similar:item.prefer},tag)}
+   if(own(item,'prefer')){validateVector(item.prefer,registry?.space);validateGateTags({similar:item.prefer},tag)}
    if(own(item,'slot'))guard(own(slots,item.slot),'POOL_SLOT')
    for(const k of ['weightFormula','scoreFormula'])if(own(item,k))guard(calculations?.has(item[k]),'POOL_FORMULA')
    if(own(item,'window'))guard(Array.isArray(item.window)&&item.window.length===2&&item.window.every(x=>int(x))&&item.window[0]!==item.window[1],'POOL_WINDOW')
@@ -92,14 +93,14 @@ export function compilePools(source,{registry,actors={},slots={},stats=[],calcul
   let order=0
   for(const p of matched){
    if(p.match==='all'&&!p.tags.every(k=>ctx.tag[k]>0))continue
-   if(decide(p.when,ctx).value!==true)continue
+   if(decide(p.when,ctx,gates).value!==true)continue
    for(const item of p.items){
     const id=ref(p.id,item.id)
     if(allowed(p.id,item.id)!==true)continue
     const {dayStart,opens,end}=windowFor(item,ctx),minutes=item.minutes??0
     const prev=read(id),slot=item.slot?ctx.slot?.[item.slot]:null
     const stop=code=>blocked.push({id,code})
-    const condition=decide(item.when,ctx).value
+    const condition=decide(item.when,ctx,gates).value
     if(condition!==true){stop(condition===false?'POOL_CONDITION':'POOL_UNKNOWN');continue}
     if(item.slot&&!Number.isFinite(slot)){stop('POOL_UNKNOWN');continue}
     if(ctx.now<opens||ctx.now>=end||ctx.now+minutes>end){stop('POOL_TIME');continue}

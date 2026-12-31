@@ -1,6 +1,6 @@
 // Read-only, one trusted host frame per turn. No text, rule or search result
 // may supply its own viewer, clearance, confirmation or recipient.
-import {evidenceValue as truth,validateCondition,validKey} from './condition-engine.mjs'
+import {compileProfileScore,evidenceValue as truth,validateCondition,validKey} from './condition-engine.mjs'
 import {coordinateMatch} from './tag-system.mjs'
 import {digest} from './common.mjs'
 import {precedence} from './timeline.mjs'
@@ -22,11 +22,25 @@ function words(xs,max=64){
  check(list(xs,max)&&xs.every(x=>text(x)&&x.length<=96))
  return [...new Set(xs.map(clean))]
 }
+// dimension: {tag, min?, boost?}. Only the host can register the scorer.
+// Unknown blocks this candidate even for min:0 or a boost-only rule.
+function dimensionBonus(spec,registry){
+ check(exact(spec,['tag','min','boost'])&&text(spec.tag)&&(own(spec,'min')||own(spec,'boost'))&&
+  (!own(spec,'min')||int(spec.min,100))&&(!own(spec,'boost')||int(spec.boost,100)&&spec.boost>0))
+ const {tag,min=0,boost=0}=spec,{dimensions,profiles}=registry
+ const read=compileProfileScore(tag,registry),profile=profiles.get(tag)
+ return facts=>{
+  // A disabled or replaced definition requires a fresh binding.
+  if(registry.dimensions!==dimensions||registry.profiles?.get(tag)!==profile)return null
+  const score=read(facts)
+  return score==null||score<min?null:Math.floor(score*boost/100)
+ }
+}
 function compile(rules,registry){
  check(list(rules,4096))
  const byKey=new Map(),dictionary=new Map()
  for(const r of structuredClone(rules)){
-  check(exact(r,['key','scope','from','until','version','level','requires','when','profile','cues','exclude','threshold','priority','group','parent','rate','cap']))
+  check(exact(r,['key','scope','from','until','version','level','requires','when','profile','dimension','cues','exclude','threshold','priority','group','parent','rate','cap']))
   check(validKey(r.key)&&!byKey.has(r.key)&&exact(r.scope,domain)&&domain.every(k=>text(r.scope[k])))
   check(int(r.from)&&(!own(r,'until')||int(r.until)&&r.until>r.from)&&int(r.version)&&int(r.level,99))
   check(int(r.priority,100)&&int(r.threshold,100)&&r.threshold>0&&(!own(r,'group')||validKey(r.group)))
@@ -37,6 +51,7 @@ function compile(rules,registry){
    check(own(c,'stat')||own(c,'flag'))
   }
   if(own(r,'when'))validateCondition(r.when,registry)
+  if(own(r,'dimension'))r.bonus=dimensionBonus(r.dimension,registry)
   if(own(r,'profile')){
    const p=r.profile
    check(exact(p,['center','radius','min'])&&p.center&&p.radius&&int(p.min,100)&&p.min>=25)
@@ -77,6 +92,7 @@ function compile(rules,registry){
 }
 function matches(profile,x){
  if(!profile)return true
+ if(!own(x,'pole'))return false
  const keys=Object.keys(profile.center)
  if(!keys.every(k=>own(x.pole,k)&&Number.isFinite(x.pole[k])&&x.pole[k]>=0&&x.pole[k]<=100))return false
  const m=coordinateMatch({...profile,min_known_axes:keys.length},x.pole)
@@ -138,12 +154,23 @@ export function bindKnowledgeRetrieval({rules,registry={},frame,access,facts,mat
       !int(g.clearance,99)||g.clearance<r.level||g[f.purpose]!==true||
       f.recipient!==f.actor&&(g.recipientAllowed!==true||g.relay!==true))continue
     if(!r.requires.every(c=>truth(c,g)===true))continue
-    const x={...facts(r.key,f)}
-    if(!same(x,f,binding)||x.key!==r.key||x.version!==r.version||r.when&&truth(r.when,x)!==true||!matches(r.profile,x))continue
+    // Do not spread facts: that could invoke a getter for an unrelated or
+    // unauthorized reading before either the scope or evidence is checked.
+    const x=facts(r.key,f)
+    if(!same(x,f,binding)||!own(x,'key')||x.key!==r.key||!own(x,'version')||x.version!==r.version||
+      r.when&&truth(r.when,x,registry)!==true||!matches(r.profile,x))continue
     const hit=rank(r,q,sentences,accepted.get(r.parent))
-    if(hit)winners.push(hit)
+    if(!hit)continue
+    if(r.bonus){
+     const extra=r.bonus(x)
+     if(extra==null)continue
+     // Rank only after independent textual support. Descendants borrow
+     // the unboosted evidence score, never their ancestor's affinity.
+     hit.match=Math.min(100,hit.score+extra)
+    }
+    winners.push(hit)
    }
-   for(const {rule:r,score,inherited,seen,spans,sentence}of winners.sort(precedence)){
+   for(const {rule:r,match,score,inherited,seen,spans,sentence}of winners.sort(precedence)){
     if(!budget)break
     if(r.group&&groups.has(r.group))continue
     const body=material(r.key,f)
@@ -152,7 +179,7 @@ export function bindKnowledgeRetrieval({rules,registry={},frame,access,facts,mat
     if(line.length>budget)continue
     budget-=line.length
     out.text+=line
-    out.items.push({key:r.key,score,inherited})
+    out.items.push({key:r.key,score:match,inherited})
     bodies.add(clean(body))
     if(r.group)groups.add(r.group)
     accepted.set(r.key,{score,seen,spans,sentence})

@@ -76,6 +76,8 @@ test('broken declarations fail review without treating registry namespaces as ta
 });
 
 import {compareMaster,section,keyIndex,unionState,writeRows} from '../tools/architecture/master-forms.mjs';
+import {indexEvidence} from '../tools/architecture/master-evidence.mjs';
+import {projectionEvidence} from '../tools/architecture/master-projections.mjs';
 import {checkViewSources} from '../tools/architecture/master-views.mjs';
 import {tableGuide} from '../tools/architecture/table-guide.mjs';
 
@@ -125,8 +127,11 @@ test('the master union is temporary, preserves primary rows and selects emitted 
  assert.doesNotMatch(guide,/undefined|PRIVATE_CANARY/);
 });
 
+let audited;
+const audit=()=>audited??=compareMaster();
+
 test('typed master files reproduce the pinned edition and keep runtime additions separate',()=>{
- const {errors,summary,outside,index}=compareMaster();
+ const {errors,summary,outside,index}=audit();
  assert.deepEqual(errors,[]);
  assert.deepEqual([summary.views,summary.keys,summary.schemas,summary.columns,summary.sheets,summary.writeRows],
   [472,6255,231,3481,127,1687]);
@@ -135,4 +140,65 @@ test('typed master files reproduce the pinned edition and keep runtime additions
  assert.ok(outside.some(t=>t.id==='X_EVENT_POOL_USAGE'));
  assert.ok(!index.some(t=>t.table==='X_EVENT_POOL_USAGE'));
  assert.equal(index.find(t=>t.code==='库.T_STATIC_ITEMS_SKILLS.material').foundation,'tisya.assets');
+});
+
+test('independent consumers prove scoped uses without granting write rows or borrowing sibling fields',()=>{
+ const {index,summary,review}=audit();
+ const traced=index.filter(f=>f.evidence),find=code=>traced.find(f=>f.code===code);
+ assert.deepEqual(summary.evidence,{product:79,master:168,review:9,writeRows:0});
+ assert.equal(summary.controlProbe,12);
+ assert.equal(summary.direct,6078);
+ assert.equal(summary.masterOnly,177);
+ assert.equal(traced.length,256);
+ for(const row of traced){
+  assert.equal(row.row,'');
+  assert.equal(row.verified,row.evidence.scope==='product');
+  assert.equal(row.evidence.source.startsWith('masters/'),row.evidence.scope==='master');
+ }
+ assert.equal(find('心事.实例.hist').evidence.kind,'instance');
+ assert.equal(find('此刻.自建.empty').evidence.via,'normalizeJourneyStatusProfile');
+ assert.equal(find('扩展.来源.postChars\\.min').evidence.via,'compileSourceGroups');
+ assert.equal(find('扩展.danmaku.at').evidence.kind,'template');
+ assert.equal(find('扩展.forum.quote_floor').evidence.kind,'projection');
+ assert.equal(find('手机.handset.memo').evidence.via,'readHandset');
+ assert.deepEqual(review.map(r=>r.code).sort(),['命途.章控.evidence','扩展.theater.source','扩展.theater.access',
+  '扩展.theater.receipt','手机.handset.主控','手机.handset.对方','手机.handset.已送达','手机.handset.限用事实','手机.handset.可填空项'].sort());
+ for(const {code,reason} of review){
+  assert.ok(reason);
+  assert.equal(find(code).evidence.scope,'review');
+ }
+});
+
+test('archive-only rows trace exact reading groups and explicit inputs without certifying product coverage',()=>{
+ const rows=audit().index.filter(f=>f.evidence?.scope==='master');
+ const find=code=>rows.find(f=>f.code===code);
+ assert.equal(rows.filter(f=>f.evidence.kind==='projection').length,55);
+ assert.equal(rows.filter(f=>f.evidence.kind==='request').length,15);
+ assert.equal(rows.filter(f=>f.evidence.kind==='template').length,98);
+ assert.equal(find('档案.来历.姓名').evidence.via,'reading.cards');
+ assert.equal(find('资料.场次.语料').evidence.via,'project_rows');
+ assert.equal(find('资料.场次.任务').evidence.via,'fields');
+ const fixture={...find('档案.来历.姓名'),label:'姓名'};
+ for(const invalid of [{row:'1'},{gate:'PRIVATE_CANARY'},{code:'档案.来历.同名'}])
+  assert.throws(()=>projectionEvidence([{...fixture,...invalid}]),{message:'MASTER_PROJECTION_FIELD'});
+});
+
+test('the evidence join rejects wrong gates, writes, omissions, duplicates, overlap and archive promotion',()=>{
+ const fields=[],product=[],master=[];
+ for(const f of audit().index.filter(f=>f.evidence)){
+  fields.push({...f,label:f.key});
+  const {evidence,tag,table,key}=f;
+  if(evidence.scope!=='review')(evidence.scope==='product'?product:master).push({tag,table,key,...evidence});
+ }
+ const join=(p=product,m=master,seen=new Set())=>indexEvidence(fields,seen,p,m);
+ assert.equal(join().evidence.size,256);
+ assert.throws(()=>join(product.slice(1)),{message:'MASTER_EVIDENCE_MISSING'});
+ assert.throws(()=>join([...product,product[0]]),{message:'MASTER_EVIDENCE_OVERLAP'});
+ assert.throws(()=>join(product,master,new Set([fields[0].code])),{message:'MASTER_EVIDENCE_OVERLAP'});
+ assert.throws(()=>join([...product,master[0]],master.slice(1)),{message:'MASTER_EVIDENCE_SOURCE'});
+ fields[0].row='cells';
+ assert.throws(()=>join(),{message:'MASTER_EVIDENCE_WRITE'});
+ fields[0].row='';
+ fields[0].gate='PRIVATE_CANARY';
+ assert.throws(()=>join(),{message:'MASTER_EVIDENCE_BOUNDARY'});
 });

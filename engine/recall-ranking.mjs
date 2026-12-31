@@ -1,5 +1,5 @@
 import {cosine} from './condition-engine.mjs';
-import {characterCoordinates,coordinateMatch,createTagRegistry} from './tag-system.mjs';
+import {characterCoordinates,createTagRegistry} from './tag-system.mjs';
 import {narrativeRoster,materialKnown} from './narrative-material.mjs';
 import {matrixFieldVisible,matrixRecordVisible} from './prompt-boundary.mjs';
 
@@ -132,9 +132,11 @@ function shape(profiles,text,names){
   if(!profile.names.every(name=>text.includes(name)))continue;
   for(const tag of signals){
    if(!tag.owners.includes(profile.owner)||!mentions(text,tag)&&!acted(profile,text,tag,names))continue;
-   const match=coordinateMatch(tag.trigger,profile.coords);
-   if(!match.matched||match.score<.5||match.known<2||match.known!==match.total||match.score<=fit)continue;
-   fit=match.score;style=tag.label;
+   const rule=builtins.space.profile(tag.id);
+   if(!rule||rule.ids.length<2)continue;
+   const score=rule.score(profile.values);
+   if(score==null||score<50||score/100<=fit)continue;
+   fit=score/100;style=tag.label;
    axes=Object.entries(tag.trigger.center).map(([label,center])=>({label,center,value:profile.coords[label]}));
   }
  }
@@ -142,6 +144,10 @@ function shape(profiles,text,names){
 }
 export function createRecallRanker(state,scope,meta,query,globalState){
  const {profiles,names}=participants(state,scope,meta,query),prefs=approved(state,globalState);
+ // Convert only the authorized, already filtered coordinates once per
+ // participant. No tag can supply the evidence needed to enter the ranking.
+ for(const p of profiles)p.values=Object.fromEntries(Object.entries(p.coords)
+  .flatMap(([label,n])=>{const id=builtins.space.resolvePole(label);return id?[[id,n]]:[];}));
  // Keep names for attribution but remove them before building either query.
  // A four-character name otherwise always satisfies the exact phrase gate.
  let content=query;

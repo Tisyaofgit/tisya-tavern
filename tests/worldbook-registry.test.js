@@ -230,3 +230,74 @@ test('foundation dependencies are opt-in, recursive, reserved and independent of
  assert.throws(()=>compileWorldbooks([book('other',pack('other',['tisya.places'])+'\n'+printed)]),{code:'BOOK_CONFLICT'});
  assert.throws(()=>preflightWorldbooks(graph,story().snapshot),{code:'BOOK_SCHEMA_CHANGE'});
 });
+
+const tagsDef=[
+ '@dimension tide {"label":"潮高","min":-10,"max":20,"unit":"米","aliases":["潮位"]}',
+ '@tag coast.ferry {"label":"宜渡","aliases":["可行船"],"profile":{"潮位":{"min":0,"max":10,"target":5,"radius":5}}}',
+ '@locate 合宜 {"profile":"可行船","values":{"tide":"水位"}}',
+ '@locate 标尺 {"dimension":"潮高","from":"水位"}'
+].join('\n');
+test('dimensions route authorized inputs to conditions, states, formulas and prose through one frame',async()=>{
+ const f=story();
+ const root=book('源',pack('port.tides')+'\n'+val+'\n'+tagsDef);
+ const view=book('渡口',pack('port.ferry',['port.tides'])+
+  '\n@formula 半分 {"base":"合宜","steps":[{"op":"divide","value":"2"}]}'+
+  '\n@state 摆渡 {"initial":"泊岸","transitions":[{"from":"泊岸","to":"出航","when":{"macro":"合宜","compare":"gte","value":"70"}}]}',
+  '@entry 船\n@when {"macro":"标尺","compare":"gte","value":"0"}\n---\n{{摆渡}} {{合宜}} {{半分}} {{标尺}}');
+ const a=await f.send([view,root]);
+ assert.equal(a.text,'出航 80 40 6');
+ assert.deepEqual(f.reads,['value']);
+ assert.deepEqual([a.stats.dimensions,a.stats.tags,a.stats.locates,a.stats.measured,a.stats.unresolved],[1,1,2,2,0]);
+ assert.equal(f.commits(),1);
+ f.set(0);
+ assert.equal((await f.send([view,root])).text,'出航 0 0 0');
+ assert.equal(f.commits(),1);
+ f.set(25);
+ assert.equal((await f.send([view,root])).text,'');
+ assert.deepEqual(f.reads,['value','value','value']);
+ assert.throws(()=>compileWorldbooks([book('孤立',pack('alone')+'\n'+val+
+  '\n@locate 未知 {"dimension":"潮位","from":"水位"}'),root]),{code:'BOOK_DECLARATION'});
+});
+
+test('custom axes, membership and scalar values stay local and are never inferred from each other',async()=>{
+ const f=story(),row=f.snapshot.state.tables.T_DYN_ENTITY_GAUGES.water;
+ const axis={label:'航向',x:{negative:{id:'west',label:'西'},positive:{id:'east',label:'东'}},
+  y:{negative:{id:'south',label:'南'},positive:{id:'north',label:'北'}},quadrants:{'东×北':'东北'}};
+ const def=['@define 定位',val.replace('水位','读数').replace('"field":"value"','"field":"name"'),
+  '@axis axis.wind '+JSON.stringify(axis),
+  '@locate 航向 {"axis":"航向","from":"读数","output":"quadrant"}',
+  '@locate 东西 {"axis":"axis.wind","from":"读数","output":"x"}',
+  '@locate 北向 {"pole":"north","from":"读数"}',
+  '@locate 都市 {"tag":"现代都市","from":"读数"}'].join('\n');
+ const source=book('第一',def,
+  '@entry 航向\n@when {"macro":"北向","compare":"gte","value":"0"}\n---\n{{航向}} {{东西}} {{北向}}',
+  '@entry 城市\n@when {"macro":"都市","compare":"gte","value":"0"}\n---\n都市{{都市}}');
+ row.values.name='{"西":10,"east":60,"北":80,"南":75}';
+ assert.equal((await f.send([source])).text,'东北 50 80');
+ assert.deepEqual(f.reads,['name']);
+ row.values.name='["都市"]';
+ assert.equal((await f.send([source])).text,'都市1');
+ row.values.name='[]';
+ assert.equal((await f.send([source])).text,'都市0');
+ for(const raw of ['{}INVALID','["UNKNOWN_TAG"]']){
+  row.values.name=raw;assert.equal((await f.send([source])).text,'');
+ }
+ row.states.name='unknown';
+ assert.equal((await f.send([source])).text,'');
+ assert.equal(f.commits(),0);
+});
+test('wrong types, accidental cycles, duplicate bindings and typed macro injection are closed at assembly',()=>{
+ for(const extra of [
+  '@dimension dup {"label":"潮位","min":0,"max":1}',
+  '@tag water.test {"label":"晴潮","profile":{"unknown":{"max":1}}}',
+  '@locate 一 {"profile":"宜渡","values":{"潮位":"水位","tide":"水位"}}',
+  '@locate 一 {"dimension":"tide","from":"合宜"}',
+  '@locate 一 {"axis":"行动四极","values":{"内敛":"水位"},"output":"unknown"}',
+  '@locate 一 {"tag":"宜渡","from":"水位","write":true}',
+  '@locate 一 {"axis":"行动四极","values":{"共生":"水位"},"output":"x"}',
+  '@locate 一 {"pole":"直觉","values":{"内敛":"水位"}}',
+  '@macro 一 {"mode":"bookReading","type":"number"}'
+ ])assert.throws(()=>compileWorldbooks([book('坏',pack('cases')+'\n'+val+'\n'+tagsDef+'\n'+extra)]),
+  e=>['BOOK_DECLARATION','MACRO_DEFINITION'].includes(e.code));
+ assert.throws(()=>checkProgram({macros:[{name:'投影',mode:'bookReading',type:'number'}],commands:[],templates:[]}),{code:'MACRO_DEFINITION'});
+});

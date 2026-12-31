@@ -1,9 +1,10 @@
+import builtinCatalog from '../data/tag-system/builtin.json' with {type:'json'}
 import {precedence} from './timeline.mjs'
 
 const own=(v,k)=>Object.hasOwn(v,k)
 const sources=['stat','slot','tag','pole','clock','attribute','resource','skill','status','equipped','charges']
 export const clocks=['minute','hour','day','elapsed','round']
-export const poles='外放 内敛 直觉 迂回 共生 独占 通透 戒备 靠近 自持 直陈 暗示 合作 对抗 克制 爆发'.split(' ')
+export const poles=Object.freeze(builtinCatalog.poles.map(p=>p.label))
 export const validKey=k=>typeof k==='string'&&/^[a-z][a-z0-9_]{0,39}$/.test(k)&&!own(Object.prototype,k)
 export const validTag=k=>typeof k==='string'&&k.length<=80&&k.split('.').every(validKey)
 const bounded=(v,a,b)=>Number.isSafeInteger(v)&&v>=a&&v<=b
@@ -11,12 +12,72 @@ const plain=v=>v&&typeof v==='object'&&!Array.isArray(v)&&[null,Object.prototype
 function check(ok,field){
  if(!ok)throw Object.assign(Error('世界行动规则不符 · '+field),{code:'FLOW_RULE'})
 }
-export function validateVector(vector){
+const spaceOf=registry=>registry?.tagSpace??registry?.space??registry
+export function validateVector(vector,space){
  check(plain(vector)&&Object.keys(vector).length>0&&Object.keys(vector).length<=32,'向量维数')
  for(const [key,n] of Object.entries(vector)){
   const pole=key.startsWith('pole.')
-  check((pole?poles.includes(key.slice(5)):key.startsWith('tag.')&&validTag(key.slice(4)))&&bounded(n,1,pole?100:4),'向量维度')
+  check((pole?(spaceOf(space)?.poleLabels??poles).includes(key.slice(5)):key.startsWith('tag.')&&validTag(key.slice(4)))&&bounded(n,1,pole?100:4),'向量维度')
  }
+}
+// Bind only trusted definitions. Inputs supply the current authorized
+// readings by canonical id, never a profile, resolver or previous score.
+const measured=c=>own(c,'dimension')||own(c,'profile')
+const data=(object,key)=>Object.getOwnPropertyDescriptor(object,key)?.value
+const scoreInRange=n=>Number.isFinite(n)&&n>=0&&n<=100
+function catalogOf(registry){
+ const d=registry?.dimensions??spaceOf(registry)?.dimensions
+ check(typeof d?.resolve==='function'&&typeof d.value==='function','维度登记')
+ return d
+}
+function reading(facts){
+ const values=plain(facts)&&data(facts,'dimension')
+ return plain(values)?values:null
+}
+export function compileProfileScore(key,registry){
+ const d=catalogOf(registry)
+ const profiles=registry.profiles??spaceOf(registry)?.profiles
+ const p=profiles instanceof Map&&profiles.get(key)
+ check(typeof key==='string'&&key.trim()&&typeof p?.score==='function'&&
+  Array.isArray(p.ids)&&p.ids.length>0&&p.ids.every(id=>typeof id==='string'&&d.resolve(id)===id),'画像登记')
+ return facts=>{
+  const input=reading(facts)
+  if(!input)return null
+  const values=Object.create(null)
+  for(const id of p.ids){
+   const n=d.value(id,data(input,id))
+   if(!Number.isFinite(n))return null
+   values[id]=n
+  }
+  const score=p.score(values)
+  return scoreInRange(score)?score:null
+ }
+}
+function measurement(c,registry){
+ const type=own(c,'dimension')?'dimension':'profile'
+ check(Object.keys(c).every(k=>[type,'min','max'].includes(k))&&(own(c,'min')||own(c,'max')),'条件来源')
+ let read,inside
+ if(type==='profile'){
+  read=compileProfileScore(c.profile,registry)
+  inside=scoreInRange
+ }else{
+  const d=catalogOf(registry),id=d.resolve(c.dimension)
+  check(typeof id==='string','维度登记')
+  inside=n=>Number.isFinite(n)&&d.value(id,n)===n
+  read=facts=>{
+   const values=reading(facts)
+   return values&&d.value(id,data(values,id))
+  }
+ }
+ const min=own(c,'min')?c.min:-Infinity,max=own(c,'max')?c.max:Infinity
+ check((!own(c,'min')||inside(min))&&(!own(c,'max')||inside(max))&&min<=max,'阈值')
+ return facts=>{
+  const n=read(facts)
+  return Number.isFinite(n)?n>=min&&n<=max:null
+ }
+}
+function measurementValue(c,facts,registry){
+ try{return measurement(c,registry)(facts)}catch{return null}
 }
 export function validateCondition(c,registry={},depth=0,budget={left:256}){
  check(depth<=6&&--budget.left>=0&&plain(c),'条件嵌套')
@@ -28,19 +89,24 @@ export function validateCondition(c,registry={},depth=0,budget={left:256}){
   for(const part of parts)validateCondition(part,registry,depth+1,budget)
   return
  }
+ if(measured(c)){
+  const test=measurement(c,registry)
+  budget.measurements?.set(c,test)
+  return
+ }
  if(own(c,'flag')){
   check(keys.every(k=>['flag','is'].includes(k))&&validKey(c.flag)&&(!own(c,'is')||typeof c.is==='boolean'),'flag')
   return
  }
  if(own(c,'similar')){
-  validateVector(c.similar)
+  validateVector(c.similar,registry)
   check(keys.every(k=>['similar','min'].includes(k))&&bounded(c.min,1,100),'向量阈值')
   return
  }
  const type=sources.find(k=>own(c,k)),key=c[type]
  check(type&&typeof key==='string'&&keys.every(k=>[type,'min','max'].includes(k)),'条件来源')
  const cap=type==='tag'?4:type==='pole'?100:type==='clock'?Number.MAX_SAFE_INTEGER:100000000
- check(type==='stat'?registry.stats?.includes(key):type==='slot'?own(registry.slots||{},key):type==='tag'?validTag(key):type==='clock'?clocks.includes(key):type==='pole'?poles.includes(key):own(registry.actors?.[type==='status'?'statuses':['equipped','charges'].includes(type)?'equipment':type+'s']||{},key),'条件 '+type)
+ check(type==='stat'?registry.stats?.includes(key):type==='slot'?own(registry.slots||{},key):type==='tag'?validTag(key):type==='clock'?clocks.includes(key):type==='pole'?(spaceOf(registry)?.poleLabels??poles).includes(key):own(registry.actors?.[type==='status'?'statuses':['equipped','charges'].includes(type)?'equipment':type+'s']||{},key),'条件 '+type)
  check((own(c,'min')||own(c,'max'))&&(!own(c,'min')||bounded(c.min,0,cap))&&(!own(c,'max')||bounded(c.max,c.min??0,cap)),'阈值')
 }
 // Shared sparse cosine. Text recall retains its own evidence and visibility gates.
@@ -80,16 +146,20 @@ export function combineTruth(op,values){
  return values.includes(!all)?!all:values.includes(null)?null:all
 }
 function result(value,reason=''){return {value,reason}}
-export function decide(c,ctx){
+export function decide(c,ctx,registry){
  if(c==null)return result(true)
  if(c.all||c.any){
-  const items=(c.all||c.any).map(x=>decide(x,ctx)),all=!!c.all
+  const items=(c.all||c.any).map(x=>decide(x,ctx,registry)),all=!!c.all
   const value=combineTruth(all?'all':'any',items.map(x=>x.value))
   return result(value,value?'':items.filter(r=>!r.value).map(r=>r.reason).join(all?' 且 ':' 或 '))
  }
  if(c.not){
-  const r=decide(c.not,ctx)
+  const r=decide(c.not,ctx,registry)
   return r.value==null?r:result(combineTruth('not',[r.value]),r.value?'排除条件已满足':'')
+ }
+ if(measured(c)){
+  const value=measurementValue(c,ctx,registry)
+  return result(value,value===null?'维度证据不足':value?'':'维度条件未满足')
  }
  if(c.flag)return !!ctx.flags?.[c.flag]===(c.is??true)?result(true):result(false,(c.is===false?'需未发生 ':'需完成 ')+(ctx.labels?.[c.flag]||c.flag))
  const type=sources.find(k=>own(c,k)),key=c[type],n=c.similar?affinity(c.similar,ctx):ctx[type]?.[key]
@@ -97,19 +167,20 @@ export function decide(c,ctx){
  if(!Number.isFinite(n))return result(null,(label||'条件')+' 未知'+(c.min!=null?'，需至少 '+c.min:'，需至多 '+c.max))
  return n<(c.min??0)||n>(c.max??Infinity)?result(false,label+' '+n+(n<c.min?'，需至少 '+c.min:'，需至多 '+c.max)):result(true)
 }
-export const evaluate=(c,ctx)=>decide(c,ctx).reason
+export const evaluate=(c,ctx,registry)=>decide(c,ctx,registry).reason
 
 // Unlike a general game switch, an absent stamp is unknown even under NOT.
 // Reject missing vector components, inherited properties and numeric strings.
-function truth(c,x,switches){
+function truth(c,x,policy){
  const has=(o,k)=>o!=null&&own(o,k)
- if(c.all||c.any)return combineTruth(c.all?'all':'any',(c.all||c.any).map(part=>truth(part,x,switches)))
- if(c.not)return combineTruth('not',[truth(c.not,x,switches)])
+ if(c.all||c.any)return combineTruth(c.all?'all':'any',(c.all||c.any).map(part=>truth(part,x,policy)))
+ if(c.not)return combineTruth('not',[truth(c.not,x,policy)])
+ if(measured(c))return policy.measurements?policy.measurements.get(c)(x):measurementValue(c,x,policy.registry)
  if(c.flag){
   if(has(x,'flags')&&has(x.flags,c.flag))return typeof x.flags[c.flag]==='boolean'?decide(c,x).value:null
   // A missing switch can default to off only in an available, well-formed
   // set of facts. A malformed or inherited value never counts as off.
-  if(!switches?.has(c.flag)||!plain(x))return null
+  if(!policy.switches?.has(c.flag)||!plain(x))return null
   if('flags' in x&&(!own(x,'flags')||!plain(x.flags)||c.flag in x.flags))return null
   return decide(c,{flags:{}}).value
  }
@@ -124,13 +195,13 @@ function truth(c,x,switches){
 
 // Knowledge policies always require evidence, including when the caller
 // has other switch definitions. Preserve the public two-argument contract.
-export const evidenceValue=(condition,facts)=>truth(condition,facts)
+export const evidenceValue=(condition,facts,registry)=>truth(condition,facts,{registry})
 
 // Opt-in declarations belong to a trusted registry, never the submitted
 // facts. Decisions have no world effects and carry no field names or values.
 export function compileConditionGate(when,registry={}){
- const rule=structuredClone(when)
- validateCondition(rule,registry)
+ const rule=structuredClone(when),measurements=new WeakMap()
+ validateCondition(rule,registry,0,{left:256,measurements})
  const modes=registry.flagModes??{},switches=new Set()
  const requireMode=ok=>{
   if(!ok)throw Object.assign(Error('条件标记须登记为证据或开关'),{code:'CONDITION_FLAG_MODE'})
@@ -145,12 +216,13 @@ export function compileConditionGate(when,registry={}){
   }
  }
  register(rule)
+ const policy={switches,measurements}
  const counts={checked:0,passed:0,blocked:0,unknown:0,errors:0}
  let code='CONDITION_EMPTY'
  function test(facts){
   counts.checked++
   let value
-  try{value=plain(facts)?truth(rule,facts,switches):null}
+  try{value=plain(facts)?truth(rule,facts,policy):null}
   catch{
    counts.errors++
    counts.unknown++
@@ -173,12 +245,12 @@ export function compileConditionGate(when,registry={}){
 
 // Payloads may be lazy. Filter permissions before examining affinities or
 // claiming an exclusive channel. Do not deduplicate by display name.
-export function selectCandidates(candidates,ctx={},allowed=()=>true){
+export function selectCandidates(candidates,ctx={},allowed=()=>true,registry){
  const sorted=[]
  let order=0
  for(const item of candidates){
   const index=order++
-  if(item.enabled===false||!allowed(item)||decide(item.when,ctx).value!==true)continue
+  if(item.enabled===false||!allowed(item)||decide(item.when,ctx,registry).value!==true)continue
   sorted.push({...item,order:item.order??index,match:affinity(item.prefer,ctx)??0})
  }
  const groups=new Set()

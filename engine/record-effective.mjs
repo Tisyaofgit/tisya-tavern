@@ -11,7 +11,7 @@ const check=ok=>{if(!ok)fail('MACRO_EFFECTIVE','请检查有效值的基础来�
 const shape=(row,keys)=>row&&Object.getPrototypeOf(row)===Object.prototype&&Object.keys(row).every(k=>keys.includes(k));
 const finite=n=>Number.isFinite(n)&&Math.abs(n)<=Number.MAX_SAFE_INTEGER;
 const amountSlot=parameterSlots.amount;
-export const numeric=m=>amountSlot.accepts(m);
+export const numeric=m=>m?.mode==='bookReading'?m.type==='number':amountSlot.accepts(m);
 
 // The influence engine already supplies add/multiply and bounds. Extend
 // the host reducer set locally, through the same typed arithmetic runtime.

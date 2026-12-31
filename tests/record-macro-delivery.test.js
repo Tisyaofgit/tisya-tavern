@@ -3303,3 +3303,39 @@ test('workshop foundations edit original definitions and follow the selected sto
  assert.doesNotMatch(other,/归潮钟社|熔炉间|手铃|青铜|黄铜/);
  assert.equal((await f.storage.get(f.story)).state.tables[asset].bell.values.material,'黄铜');
 });
+
+import ferryDimensions from '../examples/ferry-dimensions.worldbook.json' with {type:'json'};
+
+test('one registered tag scores live gauges in a transmitted book without exposing the vector or reusing revoked facts',async t=>{
+ const {transport,target,requests}=captureRequests(t),f=await fixture(transport,[tideTable,'M_ACCESS_RULES']);
+ const {host,ctx}=f;
+ ctx.loadWorldInfo=async()=>structuredClone(ferryDimensions);
+ const gauge=(recordId,value)=>({tableId:tideTable,recordId,values:{name:recordId,value,maximum:150}});
+ await changeRows(host,[gauge('tide',40),gauge('wind',6)]);
+ await setBooks(host,['渡口']);
+ async function send(){
+  await host.before('normal');
+  await host.entriesLoaded({globalLore:[],chatLore:[],personaLore:[],characterLore:[]});
+  const p=f.payload();await host.payloadReady(p);
+  await target.fetch('/api/backends/chat-completions/generate',{method:'POST',body:JSON.stringify(p)});
+  const sent=requests.at(-1);
+  assert.deepEqual(sent.messages,host.contextPreview().messages);
+  const text=outbound(sent).map(m=>m.content).join('\n');
+  assert.doesNotMatch(text,/ferry\.calm|@dimension|@locate|@tag|合宜|水尺|风表/);
+  const stats=host.dispatchReport().worldbookProgram;
+  assert.equal(stats.dimensions,2);assert.equal(stats.tags,1);
+  assert.equal(stats.measured+stats.unresolved,1);
+  await host.event('GENERATION_STOPPED');
+  return text;
+ }
+ assert.match(await send(),/跳板/);
+ await changeRows(host,[gauge('wind',9)]);
+ assert.match(await send(),/板凳/);
+ await changeRows(host,[gauge('wind',8),gauge('tide',34)]);
+ assert.match(await send(),/跳板/);
+ await changeRows(host,[gauge('tide',30)]);
+ assert.match(await send(),/板凳/);
+ await changeRows(host,[{tableId:'M_ACCESS_RULES',recordId:'hide-wind',values:{owner_table:tideTable,
+  owner_row_uuid:'wind',owner_field:'value',audience_kind:'public',permission:'read',decision:'deny',value_state:'known'}}]);
+ assert.doesNotMatch(await send(),/跳板|板凳/);
+});

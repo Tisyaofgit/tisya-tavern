@@ -86,7 +86,7 @@ export function validateActors(a,{roles,sites,drives,fixtures,slots}={}){
   }
   for(const k of ['attributes','resources','skills'])if(own(v,k))amounts(v[k],a[k],0)
   if(own(v,'tags'))for(const [k,n] of map(v.tags,64,'角色标签'))check(validTag(k)&&int(n,1,4),'角色标签')
-  if(own(v,'poles'))for(const [k,n] of map(v.poles,16,'四极'))check(poles.includes(k)&&int(n,0,100),'四极')
+  if(own(v,'poles'))for(const [k,n] of map(v.poles,poles.length,'四极'))check(poles.includes(k)&&int(n,0,100),'四极')
  }
  return a
 }

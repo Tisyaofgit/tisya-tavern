@@ -19,7 +19,7 @@ import {genesisForms} from '../../engine/genesis-forms.mjs';
 import {modules,objectParts} from '../../engine/atelier/genesis-catalog.mjs';
 import {sheetCatalog} from '../../tables/foundation/catalog.js';
 import {tableMap} from './table-map.mjs';
-import {normalizeJourneyStatusProfile} from '../../engine/journey-status.mjs';
+import {checkEvidence} from './master-evidence.mjs';
 import {checkViewSources} from './master-views.mjs';
 import preferences from '../../engine/preference-options.json' with {type:'json'};
 import supplement from '../../masters/runtime-supplement.json' with {type:'json'};
@@ -228,13 +228,9 @@ export function compareMaster(ref=masterRevision){
  const views=checkViewSources(part,fields,errors,matched);
  const options=optionDiff(data('游玩偏好各组原定义'),errors);
  const report=tableMap();
- // Confirm these editor attributes pass the actual validator without
- // claiming that a syntactic column option is a persistent Matrix field.
- const probe={id:'gauge',label:'读数',source:'role',entity_ref:'actor',table:'T_DYN_GLOBAL_GAUGES',
-  field:'value',type:'progress',unit:'格',min:0,max:10,visible_if:[],empty:'未填'};
- const profile=normalizeJourneyStatusProfile({id:'audit',sections:[{id:'probe',title:'预览',fields:[probe]}]});
- const controls=Object.keys(profile.sections[0].fields[0]).sort();
- if(!same(controls,[...groups.get('此刻').get('自建').map(f=>f.key)].sort()))errors.push('MASTER_CONTROL');
+ // The local reading index and exact request template belong to the pinned
+ // edition. Never report this evidence against a different historical input.
+ const audit=ref===masterRevision?checkEvidence(fields,matched):null;
  const known=new Set(raw.map(t=>t.id));
  const outside=report.onDemand.flatMap(g=>g.tables.filter(id=>!known.has(id)).map(id=>({id,source:g.source,domain:g.domain})));
  if(ref===masterRevision){
@@ -274,15 +270,16 @@ export function compareMaster(ref=masterRevision){
   tables:[...tables].map(([id,items])=>({id,title:items[0].title,count:items.length,checked:items.filter(f=>matched.has(f.code)).length}))}));
  const summary={version,ref,views:namespaces.reduce((n,r)=>n+r.views,0),keys:fields.length,namespaces:namespaces.length,
   schemas:raw.length,columns:raw.reduce((n,t)=>n+t.fields.length,0),direct:matched.size,masterOnly:fields.length-matched.size,viewSources:views.sources,
-  outside:outside.length,controlProbe:controls.length,onDemand:extraTables.reduce((n,t)=>n+t.count,0),appended:extraColumns.length,
+  outside:outside.length,controlProbe:audit?.controlProbe??0,evidence:audit?.counts,onDemand:extraTables.reduce((n,t)=>n+t.count,0),appended:extraColumns.length,
   roles,sheets:Object.keys(sheets).length,writeRows:Object.values(roles).reduce((n,r)=>n+r.fields,0),
   hints:differences.length,affected:new Set(differences.map(d=>d.id)).size,options,
   columnsChecked:mounted.reduce((n,t)=>n+t.columns.length,0)};
  const index=fields.map(({code,tag,table,key,kind,gate,row,source})=>({code,tag,table,key,kind,gate,row,
-  verified:matched.has(code),
+  verified:matched.has(code),evidence:audit?.evidence.get(code),
   ...(tag==='创世'?{authorSource:source,editionOnly:editionOnly.includes(table)}:{}),
   foundation:tag==='库'?mounted.find(t=>t.id===table&&t.columns.some(c=>c.key===key))?.provider:undefined}));
- return {summary,errors,namespaces,extraTables,extraColumns,mounted,differences,editionOnly,draftOnly,typeDifferences,outside,index};
+ const review=index.filter(f=>f.evidence?.scope==='review').map(({code,evidence})=>({code,reason:evidence.reason}));
+ return {summary,errors,review,namespaces,extraTables,extraColumns,mounted,differences,editionOnly,draftOnly,typeDifferences,outside,index};
 }
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
@@ -290,10 +287,11 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const report=compareMaster();
  let out=report;
  if(report.errors.length||args.length===1&&args[0]==='--check')out={summary:report.summary,errors:report.errors};
+ else if(args.length===1&&args[0]==='--review')out=report.review;
  else if(args.length===2&&args[0]==='--key'){
   out=report.index.find(f=>f.code===args[1]);
   if(!out)throw Error('UNKNOWN_MASTER_KEY');
- }else if(args.length)throw Error('Usage: master-forms.mjs [--check | --key STABLE_CODE]');
+ }else if(args.length)throw Error('Usage: master-forms.mjs [--check | --review | --key STABLE_CODE]');
  console.log(JSON.stringify(out,null,2));
  if(report.errors.length)process.exitCode=1;
 }

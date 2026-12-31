@@ -111,13 +111,14 @@ function calendarProjection(index,snapshot,stats){
 export function checkProgram(input){return checkDeclarations(input);}
 // A state output exists only in a checked, read-only book projection. It
 // cannot be registered by a saved macro, command, or an authored @macro.
-export function checkBookProgram(input,names){
+export function checkBookProgram(input,names,readings=new Map()){
  const states=new Set(names);
- const config=checkDeclarations({...input,macros:[...input.macros,...names.map(name=>({name,mode:'bookState'}))]},states);
+ const outputs=[...readings].map(([name,{type}])=>({name,mode:'bookReading',type}));
+ const config=checkDeclarations({...input,macros:[...input.macros,...names.map(name=>({name,mode:'bookState'})),...outputs]},states,readings);
  projected.add(config);
  return config;
 }
-function checkDeclarations(input,states){
+function checkDeclarations(input,states,readings){
  const data=immutableValue(input,'MACRO_DEFINITION');
  check(shape(data,['macros','templates','commands','triggers','rules','calendarFields'])&&JSON.stringify(data).length<=131072);
  const {macros,templates,commands,triggers=[],rules=[]}=data;
@@ -132,6 +133,10 @@ function checkDeclarations(input,states){
  const byName=new Map(macros.map(m=>[m.name,m]));
  const calendar=calendarIndex(data),effective=effectiveIndex(macros);
  for(const m of macros){
+  if(m.mode==='bookReading'){
+   check(readings?.has(m.name)&&readings.get(m.name).type===m.type&&shape(m,['name','mode','type']));
+   continue;
+  }
   if(m.mode==='bookState'){
    check(states?.has(m.name)&&shape(m,['name','mode']),'MACRO_DEFINITION');
    continue;
@@ -273,7 +278,7 @@ export function compileRecordRoutes(input,formats,{preview=false,strict=false,fr
  }
  for(const m of config.macros){
   const subject='s'+bindings.size;
-  if(m.mode==='calendar'||m.mode==='effective'||m.mode==='bookState'){
+  if(m.mode==='calendar'||m.mode==='effective'||m.mode==='bookState'||m.mode==='bookReading'){
    bindings.set(subject,m);
    calls[m.name]={subject:m.mode,field:column({key:subject,expression:'{x}'}),mode:'value'};
    continue;
@@ -345,6 +350,15 @@ function observe(source,m,stats,targets){
 // settlement and narrative paths share the same per-snapshot projection.
 function prepareInputs(macros,requested,{source,stats,targets,cache,calendar,register,index=effectiveIndex(macros)}){
  const names=index.expand(requested),values=new Map(),bindings=[];
+ // Expand only the requested projections into authorized single-value
+ // inputs. Share each physical field with the ordinary macro dispatch.
+ const active=[];
+ for(const name of names){
+  const reading=cache?.readings?.get(name);
+  if(!reading)continue;
+  active.push([name,reading]);
+  if(!cache.measured.has(name))for(const key of reading.refs)names.add(key);
+ }
  const outputs=macros.filter(m=>m.mode==='calendar'&&names.has(m.name));
  for(const m of outputs){
   const root=calendar.root(m.field);
@@ -386,6 +400,15 @@ function prepareInputs(macros,requested,{source,stats,targets,cache,calendar,reg
     values.set(m.name,value);
     if(targets)targets.set(m.name,digest([calendar.point(m.field).axis,value]));
    }
+  }
+  for(const [name,reading] of active){
+   if(!cache.measured.has(name)){
+    const value=reading.read(values);
+    cache.measured.set(name,value);
+    cache.readingStats[value==null?'unresolved':'measured']++;
+   }
+   const value=cache.measured.get(name);
+   if(value!=null)values.set(name,value);
   }
   index.apply(requested,values,stats);
   for(const name of names)if(!requested.has(name))values.delete(name);
@@ -551,7 +574,7 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
   stats.filtered=guarded.gates.filter((_,i)=>!includePart(i)).length;
  }
  function resolve(subject){
-  if(subject==='dice'||subject==='membership'||subject==='calendar'||subject==='effective'||subject==='bookState')return [subject];
+  if(subject==='dice'||subject==='membership'||subject==='calendar'||subject==='effective'||subject==='bookState'||subject==='bookReading')return [subject];
   if(!roles.has(subject)){
    const m=bindings.get(subject);
    const ids=m?source.resolve(m).map(id=>{
@@ -565,7 +588,7 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
  }
  function permit(id,field,_mode,alias){
   if(id==='dice')return alias==='dice'&&outcomes.has(field);
-  if(id==='membership'||id==='calendar'||id==='effective'||id==='bookState'){
+  if(id==='membership'||id==='calendar'||id==='effective'||id==='bookState'||id==='bookReading'){
    const m=bindings.get(field);
    if(alias!==id||m?.mode!==id)return false;
    if(!resolved.has(m.name))virtual.add(m.name);
@@ -607,7 +630,7 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
  async function read(id,keys){
   if(id==='dice')return Object.fromEntries(keys.map(key=>[key,outcomeCell(outcomes.get(key),rolls,preview)]));
   const data=await (pending??=cells());
-  if(id==='membership'||id==='calendar'||id==='effective'||id==='bookState'){
+  if(id==='membership'||id==='calendar'||id==='effective'||id==='bookState'||id==='bookReading'){
    return Object.fromEntries(keys.map(key=>{
     const value=resolved.get(bindings.get(key).name);
     return [key,value==null?null:{state:'derived',value}];

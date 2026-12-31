@@ -1,3 +1,4 @@
+import {builtinSpace} from './tag-space.mjs'
 import {compileTagProjection} from './tag-system.mjs'
 
 // Project one actor's explicitly shared fields in isolation. No preference,
@@ -12,7 +13,7 @@ export function workshopTags(person){
    if(k==='character_tag_ids'){
     if(Array.isArray(v))values[k]=v.filter(t=>typeof t==='string').slice(0,128)
    }else if(v&&typeof v==='object'&&!Array.isArray(v)){
-    values[k]=Object.fromEntries(Object.entries(v).filter(([k,n])=>/^[\u4e00-\u9fff]{2,4}$/.test(k)&&Number.isFinite(n)))
+    values[k]=Object.fromEntries(Object.entries(v).filter(([k,n])=>builtinSpace.resolvePole(k)&&Number.isFinite(n)))
    }
   }catch{/* Unreadable fields do not grant an unlock. */}
  }

@@ -27,12 +27,12 @@
 | 改读法、写法和路由 | [资料区](reading.json) · [填写模板](form-writing.json) · [原生路由](form-routes.json) | 读取分组、`字段名@类型` 和原生行位分别核对。127 个段共 1687 个行位 |
 | 查登记与绑定 | [登记规则](form-rules.json) · [原生来源](form-sources.json) · [参数绑定](bindings.json) | 分开查程序维护、用户填写、模型可见与可写。登记本身不授予权限 |
 | 查状态与专项 | [状态与自建栏](status.json) · [命途与章节](journey.json) · [心事](heart.json) · [手机](phone.json) | 定义、显示和本档实例分开 |
-| 查扩展 | [来源包](extensions.yaml) · [呈现](presentation.json) · [四极](four-poles.json) | 作为资料阅读。装载另走世界书的登记与权限校验 |
+| 查扩展 | [来源包](extensions.yaml) · [呈现](presentation.json) · [四极与标签](four-poles.json) · [维度用法](../handbook/dimensions.md) | 作为资料阅读。装载另走世界书的登记与权限校验 |
 | 查重构新增项 | [运行补录](runtime-supplement.json) | L14 之外已定位的 14 个按需表标识。只记源码、性质和使用范围，不参与历史复原 |
 
 **以手铃材质为例。** 用 `库.T_STATIC_ITEMS_SKILLS.material` 查原键，按表号及原键查运行表，用完整代码查填写模板。`创世.` 开头的同名栏是手稿入口。采用后如何读到最新材质见[框架结构](../handbook/structure.md)。代码中可能含转义点号，切勿按每个点号拆分。
 
-6255 个键中有 5999 个已由其他源码证据复核。余下 256 个保留在母版，有些属于编辑、投影和临时上下文。40 个段的 77 行提示差异也保留原样。[逐项核对记录](https://github.com/Tisyaofgit/tisya-tavern/blob/bf7d495282de5cd39b142f01182b84bcb0fafc7f/docs/engineering/master-forms.md)列出范围。按包生成的表仍由当前工作区查询。
+6255 个键中有 6078 个已有独立源码证据。上次余下的 256 个键中，79 个找到了实际消费者，168 个只能在母版内核对，9 个仍需辨认。没有据此新增可写行。用[核对工具](../tools/architecture/README.md)的 `--review` 查 9 个疑项，用 `--key` 看单项依据。40 个段的 77 行提示差异也保留原样。[首轮核对记录](https://github.com/Tisyaofgit/tisya-tavern/blob/bf7d495282de5cd39b142f01182b84bcb0fafc7f/docs/engineering/master-forms.md)列出范围。按包生成的表仍由当前工作区查询。
 
 ## 原件如何复原
 

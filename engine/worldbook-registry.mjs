@@ -7,6 +7,7 @@ import {checkBookProgram} from './record-macros.mjs';
 import {compileBookTypes} from './worldbook-types.mjs';
 import {compileBookTables,visibleBookTables,tableProjection} from './worldbook-tables.mjs';
 import {compileBookSkin} from './worldbook-skin.mjs';
+import {compileBookReadings} from './worldbook-tags.mjs';
 import {compileBookState} from './worldbook-state.mjs';
 
 const empty={macros:[],rules:[],templates:[],commands:[]};
@@ -76,7 +77,7 @@ function prepare(record,definitions,tables){
     break;
    }
    case 'state':machines.push(row);break;
-   case 'type':case 'assignment':case 'table':case 'field':case 'skin':break;
+   case 'tag':case 'axis':case 'dimension':case 'locate':case 'type':case 'assignment':case 'table':case 'field':case 'skin':break;
    default:check(false);
   }
  }
@@ -91,14 +92,15 @@ function prepare(record,definitions,tables){
     fail('BOOK_REFERENCE','请检查本书宏所用简表及字段是否存在。');
   }
  }
- const config=checkBookProgram({...base,templates:[],macros,rules,calendarFields},machines.map(m=>m.id));
+ const readings=compileBookReadings(declarations,macros);
+ const config=checkBookProgram({...base,templates:[],macros,rules,calendarFields},machines.map(m=>m.id),readings);
  const states=machines.map(({id,data,owner})=>{
   const machine=owner===record.key?compileBookState({id,data},config.macros):null;
   return {name:id,owner,machine};
  });
  const classify=compileBookTypes(declarations);
  const projection=snapshot=>classify(tableProjection(snapshot,visible));
- return {...record,config,formats,states,projection};
+ return {...record,config,formats,states,projection,readings};
 }
 export function assembleBookDeclarations(parsed,definitions,counts,installed=new Set()){
  const records=parsed.map((book,i)=>describe(book,i,counts));
@@ -112,7 +114,7 @@ export function assembleBookDeclarations(parsed,definitions,counts,installed=new
    for(const item of byId.get(dep.id).visible)record.visible.add(item);
   }
   record.visible.add(record);
-  for(const {kind} of record.declarations)counts[kind+'s']++;
+  for(const {kind} of record.declarations)counts[kind==='axis'?'axes':kind+'s']++;
  }
  // A user-authored @form is still only a formatting definition. Only
  // forms from the bundled providers offer an editor on an existing table.

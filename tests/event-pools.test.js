@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Runtime} from '../engine/runtime.mjs'
-import {createTagRegistry} from '../engine/tag-system.mjs'
+import {createTagRegistry,compileTagProjection} from '../engine/tag-system.mjs'
 import {compilePools,poolDiagnostics} from '../engine/event-pools.mjs'
 import {compileActivities} from '../engine/activity-pools.mjs'
 import {registerActors} from '../engine/actor-registry.mjs'
@@ -161,3 +161,17 @@ test('R03 a changed revision cannot consume a prepared pool, a different owner r
  assert.equal(live.preview('region','weather').eligible.length,1)
  assert.equal(live.preview('elsewhere','weather').eligible.length,2)
 })
+
+test('an event pool can narrow a registered tag by an authorized dimension profile',()=>{
+ const reg=createTagRegistry([{manifest:{name:'harbor',version:'1',namespace:'demo',package:'weather',schema_version:'1'},
+  enabled:true,poles:[],axes:[],chains:[],corpora:[],techniques:[],dimensions:[{id:'wind',label:'风速',min:0,max:40}],
+  tags:[{id:'demo.pier',label:'渡口',profile:{风速:{max:8}}}]}]);
+ assert.equal(compileTagProjection({registry:reg}).hits.length,0);
+ assert.equal(reg.profiles.get('demo.pier').score({wind:8}),100);
+ const pool=compilePools({id:'crossing',pools:[{id:'trip',title:'河面',mode:'list',tags:['demo.pier'],
+  items:[{id:'boat',title:'渡船',when:{profile:'demo.pier',min:70}}]}]},{registry:reg});
+ const run=dimension=>pool.evaluate({now:120,minute:120,tag:{'demo.pier':1},dimension});
+ assert.equal(run({wind:8}).eligible.length,1);
+ assert.equal(run({wind:9}).blocked[0].code,'POOL_CONDITION');
+ assert.equal(run({}).blocked[0].code,'POOL_UNKNOWN');
+});

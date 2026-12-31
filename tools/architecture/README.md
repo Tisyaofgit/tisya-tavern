@@ -13,6 +13,7 @@
 ```sh
 python3 tools/master-files.py --check
 node tools/architecture/master-forms.mjs --check
+node tools/architecture/master-forms.mjs --review
 node tools/architecture/master-forms.mjs --key '库.T_STATIC_FACILITIES.staff_slots'
 node tools/architecture/master-forms.mjs > ../master-forms.json
 node tools/architecture/table-map.mjs --table T_STATIC_FACILITIES
@@ -23,6 +24,7 @@ node --test tests/table-map.test.js
 ```
 
 - `master-forms.mjs` 先比母版与全表分册的模板、命名空间、稳定代码和路由，再用空白装配、按需声明、写卡台和原生来源对照。只有声明可以组成临时并集。不会读取个人存档、执行母版里的编译器或写入产品。标记为 `verified: false` 的键仍有母版定义，需要另查编辑器、临时上下文或其他消费者。
+- `--review` 只列需要人工辨义的稳定键与原因。`--key` 的 `evidence` 细分上一轮剩余的 256 个键。`product` 79 项有独立的实例、编辑或投影证据，`master` 168 项只在母版内有依据，`review` 9 项不能借用同名来源。三类均不补写位。用 `--key '命途.章控.evidence'` 可见一例。
 - `table-map.mjs` 单独执行只核冷启动。输出每张表的业务域、原栏与增补、回包归属、派生、参数、双向依赖和内置简表。用 `--graph` 校验按需表与独立模块的维护文件是否仍可由产品入口静态到达。必须用当前干净提交的审计结果。工具之间不交换任何档案值。
 - `--check` 发生未解析静态目标、定义或写位错配、简表越界等错误时返回非零。已登记的段号措辞差异和 N04-A 候选差异单列待审。动态目标、未指定目标和命名空间不自动补表。审核并更新手册后再调整范围回归。
 

@@ -73,7 +73,7 @@ export function projector(state,scope,roster,entries,override=null){
     if(labels.length){definitions.push(['tags']);out.push('人物标签：'+labels.join('，'))}
    }
    if(p.poles){
-    const coords=characterCoordinates({values:v}),poles=new Set([...registry.poles.values()].map(x=>x.label))
+    const coords=characterCoordinates({values:v},{space:registry.space}),poles=new Set([...registry.poles.values()].map(x=>x.label))
     const values=Object.entries(coords).filter(([k,n])=>poles.has(k)&&Number.isFinite(n)).map(([k,n])=>{
      const pole=[...registry.poles.values()].find(x=>x.label===k)
      definitions.push(['poles',k,pole?.semantics])

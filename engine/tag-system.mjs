@@ -1,3 +1,4 @@
+import {builtinSpace,createTagSpace} from './tag-space.mjs';
 import {fail} from './common.mjs';
 import BUILTIN from '../data/tag-system/builtin.json' with {type:'json'};
 const builtinIds=new Set(BUILTIN.tags.map(t=>t.id));
@@ -15,6 +16,7 @@ export function validateExtensionPack(pack,{allowDisabled=false,registry=null}={
  const m=pack.manifest??{};for(const k of ['package','name','version','schema_version','namespace'])if(m[k]==null||m[k]==='')errors.push('manifest.'+k+' 缺失');
  for(const type of ['poles','axes',...RESOURCE_TYPES,'tags'])if(!Array.isArray(pack[type]))errors.push(type+' 必须是数组');
  if(errors.length)return errors;
+ if(pack.dimensions!==undefined&&!Array.isArray(pack.dimensions))return ['维度声明需要列表'];
  const all=['poles','axes',...RESOURCE_TYPES,'tags'].flatMap(t=>pack[t]),ids=new Set();
  for(const x of all){if(!x?.id)errors.push('资源缺少 id');else if(ids.has(x.id))errors.push('重复 ID：'+x.id);else ids.add(x.id);}
  const resources=new Set([...RESOURCE_TYPES.flatMap(t=>pack[t].map(x=>x.id)),...RESOURCE_TYPES.flatMap(t=>[...(registry?.[t]?.keys()??[])])]);
@@ -24,18 +26,23 @@ export function validateExtensionPack(pack,{allowDisabled=false,registry=null}={
  return errors;
 }
 export function createTagRegistry(packs=[]){
+ const dimensions=[];
  const registry={poles:new Map(),axes:new Map(),corpora:new Map(),techniques:new Map(),chains:new Map(),tags:new Map(),packs:[]};
- const add=pack=>{const overlay=pack.manifest?.merge_mode==='overlay';for(const type of ['poles','axes',...RESOURCE_TYPES,'tags'])for(const x of pack[type]??[]){if(!overlay&&registry[type].has(x.id))throw Error('重复标签资源 ID：'+x.id);registry[type].set(x.id,x);}registry.packs.push(pack.manifest);};
- add(BUILTIN);for(const pack of packs){if(pack?.enabled!==true)continue;const errors=validateExtensionPack(pack,{registry:pack.manifest?.merge_mode==='overlay'?registry:null});if(errors.length)throw Error(errors.join('\n'));add(pack);}return registry;
+ const add=pack=>{if(pack.dimensions)dimensions.push(...pack.dimensions);const overlay=pack.manifest?.merge_mode==='overlay';for(const type of ['poles','axes',...RESOURCE_TYPES,'tags'])for(const x of pack[type]??[]){if(!overlay&&registry[type].has(x.id))throw Error('重复标签资源 ID：'+x.id);registry[type].set(x.id,x);}registry.packs.push(pack.manifest);};
+ add(BUILTIN);for(const pack of packs){if(pack?.enabled!==true)continue;const errors=validateExtensionPack(pack,{registry:pack.manifest?.merge_mode==='overlay'?registry:null});if(errors.length)throw Error(errors.join('\n'));add(pack);}
+ const space=registry.packs.length===1?builtinSpace:createTagSpace({...registry,dimensions});
+ Object.defineProperties(registry,{
+  space:{value:space},dimensions:{value:space.dimensions},profiles:{get:()=>space.profiles}
+ });
+ return registry;
 }
-export function characterCoordinates(row,{readingOffset={}}={}){
- const base=parse(row?.values?.persona_coordinates_json),growth=parse(row?.values?.coordinate_growth_json),offset=readingOffset??{},out={};
- for(const k of new Set([...Object.keys(base),...Object.keys(growth),...Object.keys(offset)])){const b=number(base[k]);if(b==null){out[k]=null;continue;}out[k]=Math.max(0,Math.min(100,b+(Number(growth[k])||0)+(Number(offset[k])||0)));}return out;
+export function characterCoordinates(row,{readingOffset={},space=builtinSpace}={}){
+ return space.coordinates(parse(row?.values?.persona_coordinates_json),parse(row?.values?.coordinate_growth_json),readingOffset);
 }
-export function coordinateMatch(trigger,coordinates){
+export function coordinateMatch(trigger,coordinates,space=builtinSpace){
  if(!trigger?.center)return {matched:false,score:0,known:0,total:0};
  const center=trigger.center,radius=trigger.radius??{},weights=trigger.weights??{},keys=Object.keys(center);let sum=0,weight=0,known=0;
- for(const k of keys){const value=number(coordinates[k]);if(value==null)continue;known++;const r=Math.max(1,Number(radius[k])||25),w=Number(weights[k])||1,d=Math.abs(value-(Number(center[k])||0));if(d>r)return {matched:false,score:0,known,total:keys.length};sum+=(1-d/r)*w;weight+=w;}
+ for(const k of keys){const value=number(coordinates[space.poleLabel(k)??k]??coordinates[k]);if(value==null)continue;known++;const r=Math.max(1,Number(radius[k])||25),w=Number(weights[k])||1,d=Math.abs(value-(Number(center[k])||0));if(d>r)return {matched:false,score:0,known,total:keys.length};sum+=(1-d/r)*w;weight+=w;}
  const min=Math.max(1,Number(trigger.min_known_axes)||keys.length),score=weight?sum/weight:0;
  return {matched:known>=min&&score>=.25,score,known,total:keys.length,confidence:keys.length?known/keys.length:0};
 }
@@ -61,7 +68,7 @@ export function tagRegistryFor(state,globalRows,packs){
 function tagConditionPlan(state,globalRows,packs){
  if(!state)return {refs:[],skipped:0};
  const registry=tagRegistryFor(state,globalRows,packs),refs=[];
- for(const tag of registry.tags.values())if(tag.status!=='disabled'&&tag.trigger?.condition_ref)refs.push({bookRef:'tisya.tag',uid:tag.id,ruleRef:tag.trigger.condition_ref});
+ for(const tag of registry.tags.values())if(tag.status!=='disabled'&&tag.enabled!==false&&tag.trigger?.condition_ref)refs.push({bookRef:'tisya.tag',uid:tag.id,ruleRef:tag.trigger.condition_ref});
  if(!refs.length)return {refs,skipped:0};
  // Ask only for candidates in the current projection. Filter in registration
  // order so shared tags keep one lane and their existing draw order.
@@ -100,17 +107,17 @@ export function tagProjectionInput(state){
 function selectTagSources({state,globalRows,registry,activeCharacterIds,worldId,conditionResults},candidates=null){
  const offsets=readingOffsets(state,globalRows),characters=Object.entries(state?.tables?.T_CHAR_DOSSIER??{}).filter(([id])=>!activeCharacterIds||activeCharacterIds.includes(id)),preferences=tagPreferenceRows(state,globalRows),selected=new Map();
  const add=(tag,source,strength=2,scope='story')=>{
-  if(!tag||tag.status==='disabled'||strength<=0)return;
+  if(!tag||tag.status==='disabled'||tag.enabled===false||strength<=0)return;
   if(candidates){if(tag.trigger?.condition_ref)candidates.add(tag.id);return;}
   if(tag.trigger?.condition_ref&&conditionResults[tag.id]!=='matched')return;
   const key=tag.id+'|'+source.owner+'|'+source.subject+'|'+scope,old=selected.get(key);
   selected.set(key,{tag,source,strength:Math.min(3,Math.max(strength,old?.strength??0)),scope});
  };
  // Coordinates and tag membership are independent of the matching tag.
- const actors=characters.map(([id,row])=>({id,own:parse(row.values?.character_tag_ids,[]),coords:characterCoordinates(row,{readingOffset:offsets})}));
+ const actors=characters.map(([id,row])=>({id,own:parse(row.values?.character_tag_ids,[]),coords:characterCoordinates(row,{readingOffset:offsets,space:registry.space})}));
  const pairs=Object.entries(state?.tables?.T_DYN_RELATION_AXES??{}).map(([id,row])=>({
   id,own:parse(row.values?.relation_tag_ids,[]),
-  coords:characterCoordinates({values:{persona_coordinates_json:row.values?.relation_coordinates_json,coordinate_growth_json:row.values?.relation_growth_json}},{readingOffset:offsets})
+  coords:characterCoordinates({values:{persona_coordinates_json:row.values?.relation_coordinates_json,coordinate_growth_json:row.values?.relation_growth_json}},{readingOffset:offsets,space:registry.space})
  }));
  const worlds=Object.entries(state?.tables?.T_STATIC_WORLDS??{}).filter(([id])=>!worldId||id===worldId).map(([id,row])=>({id,own:parse(row.values?.world_tag_ids,[]),pack:parse(row.values?.tag_pack_json)}));
  // Coordinates can support a style. They cannot establish past events,
@@ -122,7 +129,7 @@ function selectTagSources({state,globalRows,registry,activeCharacterIds,worldId,
   if(!tag.trigger?.types?.includes('coordinate')||tag.status==='disabled')return;
   const builtIn=builtinIds.has(tag.id);
   if(builtIn&&!['persona','dynamic'].includes(tag.category))return;
-  const match=coordinateMatch(tag.trigger,coords);
+  const match=coordinateMatch(tag.trigger,coords,registry.space);
   if(!match.matched||builtIn&&(match.known<2||match.known!==match.total||match.score<.5))return;
   const score=match.score*match.confidence,old=best.get(key);
   if(candidates&&tag.trigger?.condition_ref){
@@ -135,10 +142,11 @@ function selectTagSources({state,globalRows,registry,activeCharacterIds,worldId,
   else if(score===old.score)old.tied=true;
  }
  for(const tag of registry.tags.values()){
+  if(tag.status==='disabled'||tag.enabled===false)continue;
   if(tag.trigger?.condition_ref&&!candidates&&conditionResults[tag.id]!=='matched')continue;
-  if(tag.owners.includes('world'))for(const {id,own,pack}of worlds){if(tag.trigger?.types?.includes('world')&&(Array.isArray(own)&&own.includes(tag.id)||pack.tags?.some(t=>t.id===tag.id)))add(tag,{owner:'world',subject:id},3,'story');}
-  if(tag.owners.includes('character'))for(const actor of actors)matchSubject(tag,'character','character',actor);
-  if(tag.owners.includes('relation'))for(const pair of pairs)matchSubject(tag,'relation','pair',pair);
+  if(tag.owners?.includes('world'))for(const {id,own,pack}of worlds){if(tag.trigger?.types?.includes('world')&&(Array.isArray(own)&&own.includes(tag.id)||pack.tags?.some(t=>t.id===tag.id)))add(tag,{owner:'world',subject:id},3,'story');}
+  if(tag.owners?.includes('character'))for(const actor of actors)matchSubject(tag,'character','character',actor);
+  if(tag.owners?.includes('relation'))for(const pair of pairs)matchSubject(tag,'relation','pair',pair);
  }
  // A conditional winner can fail. Keep its alternatives unless an explicit
  // unconditional choice already owns the slot.
