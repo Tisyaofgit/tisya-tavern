@@ -123,6 +123,10 @@ const programJSON=value=>JSON.stringify(value,null,2);
 // Keep each JSON draft as typed, including temporarily invalid edits while
 // switching rows. Only the host parser serializes these into the book.
 const declarationTypes={
+ dimension:['维度','tide',{label:'潮高',aliases:['潮位'],min:-50,max:150,unit:'厘米'},'上下限界定有效读数。单位只作说明，需要换算时请先登记公式。'],
+ axis:['四极视图','axis.wind',{label:'航向',x:{negative:{id:'west',label:'西'},positive:{id:'east',label:'东'}},y:{negative:{id:'south',label:'南'},positive:{id:'north',label:'北'}}},'正极减去负极。每一端可登记新极点，或填写已有极点编号。'],
+ tag:['标签与画像','ferry.calm',{label:'宜渡',summary:'船能贴岸，跳板够得着石阶。',tendency:'从船夫腾出来的那只手写起。',profile:{潮位:{target:40,radius:20}}},'summary 是释义，tendency 是描写倾向。画像可以引用多项已登记的维度，也可省略画像。'],
+ locate:['定位与比较','合宜',{profile:'宜渡',values:{tide:'水位'}},'示例用数值宏「水位」计算画像。可用 channels 选择 setting、narrative、aesthetic。也支持 comparison 比较读数，或用 {"describe":"宜渡","part":"tendency"} 取倾向。'],
  table:['玩法表','DLC_LIGHTHOUSE',{label:'灯塔'},'先登记 @package，再给表添加原子字段。表标识用 DLC_ 加大写字母、数字和下划线。也能用 fields 数组复用已命名的原子。'],
  field:['原子字段','时长',{table:'DLC_LIGHTHOUSE',key:'hours',label:'燃灯时长',type:'INTEGER',minimum:0,required:true,expression:'{x}小时'},'可选 TEXT、LONG_TEXT、NUMBER、INTEGER、BOOL、ENUM。枚举用 enum 数组。去掉 table 后可在多张表的 fields 里引用此原子。'],
  skin:['日夜配色','雾灯',{day:{accent:'#315f76'},night:{accent:'#91ddeb'}},'仅限六位十六进制颜色，支持 ink、muted、accent、panel、control、tooltip、border、orb、shadow、surface。'],
@@ -201,6 +205,7 @@ function programFieldsFor(row,source){
  const simple=keys.length===3&&typeof rule.macro==='string'&&typeof rule.value==='string'&&Object.hasOwn(programOps,rule.compare);
  const whenKind=!rule?'always':simple?'compare':keys.length===1&&typeof rule.conditionRef==='string'?'reference':'custom';
  return {kind:row?.kind??'entry',id:row?.id??'',chance:row?.chance??100,chanceTags:row?.chanceTags,order:row?.order??0,pool:row?.pool??'',weight:row?.weight??1,
+  guideVia:[row?.guide?.via??''].flat().join('，'),guideChannel:row?.guide?.channel??'narrative',guideMin:row?.guide?.min??'',
   whenKind,left:simple?rule.macro:'',op:simple?rule.compare:'eq',right:simple?rule.value:'',ref:rule?.conditionRef??'',
   condition:rule?programJSON(rule):'',body:row?.body??source,macros:programJSON(row?.macros??[]),rules:programJSON(row?.rules??[]),
   declarations:(row?.declarations??[]).map(({kind,id,data})=>({kind,id,data:programJSON(data)})),
@@ -286,12 +291,19 @@ function readProgramRow(f){
  if(f.alias.trim()||f.record.trim())throw Error('请先把新宏添加到列表，或清空未添加的宏名与记录 ID。');
  const row={kind:f.kind,id:f.id.trim(),macros:programList(f.macros,'宏列表'),rules:programList(f.rules,'规则列表')};
  if(f.kind==='define'){
+  if(f.guideVia.trim()||String(f.guideMin).trim())throw Error('请先在触发条目中清空标签关联与门槛。');
   if(f.body.trim()||f.whenKind!=='always')throw Error('定义条目不含正文与触发条件。请切回触发条目，先清空正文并取消条件。');
   if(f.declarations.length)row.declarations=programDeclarations(f.declarations);
   return row;
  }
  if(f.declarations.length)throw Error('请切回「只登记定义」处理扩展声明，改用途前需要先移除全部声明。');
  row.body=f.body;
+ if(f.guideVia.trim()||String(f.guideMin).trim()){
+  const names=f.guideVia.split(/[,，]/u).map(name=>name.trim());
+  if(names.some(name=>!name))throw Error('请填写标签定位宏名。');
+  row.guide={via:names.length===1?names[0]:names,channel:f.guideChannel};
+  if(String(f.guideMin).trim())row.guide.min=number('guideMin','标签门槛');
+ }
  if(f.kind==='item'){row.pool=f.pool.trim();row.weight=number('weight','权重');}
  else{
   row.chance=number('chance','概率');row.order=number('order','顺序');
@@ -359,6 +371,11 @@ sheetContent=function(){
   show('whenKind compare',input('left','数值或文本宏名')+pair(select('op','比较方式',programOps),input('right','比较值'))+'<p class="hint">可用本书或故事已有的宏。年龄示例共用「年龄」。若还没有，新建「只登记定义」（@define）条目，选择「主控年龄（精确数值）」并登记一次。</p>')+
   show('whenKind reference',input('ref','条件标识','list="program-gates"')+'<datalist id="program-gates">'+choices.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.name)+'</option>').join('')+'</datalist>')+
   show('whenKind custom',area('condition','条件对象')+'<p class="hint">可用 all、any 组合多个条件，或填写 {"ruleRef":"规则名"}。</p>');
+ const guide='<details '+(f.guideVia?'open':'')+'><summary>关联标签与描写方向</summary>'+
+  input('guideVia','标签定位宏名 · 可用逗号分隔')+
+  pair(select('guideChannel','条目用途',{setting:'设定',narrative:'叙事',aesthetic:'审美引导'}),
+   input('guideMin','最低匹配值（默认 1）','type="number" step="any" min="0" max="100"'))+
+  '<p class="hint">填入 @locate 的宏名，例如「合宜」。任一定位达标后，仍需通过本条条件。标签强度最高 4，画像最高 100。</p></details>';
  const defs='<details '+(f.kind==='define'||f.macros!=='[]'||f.rules!=='[]'||f.alias?'open':'')+' data-program-definitions><summary>本书共用的宏与规则</summary>'+
   pair(select('binding','取值来源',{age:'主控年龄（精确数值）',stage:'主控 · 生命阶段',place:'当前场景 · 地点名称',skill:'技能 · 熟练度',gauge:'动态状态 · 当前数值'}),input('alias','新宏名','maxlength="36"'))+
   show('binding skill gauge',input('record','所在表的记录 ID'))+
@@ -369,7 +386,7 @@ sheetContent=function(){
   show('kind entry',pair(input('chance','触发概率 %','type="number" min="0" max="100" step="0.000001"'),input('order','顺序','type="number" min="-1000000" max="1000000"'))+
    '<p class="hint">'+(f.chanceTags?'已从正文读出整段概率。修改上方概率会同步更新原有标签。':'也可保留 100，在正文填写 &lt;% if (chance(35)) { %&gt;整段正文&lt;% } %&gt;。两种写法只选一种。')+'</p>')+
   show('kind item',pair(input('pool','清单池名','maxlength="64"'),input('weight','抽取权重','type="number" min="1" max="1000000"'))+'<p class="hint">启用后只进入候选池。用同名池登记多项，各项按权重参与抽取。</p>')+
-  show('kind entry item',when+area('body','正文模板',4)+'<p class="hint">读宏可写 {{年龄}} 或 &lt;%= macro("年龄") %&gt;。触发条目可用 &lt;%= pick("港口见闻") %&gt; 抽取本书的池项。</p>')+
+  show('kind entry item',guide+when+area('body','正文模板',4)+'<p class="hint">读宏可写 {{年龄}} 或 &lt;%= macro("年龄") %&gt;。触发条目可用 &lt;%= pick("港口见闻") %&gt; 抽取本书的池项。</p>')+
   show('kind define','<details open><summary>扩展声明</summary><div data-declaration-controls>'+declarationControls()+'</div></details>')+
   defs+'<p data-program-error class="error" role="alert" tabindex="-1"></p><div class="sheet-footer"><button type="button" onclick="closeSheet()">返回</button><button class="primary" type="button" data-program-submit onclick="applyProgramEntry()">写入正文草稿</button></div></div>';
 };

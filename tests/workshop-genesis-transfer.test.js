@@ -231,3 +231,14 @@ test('G08A edits after drawing are rechecked, search preserves selection, review
  assert.equal(d.cells.diction.history.at(-1).status,'review')
  assert.equal(root.querySelector('[data-g="dispatch"]'),null);unchanged()
 })
+
+test('a fifth registered axis survives authoring exchange without accepting undeclared coordinates',()=>{
+ const item=fixture()
+ item.draft.mind.base.push({东:60})
+ item.draft.mind.owner.push('character')
+ const text=exportPersonEdition(item)
+ const extension={...registry,axes:[...registry.axes,{id:'axis.town',label:'城镇',poles:['东','西','南','北']}]}
+ const result=previewPersonEdition(text,extension)
+ assert.deepEqual(result.draft.mind.base[4],{东:60})
+ assert.throws(()=>previewPersonEdition(text,registry))
+})

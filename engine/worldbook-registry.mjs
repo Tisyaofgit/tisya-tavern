@@ -43,7 +43,7 @@ function describe(book,position,counts){
  if(decl)local.pack={manifest:{id:decl.id,version,dependencies:manifest.dependencies??[]}};
  return local;
 }
-function prepare(record,definitions,tables){
+function prepare(record,definitions,tables,compiled){
  const base=definitions?.config??empty;
  const macros=[...base.macros],rules=[...(base.rules??[])],calendarFields=[...(base.calendarFields??[])];
  const formats=new Map(definitions?.formats),machines=[],declarations=[];
@@ -92,7 +92,7 @@ function prepare(record,definitions,tables){
     fail('BOOK_REFERENCE','请检查本书宏所用简表及字段是否存在。');
   }
  }
- const readings=compileBookReadings(declarations,macros);
+ const readings=compileBookReadings(declarations,macros,compiled);
  const config=checkBookProgram({...base,templates:[],macros,rules,calendarFields},machines.map(m=>m.id),readings);
  const states=machines.map(({id,data,owner})=>{
   const machine=owner===record.key?compileBookState({id,data},config.macros):null;
@@ -130,7 +130,8 @@ export function assembleBookDeclarations(parsed,definitions,counts,installed=new
  }
  const tables=compileBookTables(ordered);
  const skin=compileBookSkin(ordered.flatMap(r=>r.declarations));
- return {modules:ordered.map(record=>prepare(record,definitions,tables)),tables,skin,views};
+ const compiled=new WeakMap();
+ return {modules:ordered.map(record=>prepare(record,definitions,tables,compiled)),tables,skin,views};
 }
 
 // The only durable index points at committed Matrix receipts. Both the

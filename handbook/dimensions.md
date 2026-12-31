@@ -1,6 +1,6 @@
 # 标签、维度与召回
 
-[重构手册](README.md) · [原始标签库](../masters/four-poles.json) · [渡口样书](../examples/ferry-dimensions.worldbook.json) · [发送回归](../tests/record-macro-delivery.test.js)
+[重构手册](README.md) · [比较、检索与描写方向](tag-directions.md) · [原始标签库](../masters/four-poles.json) · [渡口样书](../examples/ferry-dimensions.worldbook.json) · [发送回归](../tests/record-macro-delivery.test.js)
 
 ## 同一座渡口，两句不同的描写
 

@@ -1,7 +1,7 @@
 // A local working copy keeps exploratory moves out of the accepted design.
 const categoriesZh={genre:'题材',world:'世界',style:'风格',plot:'情节',relation:'关系',dynamic:'互动',persona:'性格',voice:'声口',micro:'微习惯',identity:'身份',look:'外貌',intimacy:'亲密',detail:'细节',dark:'暗面',nsfw:'成人',toy:'道具'}
 const owners={character:'本人',relation:'与对方'}
-const empty=()=>({base:[{},{},{},{}],owner:['character','relation','relation','relation'],pins:[],use:true,counterpart:''})
+const empty=()=>({base:[],owner:[],pins:[],use:true,counterpart:''})
 export function mindPanel({root,esc,button,project}){
  let axis=0,temp,registry,kind,facet,query
  const who=t=>!t.owners||t.owners.includes(kind)
@@ -11,14 +11,22 @@ export function mindPanel({root,esc,button,project}){
  function start(d,r){
   registry=r;axis=0;facet=query=''
   temp=structuredClone(d.mind||empty())
-  temp.use=true;kind=temp.owner[axis]
+  for(const [i,a] of registry.axes.entries()){
+   temp.base[i]??={}
+   temp.owner[i]??=a.id==='axis.action'?'character':'relation'
+  }
+  temp.use=true;kind=temp.owner[axis]??'character'
  }
  function traces(mind,full=false){
   if(!mind?.use)return '<small>尚未启用。可只选标签，也可以从坐标开始。</small>'
   const rows=project(mind,registry).trace
   const chip=x=>'<span class="'+(x.来源==='手选'?'gs-pin':'')+'">'+esc(x.对象+' · '+x.标签)+'</span>'
   if(!rows.length)return '<small>暂无匹配，保留未定。</small>'
-  return full?rows.map(x=>'<div class="gs-trace">'+chip(x)+' <small>'+esc([x.来源,x.槽,x.匹配方向&&Object.entries(x.匹配方向).map(([k,v])=>k+v).join(' / '),x.匹配度].filter(v=>v!=null).join(' · '))+'</small><p>'+esc(x.含义)+'</p></div>').join(''):'<div class="gs-actions">'+rows.map(chip).join('')+'</div>'
+  const direction=x=>{
+   const hint=lookup(x.键)?.tendency
+   return hint?'<small>描写倾向 · '+esc(hint)+'</small>':''
+  }
+  return full?rows.map(x=>'<div class="gs-trace">'+chip(x)+' <small>'+esc([x.来源,x.槽,x.匹配方向&&Object.entries(x.匹配方向).map(([k,v])=>k+v).join(' / '),x.匹配度].filter(v=>v!=null).join(' · '))+'</small><p>'+esc(x.含义)+'</p>'+direction(x)+'</div>').join(''):'<div class="gs-actions">'+rows.map(chip).join('')+'</div>'
  }
  function summary(d,r){
   registry=r
@@ -41,7 +49,7 @@ export function mindPanel({root,esc,button,project}){
   const words=query.trim().toLowerCase().split(/\s+/)
   const tags=registry.tags.flatMap((t,i)=>{
    if(!who(t)||facet&&facet!==t.category)return []
-   const terms=[t.label,t.id,t.category,t.summary,...(t.aliases||[])].join(' ').toLowerCase()
+   const terms=[t.label,t.id,t.category,t.summary,t.tendency,...(t.aliases||[])].join(' ').toLowerCase()
    return words.every(q=>terms.includes(q))?[`<button type="button" data-g="pin:${i}" class="gs-match ${match(kind,t)?'gs-on':''}"><b>${match(kind,t)?'✓ ':''}${esc(t.label)}</b><small>${esc(t.summary)}</small></button>`]:[]
   })
   return '<div class="gs-actions">'+pinned+'</div><small>'+tags.length+' 项</small><div class="gs-matches">'+tags.join('')+'</div>'
@@ -49,7 +57,7 @@ export function mindPanel({root,esc,button,project}){
  function pins(){
   const categories=[...new Set(registry.tags.filter(who).map(t=>t.category).filter(Boolean))]
   return `<div class="gs-actions">${options()}</div><p>相同对象的同一表现槽，只保留最后手选的一项。</p>
-  <input type="search" data-mind-query placeholder="搜标签、别名或描述" aria-label="搜索核心元素" value="${esc(query)}">
+  <input type="search" data-mind-query placeholder="搜标签、别名、释义或描写倾向" aria-label="搜索核心元素" value="${esc(query)}">
   <div class="gs-actions">${['',...categories].map(k=>button('facet:'+k,categoriesZh[k]||k||'全部',k===facet?'main':'')).join('')}</div>
   <div data-hits>${results()}</div>`
  }

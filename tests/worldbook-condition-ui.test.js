@@ -218,3 +218,33 @@ test('切换声明不丢失未完成的 JSON，变更条目用途、写入错误
  assert.equal(ui.inspect().draft.content,original);
  assert.equal(ui.inspect().dirty,false);
 });
+
+test('维度、四极、标签与定位可在同一张声明表单编辑，关联词条从草稿往返不丢门槛',async t=>{
+ const {ui,set,find}=programUi(t);
+ await ui.open();set('kind','define');set('id','潮汐表');
+ set('binding','gauge');set('alias','水位');set('record','tide');ui.register();
+ const kinds=['dimension','axis','tag','locate'];
+ for(const kind of kinds){
+  set('declaration-type',kind);find('[data-declaration-command="add"]').click();
+  find('[data-declaration-command="sample"]').click();
+ }
+ await ui.apply();
+ const entry=ui.inspect().draft;
+ assert.deepEqual(parseProgramEntry(entry).declarations.map(d=>d.kind),kinds);
+ await ui.open();set('declaration-index','2');
+ assert.match(find('#program-declaration-data').value,/倾向|tendency/);
+ await ui.apply();
+ const page=programUi(t);
+ await page.ui.open();page.set('id','临岸');page.set('guideVia','合宜');
+ page.set('guideChannel','aesthetic');page.set('guideMin','67.5');page.set('body','先写风动。');
+ await page.ui.apply();await page.ui.open();
+ assert.equal(page.find('#program-guideMin').value,'67.5');
+ assert.equal(page.find('#program-guideChannel option[selected]').value,'aesthetic');
+ await page.ui.apply();
+ const content=page.ui.inspect().draft.content;
+ assert.deepEqual(parseProgramEntry({content}).guide,{via:'合宜',channel:'aesthetic',min:67.5});
+ const {counts}=compileWorldbooks([{name:'渡口',entries:[{uid:1,content:entry.content},{uid:2,content}]}]);
+ assert.deepEqual([counts.guides,counts.tags,counts.locates,counts.axes,counts.dimensions],[1,1,1,1,1]);
+ await page.ui.open();page.set('guideVia','合宜，别处');await page.ui.apply();
+ assert.deepEqual(parseProgramEntry(page.ui.inspect().draft).guide.via,['合宜','别处']);
+});

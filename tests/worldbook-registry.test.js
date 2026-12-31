@@ -301,3 +301,122 @@ test('wrong types, accidental cycles, duplicate bindings and typed macro injecti
   e=>['BOOK_DECLARATION','MACRO_DEFINITION'].includes(e.code));
  assert.throws(()=>checkProgram({macros:[{name:'投影',mode:'bookReading',type:'number'}],commands:[],templates:[]}),{code:'MACRO_DEFINITION'});
 });
+
+const describeTag=[
+ '@dimension tide {"label":"潮高","min":0,"max":10}',
+ '@tag crossing {"label":"宜渡","aliases":["可渡"],"summary":"船靠得了岸。","tendency":"看一眼船尾。","profile":{"潮高":{"min":4}}}',
+ '@locate 条件 {"profile":"可渡","values":{"潮高":"水位"}}',
+ '@locate 释义 {"describe":"宜渡","part":"summary"}',
+ '@locate 笔意 {"describe":"crossing","part":"tendency"}'
+].join('\n');
+function guided(id,channel,text,via='条件',extra=''){
+ return '@entry '+id+'\n@guide '+JSON.stringify({via,channel,min:70})+'\n'+extra+'---\n'+text;
+}
+test('one authorized score drives three independent local channels and preserves the other gates',async()=>{
+ const f=story(),base=pack('river')+'\n'+val+'\n'+describeTag;
+ const water=book('水尺',base,guided('靠岸','setting','{{释义}}'));
+ const pages=book('笔记',pack('notes',['river']),guided('波纹','narrative','水边'),
+  guided('选景','aesthetic','{{笔意}}'),guided('旧信','narrative','未授权','条件','@when {"conditionRef":"locked"}\n'));
+ const books=[water,pages];
+ const program=compileWorldbooks(books);
+ assert.deepEqual([...program.books[0].directions.get('crossing').setting],['靠岸']);
+ assert.deepEqual([...program.books[0].directions.get('crossing').narrative],[]);
+ assert.deepEqual([...program.books[1].directions.get('crossing').narrative],['波纹','旧信']);
+ const result=await f.send(books);
+ assert.equal(result.text,'船靠得了岸。\n\n水边\n\n看一眼船尾。');
+ assert.deepEqual([result.stats.guides,result.stats.guided,result.stats.descriptions],[4,3,2]);
+ assert.deepEqual([result.stats.measured,result.stats.sharedReadings],[3,1]);
+ assert.deepEqual(f.reads,['value']);
+ f.set(3);assert.equal((await f.send(books)).text,'');
+ f.set(6);
+ const narrowed=book('水尺',base.replace('"profile":"可渡"','"profile":"可渡","channels":["aesthetic"]'),
+  guided('靠岸','setting','{{释义}}'));
+ assert.equal((await story().send([pages,narrowed])).text,'看一眼船尾。');
+ const off=book('关闭',base.replace('"profile":"可渡"','"profile":"可渡","channels":[]'),guided('岸','setting','{{释义}}'));
+ const idle=story();
+ assert.equal((await idle.send([off])).text,'');assert.deepEqual(idle.reads,[]);
+ assert.throws(()=>compileWorldbooks([water,book('隔壁',guided('越界','setting','不可用'))]),{code:'BOOK_REFERENCE'});
+});
+test('overlapping tag readings select one copy, including protected candidates inside an authored pool',async()=>{
+ const f=story();
+ const src=book('共用',pack('harbor')+'\n'+val+'\n'+describeTag+
+  '\n@locate 再读 {"profile":"crossing","values":{"tide":"水位"}}',
+  guided('同一条','narrative','同一刻',['条件','再读']),
+  read('<%= pick("岸边") %>'),
+  '@item 岸边 渡船\n@guide {"via":"条件","channel":"setting"}\n---\n有船');
+ assert.equal((await f.send([src])).text,'同一刻\n\n有船');
+ assert.equal(f.commits(),1); // Initial package edition only.
+ assert.deepEqual(f.reads,['value']);
+ f.set(0);assert.equal((await f.send([src])).text,'');
+ assert.equal(f.commits(),1);
+});
+test('a registered direction can be described without inventing a membership, even beside custom tags',async()=>{
+ const src=book('方向',pack('local')+'\n'+val+'\n'+describeTag+
+  '\n@locate 风格 {"describe":"现代都市","part":"aesthetic"}',read('{{风格}}'));
+ const f=story();
+ const result=await f.send([src]);
+ assert.ok(result.text.trim());
+ assert.doesNotMatch(result.text,/船靠得了岸|船尾|genre\.modern_urban/);
+ assert.deepEqual(f.reads,[]);
+});
+test('ranked vectors share the field cache, omit unreadable candidates and honor signed bounds and stable ties',async()=>{
+ const f=story(),schema=pack('range')+'\n'+val+'\n'+val.replace('水位','别处').replace('water','elsewhere')+'\n'+describeTag;
+ const source=book('检索',schema+
+  '\n@locate 选择 {"profile":"宜渡","candidates":{"未见":{"tide":"别处"},"东岸":{"tide":"水位"},"西岸":{"tide":"水位"}},"topK":3}'+
+  '\n@locate 差值 {"comparison":{"mode":"offset","weights":{"潮高":1}},"reference":{"tide":"水位"},"values":{"tide":"水位"}}'+
+  '\n@locate 相似 {"comparison":{"mode":"similarity","weights":{"tide":1}},"reference":{"tide":"水位"},"candidates":{"西":{"tide":"水位"},"东":{"tide":"水位"}},"topK":1}',
+  read('{{选择}}·{{差值}}·{{相似}}'));
+ assert.equal((await f.send([source])).text,'东岸、西岸·0·东');
+ assert.deepEqual(f.reads,['value']);
+ f.set(3);assert.equal((await f.send([source])).text,'');
+});
+test('unresolved or malformed directions and comparisons fail before admission, never downgrade to an ordinary entry',()=>{
+ const root=pack('x')+'\n'+val+'\n'+describeTag;
+ for(const spec of [
+  {describe:'可渡',part:'profile'},{describe:'missing',part:'summary'},
+  {profile:'宜渡',values:{tide:'水位'},channels:['other']},
+  {profile:'宜渡',values:{tide:'水位'},channels:null},
+  {profile:'宜渡',candidates:{a:{tide:'水位'}},topK:0},
+  {profile:'宜渡',candidates:{a:{tide:'水位'}},min:101},
+  {comparison:{mode:'trend',weights:{tide:1}},values:{tide:'水位'},at:'水位',history:[]},
+  {comparison:{mode:'offset',weights:{tide:1}},values:{tide:'水位'},reference:{tide:'释义'}},
+  {comparison:{mode:'similarity',weights:{tide:0}},values:{tide:'水位'},reference:{tide:'水位'}}
+ ])assert.throws(()=>compileWorldbooks([book('x',root+'\n@locate 错 '+JSON.stringify(spec))]),{code:'BOOK_DECLARATION'});
+ for(const via of ['水位','释义','失效',['条件','笔意']])
+  assert.throws(()=>compileWorldbooks([book('x',root,guided('错误','setting','不得注入',via))]),{code:'BOOK_REFERENCE'});
+ for(const link of [{via:[]},{via:['条件','条件']},{via:'条件',min:0},{via:'条件',channel:'脚本'},{via:'条件',run:'x'}]){
+  const entry='@entry 错\n@guide '+JSON.stringify({channel:'narrative',...link})+'\n---\n禁止';
+  assert.throws(()=>compileWorldbooks([book('x',root,entry)]),{code:'BOOK_DATA'});
+ }
+});
+
+test('two independent books can use the same measurement name without sharing its score',async()=>{
+ const def=pack('a')+'\n'+val+'\n'+describeTag;
+ const n=book('一',def,guided('甲','narrative','第一册'));
+ const m=book('二',def.replace('@package a ','@package b ').replace('"min":4','"min":9'),guided('乙','narrative','第二册'));
+ const f=story(),result=await f.send([n,m]);
+ assert.equal(result.text,'第一册');
+ assert.deepEqual([result.stats.measured,result.stats.sharedReadings],[2,0]);
+ assert.deepEqual(f.reads,['value']);
+ f.set(10);
+ assert.equal((await f.send([n,m])).text,'第一册\n\n第二册');
+});
+
+test('entry routes also accept explicit tag membership with independent strength and private scope',async()=>{
+ const f=story(),row=f.snapshot.state.tables.T_DYN_ENTITY_GAUGES.water;
+ const def=['@define 语料',val.replace('水位','读数').replace('"field":"value"','"field":"name"'),
+  '@locate 城市 {"tag":"都市","from":"读数","channels":["narrative"]}',
+  '@locate 线索 {"describe":"都市","part":"narrative"}'].join('\n');
+ const entry='@entry 雨\n@guide {"via":"城市","channel":"narrative","min":2}\n---\n{{线索}}';
+ const src=book('城',def,entry,'@entry 路\n@guide {"via":"城市","channel":"setting"}\n---\n未开设定');
+ row.values.name='{"现代都市":2}';
+ const result=await f.send([src]);
+ assert.match(result.text,/共享的雨伞/);
+ assert.doesNotMatch(result.text,/未开设定/);
+ for(const raw of ['["现代都市"]','{}','{"都市":0}','{"都市":4,"未注册":1}']){
+  row.values.name=raw;assert.equal((await f.send([src])).text,'');
+ }
+ row.values.name='{"都市":4}';row.states.name='unknown';
+ assert.equal((await f.send([src])).text,'');
+ assert.throws(()=>compileWorldbooks([book('坏',def,entry.replace('"min":2','"min":5'))]),{code:'BOOK_REFERENCE'});
+});

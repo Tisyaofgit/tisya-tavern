@@ -2,6 +2,7 @@ import {effectivePreferences,preferenceGroup,resolvedPreferenceSelection} from '
 import {CREATION_CONTRACT,CREATION_REPLY_CONTRACT,CREATION_SOURCE_POLICY as sourcePolicy} from './creation.mjs'
 import {SIMPLE_FORM_CONTRACT} from '../tables/task-profiles.js'
 import {taskMessages} from '../tables/paired-preset.js'
+import {publicTagDefinition} from './tag-space.mjs'
 import {compileTagProjection,coordinateMatch} from './tag-system.mjs'
 import {genesisTags,readGenesisSheet} from './genesis-forms.mjs'
 import {registerSheet,actor,sheet,selectedRows,problem} from './atelier/genesis.mjs'
@@ -32,7 +33,7 @@ export function project(cfg,registry,name='本稿人物'){
    coords[who][k]=+v
   }
  })
- for(const [who,id] of cfg.pins||[])if(reg.tags.get(id)?.owners.includes(who))pins[who].push(id)
+ for(const [who,id] of cfg.pins||[])if(reg.tags.get(id)?.owners?.includes(who))pins[who].push(id)
  const tables={T_CHAR_DOSSIER:{actor:{values:{persona_coordinates_json:JSON.stringify(coords.character),character_tag_ids:JSON.stringify(pins.character)}}},T_DYN_RELATION_AXES:{pair:{values:{relation_coordinates_json:JSON.stringify(coords.relation),relation_tag_ids:JSON.stringify(pins.relation)}}}}
  const result=compileTagProjection({state:{tables},registry:reg,tier:'brief'})
  const trace=result.hits.map(({tag:t,source})=>{
@@ -56,7 +57,7 @@ function actionMaterial(trace,reg){
   const tag=reg.tags.get(e.键)
   const ids=tag.resources?.techniques||[]
   const [问,落位]=tests[tag.slot]||['选一个有代价的场合验证；不得从标签推导尚未确认的经历。','参考']
-  const use=ids.filter(id=>reg.techniques.has(id))
+  const use=ids.filter(id=>publicTagDefinition(reg.techniques.get(id)))
   for(const id of use){
     const t=reg.techniques.get(id), value=t.variants?.brief||t.brief||t.purpose
     if(!unique.has(id)&&value)unique.set(id,[t.label,value])

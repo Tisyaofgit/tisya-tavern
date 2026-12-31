@@ -22,7 +22,7 @@ export function validateVector(vector,space){
 }
 // Bind only trusted definitions. Inputs supply the current authorized
 // readings by canonical id, never a profile, resolver or previous score.
-const measured=c=>own(c,'dimension')||own(c,'profile')
+const measured=c=>own(c,'dimension')||own(c,'profile')||own(c,'comparison')
 const data=(object,key)=>Object.getOwnPropertyDescriptor(object,key)?.value
 const scoreInRange=n=>Number.isFinite(n)&&n>=0&&n<=100
 function catalogOf(registry){
@@ -54,10 +54,26 @@ export function compileProfileScore(key,registry){
  }
 }
 function measurement(c,registry){
- const type=own(c,'dimension')?'dimension':'profile'
+ const type=own(c,'dimension')?'dimension':own(c,'profile')?'profile':'comparison'
  check(Object.keys(c).every(k=>[type,'min','max'].includes(k))&&(own(c,'min')||own(c,'max')),'条件来源')
  let read,inside
- if(type==='profile'){
+ if(type==='comparison'){
+  const d=catalogOf(registry)
+  check(typeof d.compare==='function','维度比较')
+  let metric
+  try{metric=d.compare(data(c,type))}
+  catch{check(false,'维度比较')}
+  inside=n=>Number.isFinite(n)&&n>=metric.min&&n<=metric.max
+  // A comparison always comes from this authorized frame. Only the
+  // registered metric can interpret its inputs, never a supplied score.
+  read=facts=>{
+   const values=reading(facts)
+   if(!values)return null
+   return metric.mode==='trend'
+    ?metric.score({at:data(facts,'dimensionTime'),values},data(facts,'dimensionHistory'))
+    :metric.score(values,data(facts,'dimensionReference'))
+  }
+ }else if(type==='profile'){
   read=compileProfileScore(c.profile,registry)
   inside=scoreInRange
  }else{

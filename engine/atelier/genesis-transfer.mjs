@@ -43,7 +43,7 @@ export function emptyPersonDraft(d){
 }
 function coordinates(input,registry){
  const {base,owner,pins,counterpart=''}=input
- check(bounded(base,4)&&bounded(owner,4)&&base.length===registry.axes.length&&owner.length===base.length&&owner.every(x=>owners.includes(x)))
+ check(bounded(base,registry.axes.length)&&bounded(owner,registry.axes.length)&&base.length===registry.axes.length&&owner.length===base.length&&owner.every(x=>owners.includes(x)))
  check(typeof counterpart==='string'&&counterpart.length<=160&&bounded(pins,1024))
  const coords=base.map((v,i)=>{
   check(plain(v))
@@ -52,7 +52,7 @@ function coordinates(input,registry){
   return Object.fromEntries(entries)
  })
  const tags=new Map(registry.tags.map(t=>[t.id,t]))
- const valid=pins.filter(x=>bounded(x,2)&&x.length===2&&owners.includes(x[0])&&tags.get(x[1])?.owners.includes(x[0]))
+ const valid=pins.filter(x=>bounded(x,2)&&x.length===2&&owners.includes(x[0])&&tags.get(x[1])?.owners?.includes(x[0]))
  return {mind:{use:true,owner,base:coords,counterpart,pins:valid},skipped:pins.length-valid.length}
 }
 export function previewPersonEdition(text,registry){

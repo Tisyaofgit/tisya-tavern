@@ -22,6 +22,22 @@ function compileBook(module){
  const {book,config,states}=module;
  const namespace=module.version?module.key:book.name;
  const macros=new Set(config.macros.map(m=>m.name)),rules=ruleGraph(config.rules);
+ // The index contains only this book's bindings. Sharing the score with
+ // another book does not export a setting, a scene, or a pool candidate.
+ const directions=new Map();
+ function bindGuide(row){
+  const {via,channel,min=1}=row.guide;
+  const names=[];
+  for(const name of Array.isArray(via)?via:[via]){
+   const binding=module.readings.get(name);
+   requireRef(binding?.tag&&min<=binding.max);
+   if(!binding.channels.includes(channel))continue;
+   names.push(name);
+   if(!directions.has(binding.tag))directions.set(binding.tag,{setting:new Set(),narrative:new Set(),aesthetic:new Set()});
+   directions.get(binding.tag)[channel].add(row.id);
+  }
+  return {names,min,channel};
+ }
  const dice=new Set(config.triggers?.filter(t=>t.dice).map(t=>t.name));
  function compileRow(row){
   const when=row.when&&tree(row.when);
@@ -36,29 +52,40 @@ function compileBook(module){
    for(const {name} of refs.rolls.values()){requireRef(dice.has(name));rolls.add(name);}
    return refs;
   });
-  return {...row,parts,rolls,when,key:key(namespace,row.id)};
+  return {...row,parts,rolls,when,guide:row.guide?bindGuide(row):null,key:key(namespace,row.id)};
  }
  const entries=book.entries.map(compileRow);
  const pools=new Map([...book.pools].map(([id,rows])=>[id,{key:key(namespace,'pool',id),items:rows.map(compileRow)}]));
- const active=entries.filter(e=>e.chance>0);
+ const enabled=e=>!e.guide||e.guide.names.length;
+ const active=entries.filter(e=>e.chance>0&&enabled(e));
  const outlets=new Set(active.flatMap(e=>e.parts.filter(p=>p.pool).map(p=>p.pool)));
- const tests=[...active,...[...outlets].flatMap(id=>pools.get(id).items)]
-  .filter(e=>e.when).map(({when})=>({when,enabled:true}));
+ const consumers=[...active,...[...outlets].flatMap(id=>pools.get(id).items.filter(enabled))];
+ const tests=consumers.filter(e=>e.when).map(({when})=>({when,enabled:true}));
  for(const {machine} of states)if(machine)for(const when of machine.whens)tests.push({when,enabled:true});
  const sources=triggerSources(tests,config.rules);
+ for(const row of consumers)if(row.guide)for(const name of row.guide.names)sources.macros.add(name);
  const {position,key:identity,version,stamp,projection,formats}=module;
- return {entries,pools,config,formats,sources,states,readings:module.readings,position,key:identity,version,stamp,projection,
+ return {entries,pools,config,formats,sources,states,directions,readings:module.readings,position,key:identity,version,stamp,projection,
   providers:[...module.visible].map(record=>record.key)};
 }
 export function compileWorldbooks(sources,definitions){
  const parsed=[],counts={books:0,definitions:0,entries:0,pools:0,items:0,macros:0,rules:0,
-  packages:0,dependencies:0,calendars:0,formulas:0,forms:0,types:0,assignments:0,states:0,tables:0,fields:0,skins:0,builtins:0,tags:0,axes:0,dimensions:0,locates:0};
+  packages:0,dependencies:0,calendars:0,formulas:0,forms:0,types:0,assignments:0,states:0,tables:0,fields:0,skins:0,builtins:0,tags:0,axes:0,dimensions:0,locates:0,comparisons:0,searches:0,descriptions:0,guides:0};
  for(const source of sources){
   if(!source.entries.some(row=>isProgramEntry(row)&&row.disable!==true))continue;
   const book=parseWorldbookProgram(source);
   counts.books++;counts.definitions+=book.definitions;counts.entries+=book.entries.length;
   counts.macros+=book.macros.length;counts.rules+=book.rules.length;counts.pools+=book.pools.size;
-  for(const items of book.pools.values())counts.items+=items.length;
+  for(const d of book.declarations)if(d.kind==='locate'){
+   if(d.data.comparison)counts.comparisons++;
+   if(d.data.candidates)counts.searches++;
+   if(d.data.describe)counts.descriptions++;
+  }
+  counts.guides+=book.entries.filter(e=>e.guide).length;
+  for(const items of book.pools.values()){
+   counts.items+=items.length;
+   counts.guides+=items.filter(e=>e.guide).length;
+  }
   limit(counts.books<=32&&counts.entries+counts.items+counts.definitions<=1024);
   parsed.push(book);
  }
@@ -85,7 +112,7 @@ async function project(book,scope,stats,shared,turn){
  const {snapshot,playerBinding}=scope;
  const projected=book.projection(snapshot);
  const source=projected===snapshot?shared.source:recordFrameCache(projected,playerBinding).source;
- const cache={source,cells:shared.cells,tests:new Map(),bookStates:new Map(),readings:book.readings,measured:new Map(),readingStats:stats};
+ const cache={source,cells:shared.cells,tests:new Map(),bookStates:new Map(),readings:book.readings,measured:new Map(),sharedReadings:turn.readings,readingStats:stats};
  const edition=openBookEdition(book,snapshot.state.runtime);
  for(const {owner,name,machine} of book.states){
   const saved=machine&&edition.labels.get(name);
@@ -117,6 +144,13 @@ async function project(book,scope,stats,shared,turn){
  }
  function eligible(row){
   for(const roll of row.rolls)if(!scope.rolls?.has(roll))return false;
+  if(row.guide){
+   const {names,min}=row.guide;
+   if(!names.some(name=>Number.isFinite(facts.get(name))&&facts.get(name)>=min)){
+    if(names.some(name=>!facts.has(name)))stats.unknown++;
+    return false;
+   }
+  }
   if(!row.when)return true;
   const result=matchCondition(row.when,facts,groups,decisions,stats);
   if(result==null)stats.unknown++;
@@ -182,7 +216,10 @@ function fragments(frame,note,stats){
    if(!winner){missing=true;break;}
    for(const child of winner.parts)append(child);
   }
-  if(!missing){result.push({enabled:true,refs});stats.selected++;}
+  if(!missing){
+   result.push({enabled:true,refs});stats.selected++;
+   if(entry.guide)stats.guided++;
+  }
  }
  return result;
 }
@@ -197,7 +234,7 @@ function validateReceipt(receipt,operationId,ref){
 // invokes the draw closure inside it. A preview / swipe has no new chance.
 export async function deliverWorldbooks(program,scope){
  const {snapshot,lineage,messages,type,current,commit}=scope;
- const stats={...program.counts,eligible:0,unknown:0,selected:0,draws:0,replayed:0,committed:0,steps:0,transitions:0,blocked:0,upgrades:0,measured:0,unresolved:0};
+ const stats={...program.counts,eligible:0,unknown:0,selected:0,draws:0,replayed:0,committed:0,steps:0,transitions:0,blocked:0,upgrades:0,measured:0,unresolved:0,guided:0,sharedReadings:0};
  const guard=()=>{if(!current()||!lineage)stale();};
  guard();
  const ref=turnReference(lineage,messages,type),operationId='worldbook-program:'+ref;
@@ -208,7 +245,7 @@ export async function deliverWorldbooks(program,scope){
   note=validateReceipt(prior,operationId,ref);
   stats.replayed++;
  }
- const turn={advance:canCommit&&!prior,outputs:new Map(),editions:{}};
+ const turn={advance:canCommit&&!prior,outputs:new Map(),readings:new Map(),editions:{}};
  const cache=scope.frameCache??recordFrameCache(snapshot,scope.playerBinding),frames=[];
  const refs=new Set(program.books.flatMap(book=>[...book.sources.refs]));
  const groups=refs.size&&scope.projectConditions?scope.projectConditions(snapshot,[...refs]):new Map();

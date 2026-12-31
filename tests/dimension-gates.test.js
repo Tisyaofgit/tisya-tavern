@@ -113,3 +113,59 @@ test('extension pole, vector, dimension and profile share the same namespace at 
   }
  }
 })
+
+const pair=(current,reference)=>({dimension:current,dimensionReference:reference})
+const weather=(t,h)=>facts(t,h).dimension
+const offset={comparison:{mode:'offset',weights:{气温:1}},max:-0.5}
+const trend={comparison:{mode:'trend',weights:{温度:1}},min:1.9,max:2.1}
+const point=(at,t)=>({at,values:weather(t)})
+const series={dimension:weather(10),dimensionTime:5,dimensionHistory:[point(0,0),point(2,4)]}
+
+test('comparison gates use the registered domain, signed readings and the actual intervals',()=>{
+ const reg=registry()
+ const weights={气温:3,humidity:1},input=pair(weather(15,10),weather(-50,10))
+ // Temperature differs by half its domain. Humidity is unchanged.
+ check({comparison:{mode:'similarity',weights},min:62.5},reg,[[input,true]])
+ check({comparison:{mode:'difference',weights},min:37.5,max:37.5},reg,
+  [[input,true],[pair(weather(15,11),weather(-50,10)),false],[pair(weather(15),weather(-50,10)),null]])
+ check(offset,reg,[[pair(weather(-5),weather(-4.5)),true],[pair(weather(-4.5),weather(-5)),false]])
+ check(trend,reg,[[series,true],[{...series,dimensionTime:10},false],[{...series,dimensionTime:2},null]])
+})
+
+test('comparison filters do not read denied candidates or mistake absent and untrusted comparisons for evidence',()=>{
+ const reg=registry(),rule={not:offset},gate=compileConditionGate(rule,reg)
+ let touches=0
+ function trap(){touches++;throw Error('PRIVATE_READING')}
+ const hidden=Object.defineProperty(facts(0),'dimensionReference',{get:trap})
+ const sample=Object.defineProperty({},'weather.temp',{get:trap})
+ const history=Object.defineProperty(series.dimensionHistory.slice(),0,{get:trap})
+ const candidates=[{when:rule,group:'river'}]
+ assert.deepEqual(selectCandidates(candidates,{get dimension(){return trap()}},()=>false,reg),[])
+ assert.equal(selectCandidates(candidates,pair(weather(1),weather(0)),()=>true,reg).length,1)
+ assert.deepEqual(selectCandidates(candidates,hidden,()=>true,reg),[])
+ check(rule,reg,[hidden,pair(sample,weather(0)),pair(weather(0),sample),pair(weather(0),Object.create(weather(0))),
+  {dimension:weather(0),dimensionReference:{气温:0}},{...facts(0),comparison:99,score:99},
+  {...facts(0),dimensionHistory:series.dimensionHistory}].map(x=>[x,null]))
+ check({not:trend},reg,[{...series,dimensionHistory:history},{...series,dimensionHistory:[point(0,1)]},
+  {...series,dimensionHistory:[point(1,3),{get at(){return trap()},values:weather(3)}]},
+  {...series,get dimensionTime(){return trap()}},{...series,get dimensionHistory(){return trap()}}].map(x=>[x,null]))
+ assert.equal(touches,0)
+ assert.throws(()=>gate.require(hidden),{code:'CONDITION_UNKNOWN'})
+ assert.deepEqual(gate.report(),{checked:1,passed:0,blocked:0,unknown:1,errors:0,code:'CONDITION_UNKNOWN',stage:'available'})
+})
+
+test('comparison subjects and bounds are checked at registration with the same fixed error code',()=>{
+ const reg=registry()
+ for(const rule of [{comparison:offset.comparison},{comparison:null,min:0},{...offset,score:99},
+  {...offset,dimension:'气温'},{...offset,profile:fog.profile},{...offset,min:0},{...offset,max:-131},
+  {...trend,min:NaN},{...trend,max:Infinity},{...trend,max:'3'},
+  {comparison:{mode:'similarity',weights:{湿度:1}},min:-1},
+  {comparison:{mode:'difference',weights:{湿度:1}},max:101},
+  {comparison:{mode:'trend',weights:{湿度:1,温度:1}},min:0},
+  {comparison:{mode:'offset',weights:{missing:1}},min:0}]){
+  assert.throws(()=>validateCondition(rule,reg),{code:'FLOW_RULE'})
+  assert.throws(()=>compileConditionGate(rule,reg),{code:'FLOW_RULE'})
+ }
+ assert.throws(()=>compileConditionGate(offset),{code:'FLOW_RULE'})
+ assert.equal(evidenceValue({not:offset},{...pair(weather(0),weather(1)),registry:reg}),null)
+})

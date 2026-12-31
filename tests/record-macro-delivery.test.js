@@ -3339,3 +3339,47 @@ test('one registered tag scores live gauges in a transmitted book without exposi
   owner_row_uuid:'wind',owner_field:'value',audience_kind:'public',permission:'read',decision:'deny',value_state:'known'}}]);
  assert.doesNotMatch(await send(),/跳板|板凳/);
 });
+
+import umbrella from '../examples/umbrella-directions.worldbook.json' with {type:'json'};
+
+test('one measured tag gates setting, observed gestures, retrieval and aesthetic direction in the actual outbound payload',async t=>{
+ const {transport,target,requests}=captureRequests(t),f=await fixture(transport,[tideTable,'M_ACCESS_RULES']);
+ const {host,ctx}=f;
+ ctx.loadWorldInfo=async()=>structuredClone(umbrella);
+ const gauge=(recordId,value)=>({tableId:tideTable,recordId,values:{name:recordId,value,maximum:150}});
+ await changeRows(host,Object.entries({bridge:10,lane:14,door:22,first:1,second:2,now:4}).map(a=>gauge(...a)));
+ await setBooks(host,['一把伞']);
+ async function send(){
+  await host.before('normal');
+  await host.entriesLoaded({globalLore:[],chatLore:[],personaLore:[],characterLore:[]});
+  const p=f.payload();await host.payloadReady(p);
+  await target.fetch('/api/backends/chat-completions/generate',{method:'POST',body:JSON.stringify(p)});
+  const sent=requests.at(-1);
+  assert.deepEqual(sent.messages,host.contextPreview().messages);
+  const text=outbound(sent).map(m=>m.content).join('\n');
+  const stats=host.dispatchReport().worldbookProgram;
+  assert.deepEqual([stats.guides,stats.comparisons,stats.searches,stats.descriptions],[4,4,2,2]);
+  assert.doesNotMatch(text,/rain\.shelter|@guide|@locate|偏伞程度|相近处|变化最大处/);
+  assert.doesNotMatch(JSON.stringify(stats),/雨巷|干槐花|偏伞|木夹子|bridge|shelter/);
+  await host.event('GENERATION_STOPPED');
+  return {text,stats};
+ }
+ const a=await send();
+ assert.equal(a.stats.guided,4);
+ for(const word of ['木夹子','偏向了同行人','干槐花','巷口那一幕','从桥头写起','两件外套'])assert.equal(a.text.split(word).length,2);
+ await changeRows(host,[gauge('second',4)]);
+ const tied=await send();
+ assert.doesNotMatch(tied.text,/干槐花/);
+ assert.match(tied.text,/木夹子/);
+ assert.match(tied.text,/两件外套/);
+ await changeRows(host,[gauge('second',2),gauge('door',10)]);
+ const b=await send();
+ assert.equal(b.stats.guided,0);
+ assert.doesNotMatch(b.text,/木夹子|干槐花|两件外套|那一幕/);
+ await changeRows(host,[gauge('door',22),{tableId:'M_ACCESS_RULES',recordId:'veil',values:{owner_table:tideTable,
+  owner_row_uuid:'door',owner_field:'value',audience_kind:'public',permission:'read',decision:'deny',value_state:'known'}}]);
+ const hidden=await send();
+ assert.doesNotMatch(hidden.text,/木夹子|干槐花|两件外套|那一幕/);
+ assert.equal(hidden.stats.guided,0);
+ assert.ok(hidden.stats.unresolved>=1);
+});

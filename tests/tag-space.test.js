@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {compileTagProjection} from '../engine/tag-system.mjs';
+import {compileTagProjection,createTagRegistry} from '../engine/tag-system.mjs';
 import {builtinSpace as space,createTagSpace} from '../engine/tag-space.mjs';
+import builtin from '../data/tag-system/builtin.json' with {type:'json'};
 
 test('the vocabulary resolves each namespace separately, preferring exact IDs over labels and aliases',()=>{
  assert.equal(space.resolveTag('都市'),'genre.modern_urban');
@@ -152,4 +153,83 @@ test('a pack can select by stable pole ID, with no shadowing by a disabled expli
    {...tag('demo.shadow','外放'),enabled:false,slot:'demo.id'},tag('demo.id','pole.expressive'),tag('demo.label','外放')]};
  const ids=compileTagProjection({state,packs:[pack]}).hits.map(h=>h.tag.id);
  assert.deepEqual(ids.filter(id=>id.startsWith('demo.')),['demo.id','demo.label']);
+});
+
+test('all original tags keep their own meaning and reference reusable setting, story and style materials',()=>{
+ for(const tag of builtin.tags){
+  const direction=space.direction(tag.id);
+  assert.equal(direction.summary,tag.summary);
+  assert.ok(direction.tendency.length>0);
+  for(const channel of ['setting','narrative','aesthetic']){
+   const lines=direction[channel];
+   assert.ok(Object.isFrozen(lines)&&lines.length&&lines.every(x=>typeof x==='string'&&x.trim()));
+   assert.equal(lines.length,new Set(lines).size);
+  }
+ }
+ const idea=space.direction('都市');
+ assert.equal(idea,space.direction('genre.modern_urban'));
+ assert.ok(Object.isFrozen(idea));
+ const corpus=builtin.corpora.find(c=>c.id==='corpus.genre.urban_life').full;
+ const style=builtin.techniques.find(t=>t.id==='tech.scene.focus');
+ assert.deepEqual(idea.setting,corpus.world_rules);
+ assert.deepEqual(idea.narrative,[...corpus.observable_signals,...corpus.consequences]);
+ assert.equal(idea.tendency,style.purpose);
+ assert.deepEqual(idea.aesthetic,[style.variants.brief]);
+ assert.equal(space.direction('青梅竹马'),null);
+});
+
+test('a direction is a frozen snapshot of linked public text without selecting, advancing or emitting it',()=>{
+ const secret='DO_NOT_EMIT';
+ const pack={enabled:true,manifest:{name:'scene',package:'demo',namespace:'demo',version:'1',schema_version:'1'},
+  axes:[],poles:[],corpora:[
+   {id:'bank',full:{world_rules:['渡船夜泊'],observable_signals:['水痕','灯芯'],consequences:['潮退']}},
+   {id:'shore',brief:'渡船夜泊',full:{observable_signals:['水痕','石阶']}},
+   {id:'hidden',enabled:false,brief:secret}],
+  techniques:[{id:'private',visibility:'private',purpose:secret,brief:secret},
+   {id:'pace',purpose:'写静',variants:{brief:'停一拍',full:secret}}],
+  chains:[{id:'dock',stages:[{brief:'收缆'},{brief:secret}]},{id:'old',status:'disabled',stages:[{brief:secret}]}],
+  tags:[{id:'still',aliases:['夜'],label:'静夜',summary:'渡口无声',tendency:'让灯光说话',
+   resources:{corpora:['bank','shore','bank','hidden'],techniques:['private','pace'],chains:['old','dock']}},
+   {id:'off',label:'停用',status:'disabled',summary:secret}]};
+ const registry=createTagRegistry([pack]);
+ const before=compileTagProjection({registry});
+ assert.equal(registry.space.direction('停用'),null);
+ const idea=registry.space.direction('夜');
+ assert.deepEqual(idea,{id:'still',summary:'渡口无声',tendency:'让灯光说话',
+  setting:['渡船夜泊'],narrative:['水痕','灯芯','潮退','石阶','收缆'],aesthetic:['停一拍']});
+ assert.deepEqual(compileTagProjection({registry}),before);
+ assert.equal(before.hits.length,0);
+ assert.equal(space.direction('still'),null);
+});
+
+test('missing materials stay absent and a changed author definition requires a fresh space',()=>{
+ const tag={label:'逢雨',summary:'雨中相逢',resources:{corpora:['rain','absent']}};
+ const rows={tags:new Map([['rain',tag]]),corpora:new Map([['rain',{brief:'桥上'}]])};
+ const local=createTagSpace(rows);
+ tag.summary='雨中别离';
+ tag.resources.corpora.length=0;
+ rows.corpora.get('rain').brief='岸上';
+ assert.deepEqual(local.direction('逢雨'),{id:'rain',summary:'雨中相逢',tendency:'',
+  setting:['桥上'],narrative:[],aesthetic:[]});
+ assert.deepEqual(createTagSpace(rows).direction('rain'),{id:'rain',summary:'雨中别离',tendency:'',
+  setting:[],narrative:[],aesthetic:[]});
+});
+
+test('explicit tags and coordinate summaries cannot re-enable unavailable definitions or resource identifiers',()=>{
+ const manifest={name:'local',package:'privacy',namespace:'demo',version:'1',schema_version:'1'};
+ const tag={label:'灯',owners:['character'],resources:{corpora:['public','hidden.corpus'],techniques:['hidden.tech'],chains:['hidden.stage']}};
+ const registry=createTagRegistry([{manifest,enabled:true,poles:[],axes:[],
+  tags:[{...tag,id:'lamp'},{...tag,id:'hidden.tag',label:'PRIVATE_TAG',private:true}],
+  corpora:[{id:'public',brief:'可见灯光',full:'可见灯光'},{id:'hidden.corpus',visibility:'private',full:'PRIVATE',brief:'PRIVATE'}],
+  techniques:[{id:'hidden.tech',enabled:false,variants:{brief:'PRIVATE',full:'PRIVATE'}}],
+  chains:[{id:'hidden.stage',stages:[{visible:false,brief:'PRIVATE',name:'PRIVATE'}]}]}]);
+ const state={tables:{T_CHAR_DOSSIER:{a:{values:{character_tag_ids:'["lamp","hidden.tag"]'}}}}};
+ for(const tier of ['brief','full','coordinate_only']){
+  const p=compileTagProjection({registry,state,tier});
+  assert.deepEqual(p.hits.map(h=>h.tag.id),['lamp']);
+  assert.deepEqual(p.resources.map(h=>h.id),['public']);
+  assert.doesNotMatch(p.text,/hidden\.|PRIVATE/);
+  if(tier!=='coordinate_only')assert.match(p.text,/可见灯光/);
+ }
+ assert.equal(registry.space.resolveTag('hidden.tag'),null);
 });

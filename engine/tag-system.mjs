@@ -1,4 +1,4 @@
-import {builtinSpace,createTagSpace} from './tag-space.mjs';
+import {builtinSpace,createTagSpace,publicTagDefinition} from './tag-space.mjs';
 import {fail} from './common.mjs';
 import BUILTIN from '../data/tag-system/builtin.json' with {type:'json'};
 const builtinIds=new Set(BUILTIN.tags.map(t=>t.id));
@@ -68,7 +68,7 @@ export function tagRegistryFor(state,globalRows,packs){
 function tagConditionPlan(state,globalRows,packs){
  if(!state)return {refs:[],skipped:0};
  const registry=tagRegistryFor(state,globalRows,packs),refs=[];
- for(const tag of registry.tags.values())if(tag.status!=='disabled'&&tag.enabled!==false&&tag.trigger?.condition_ref)refs.push({bookRef:'tisya.tag',uid:tag.id,ruleRef:tag.trigger.condition_ref});
+ for(const tag of registry.tags.values())if(publicTagDefinition(tag)&&tag.trigger?.condition_ref)refs.push({bookRef:'tisya.tag',uid:tag.id,ruleRef:tag.trigger.condition_ref});
  if(!refs.length)return {refs,skipped:0};
  // Ask only for candidates in the current projection. Filter in registration
  // order so shared tags keep one lane and their existing draw order.
@@ -107,7 +107,7 @@ export function tagProjectionInput(state){
 function selectTagSources({state,globalRows,registry,activeCharacterIds,worldId,conditionResults},candidates=null){
  const offsets=readingOffsets(state,globalRows),characters=Object.entries(state?.tables?.T_CHAR_DOSSIER??{}).filter(([id])=>!activeCharacterIds||activeCharacterIds.includes(id)),preferences=tagPreferenceRows(state,globalRows),selected=new Map();
  const add=(tag,source,strength=2,scope='story')=>{
-  if(!tag||tag.status==='disabled'||tag.enabled===false||strength<=0)return;
+  if(!publicTagDefinition(tag)||strength<=0)return;
   if(candidates){if(tag.trigger?.condition_ref)candidates.add(tag.id);return;}
   if(tag.trigger?.condition_ref&&conditionResults[tag.id]!=='matched')return;
   const key=tag.id+'|'+source.owner+'|'+source.subject+'|'+scope,old=selected.get(key);
@@ -142,7 +142,7 @@ function selectTagSources({state,globalRows,registry,activeCharacterIds,worldId,
   else if(score===old.score)old.tied=true;
  }
  for(const tag of registry.tags.values()){
-  if(tag.status==='disabled'||tag.enabled===false)continue;
+  if(!publicTagDefinition(tag))continue;
   if(tag.trigger?.condition_ref&&!candidates&&conditionResults[tag.id]!=='matched')continue;
   if(tag.owners?.includes('world'))for(const {id,own,pack}of worlds){if(tag.trigger?.types?.includes('world')&&(Array.isArray(own)&&own.includes(tag.id)||pack.tags?.some(t=>t.id===tag.id)))add(tag,{owner:'world',subject:id},3,'story');}
   if(tag.owners?.includes('character'))for(const actor of actors)matchSubject(tag,'character','character',actor);
@@ -160,11 +160,12 @@ export function compileTagProjection({state,globalRows={},packs=[],tier=null,act
  tier??=preferenceProjectionTier(state,globalRows);if(!TIERS.has(tier))throw Error('未知标签投影档位：'+tier);
  const {selected,actors,relations}=selectTagSources({state,globalRows,registry,activeCharacterIds,worldId,conditionResults});
  const resources=new Map(),slots=new Map(),chains=new Map();
- for(const item of selected.values()){for(const type of RESOURCE_TYPES)for(const id of item.tag.resources?.[type]??[]){const resource=registry[type].get(id);if(!resource)continue;const stage=type==='chains'?(resource.stages?.[0]?.id??'start'):'—',key=id+'|'+item.scope+'|'+stage,slot=resource.slot||item.tag.slot||type,old=resources.get(key);if(old){old.sources.push(item.source);old.strength=Math.max(old.strength,item.strength);continue;}const entry={type,id,slot,resource,scope:item.scope,stage,strength:item.strength,sources:[item.source]};resources.set(key,entry);if(!slots.has(slot))slots.set(slot,entry);if(type==='chains'&&!chains.has(id))chains.set(id,entry);}}
+ const visible=(type,r)=>publicTagDefinition(r)&&(type!=='chains'||publicTagDefinition(r.stages?.[0]));
+ for(const item of selected.values()){for(const type of RESOURCE_TYPES)for(const id of item.tag.resources?.[type]??[]){const resource=registry[type].get(id);if(!visible(type,resource))continue;const stage=type==='chains'?(resource.stages?.[0]?.id??'start'):'—',key=id+'|'+item.scope+'|'+stage,slot=resource.slot||item.tag.slot||type,old=resources.get(key);if(old){old.sources.push(item.source);old.strength=Math.max(old.strength,item.strength);continue;}const entry={type,id,slot,resource,scope:item.scope,stage,strength:item.strength,sources:[item.source]};resources.set(key,entry);if(!slots.has(slot))slots.set(slot,entry);if(type==='chains'&&!chains.has(id))chains.set(id,entry);}}
  const lines=['[TAG.SYSTEM]','投影档位：'+tier+'；坐标由基础值、事件成长与阅读偏移合成。'];
  if(tier==='coordinate_only'){
-  for(const a of registry.axes.values())lines.push('坐标组 '+a.id+'：'+(a.poles?.length?a.poles:[a.x?.negative,a.x?.positive,a.y?.negative,a.y?.positive].filter(Boolean)).map(id=>registry.poles.get(id)?.label??id).join(' × '));
-  for(const {tag,source,strength}of selected.values())lines.push(`${tag.id}｜${tag.label}｜${source.owner}:${source.subject}｜强度${strength}｜资源 ${RESOURCE_TYPES.flatMap(t=>tag.resources?.[t]??[]).join('、')||'无'}`);
+  for(const a of registry.axes.values())if(publicTagDefinition(a))lines.push('坐标组 '+a.id+'：'+(a.poles?.length?a.poles:[a.x?.negative,a.x?.positive,a.y?.negative,a.y?.positive].filter(Boolean)).filter(id=>publicTagDefinition(registry.poles.get(id))).map(id=>registry.poles.get(id).label??id).join(' × '));
+  for(const {tag,source,strength}of selected.values())lines.push(`${tag.id}｜${tag.label}｜${source.owner}:${source.subject}｜强度${strength}｜资源 ${RESOURCE_TYPES.flatMap(t=>(tag.resources?.[t]??[]).filter(id=>visible(t,registry[t].get(id)))).join('、')||'无'}`);
  }else{
   for(const [slot,entry]of slots){const r=entry.resource,brief=tier==='brief';let body='';if(entry.type==='corpora')body=brief?r.brief:r.full;else if(entry.type==='techniques')body=brief?r.variants?.brief??r.brief:r.variants?.full??r.full??Object.entries(r.steps??{}).map(([k,v])=>`${k}：${v}`).join('；');else body=(r.stages??[]).map(s=>brief?s.brief:`${s.name}：目标 ${s.goal}；行动 ${s.action}；完成 ${s.complete}；回退 ${s.rollback_to}`).join('\n');lines.push(`[${slot}｜${entry.id}｜强度${entry.strength}]\n${renderText(body)}`);}
  }

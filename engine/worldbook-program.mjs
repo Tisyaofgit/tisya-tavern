@@ -113,6 +113,18 @@ function declarationId(kind,id){
  if(kind==='package'||kind==='tag'||kind==='axis'||kind==='dimension')return id.length<=160&&/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/.test(id);
  return kind==='formula'||kind==='form'||kind==='state'||kind==='locate'?validMacroName(id):validRuleId(id);
 }
+// One optional tag link per authored entry. The tag and its authorized
+// source are resolved only when the complete dependency graph is known.
+function guide(value,line){
+ const link=data(value,line);
+ const names=Array.isArray(link.via)?link.via:[link.via];
+ if(!Object.keys(link).every(key=>['via','channel','min'].includes(key))||
+    !['setting','narrative','aesthetic'].includes(link.channel)||
+    !names.length||names.length>16||!names.every(validMacroName)||new Set(names).size!==names.length||
+    own(link,'min')&&!(Number.isFinite(link.min)&&link.min>0&&link.min<=100))invalid('DATA',line);
+ return link;
+}
+
 function readEntry({content},declared=new Set()){
  if(content.length>32768)invalid('LIMIT');
  const separator=/(?:\r\n?|\n)[ \t]*---[ \t]*(?:\r\n?|\n|$)/.exec(content);
@@ -155,6 +167,11 @@ function readEntry({content},declared=new Set()){
    }else row.rules.push({id:name,name,when:spec});
    continue;
   }
+  if(key==='guide'&&kind!=='define'){
+   unique(fields,key,line);
+   row.guide=guide(value,line);
+   continue;
+  }
   if(kind==='define'||!(key==='when'||(item?key==='weight':key==='order'||key==='chance')))invalid('HEADER',line);
   unique(fields,key,line);
   row[key]=key==='when'?data(value,line):number(key,value,line);
@@ -195,7 +212,7 @@ export function parseWorldbookProgram(book){
   out.rules.push(...row.rules);
   if(row.declarations)out.declarations.push(...row.declarations);
   if(row.kind==='define'){out.definitions++;continue;}
-  const common={id:row.id,uid:entry.uid,...(row.when?{when:row.when}:{}),parts};
+  const common={id:row.id,uid:entry.uid,...(row.guide?{guide:row.guide}:{}),...(row.when?{when:row.when}:{}),parts};
   if(row.kind==='item'){
    if(!out.pools.has(row.pool))out.pools.set(row.pool,[]);
    out.pools.get(row.pool).push({...common,weight:row.weight});
@@ -209,7 +226,7 @@ export function parseWorldbookProgram(book){
  return out;
 }
 
-const rowFields=new Set(['kind','id','pool','macros','rules','declarations','when','chance','chanceTags','order','weight','body']);
+const rowFields=new Set(['kind','id','pool','macros','rules','declarations','guide','when','chance','chanceTags','order','weight','body']);
 export function formatProgramEntry(row){
  if(!object(row)||Object.keys(row).some(key=>!rowFields.has(key))||
     !['entry','item','define'].includes(row.kind)||!validRuleId(row.id)||
@@ -236,6 +253,7 @@ export function formatProgramEntry(row){
      Object.keys(rule).some(key=>!['id','name','when'].includes(key)))invalid('HEADER',lines.length+1);
   lines.push('@rule '+rule.id+' '+json(rule.when));
  }
+ if(row.guide!==undefined)lines.push('@guide '+json(row.guide));
  if(row.when!==undefined)lines.push('@when '+json(row.when));
  // A wrapper pasted into a blank form takes the place of its default 100.
  // Explicit @chance lines in source are always checked by unwrapChance.

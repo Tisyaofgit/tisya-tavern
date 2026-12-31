@@ -403,9 +403,19 @@ function prepareInputs(macros,requested,{source,stats,targets,cache,calendar,reg
   }
   for(const [name,reading] of active){
    if(!cache.measured.has(name)){
-    const value=reading.read(values);
-    cache.measured.set(name,value);
-    cache.readingStats[value==null?'unresolved':'measured']++;
+    // The owner definition and every authorized operand must agree.
+    // This cache belongs to a single dispatch, never the persisted edition.
+    const previous=cache.sharedReadings?.get(reading);
+    const inputs=[...reading.refs].map(key=>values.get(key));
+    if(previous&&inputs.every((n,i)=>Object.is(n,previous.inputs[i]))){
+     cache.measured.set(name,previous.value);
+     cache.readingStats.sharedReadings++;
+    }else{
+     const value=reading.read(values);
+     cache.measured.set(name,value);
+     cache.sharedReadings?.set(reading,{inputs,value});
+     cache.readingStats[value==null?'unresolved':'measured']++;
+    }
    }
    const value=cache.measured.get(name);
    if(value!=null)values.set(name,value);

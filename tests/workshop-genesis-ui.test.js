@@ -10,14 +10,14 @@ const registry=genesisForms({schema:Object.fromEntries(catalog.tables.map(t=>[t.
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0))
 const secret='PRIVATE_SOURCE_FOR_TEST'
 const core={plan:'设计',tags:'克制',unique:'特有的决定',anchor:'日常'}
-async function fixture(t,api={},approved=false,atlasSources){
+async function fixture(t,api={},approved=false,atlasSources,definitions=registry){
  const win=new Window(),root=win.document.body
  globalThis.window=win;globalThis.confirm=()=>true
  const d=registerSheet(newDraft(),registry.forms)
  if(approved){for(const [k,v] of Object.entries(core))revise(d,k,v);confirmCore(d)}
  const book={active:'P01',drafts:{P01:d},library:[]}
  const errors=[],calls=[]
- const options={atlasSources,genesis:async()=>registry,changed(){},current:()=>true,
+ const options={atlasSources,genesis:async()=>definitions,changed(){},current:()=>true,
   genesisAI:{project,
    prepare:async(d,stage,keys,batch)=>({messages:[{role:'user',content:'<b>'+d.source+'</b>'}],target:'示例',ready:true,stage,keys,batch}),
    send:async p=>{calls.push(p);return '示例回答'},
@@ -81,6 +81,9 @@ test('coordinate preview uses real axes and registry, leaving without adoption d
  const i=registry.tags.findIndex(x=>x.id==='voice.honorific')
  click('pin:'+i)
  assert.ok(get('[data-trace]').textContent.includes(registry.tags[i].label))
+ assert.ok(get('[data-trace]').textContent.includes(registry.tags[i].tendency))
+ set('[data-mind-query]',registry.tags[i].tendency)
+ assert.ok(get('[data-hits]').textContent.includes(registry.tags[i].label))
  click('applyMind')
  assert.deepEqual(d.mind.base[0],{外放:75,迂回:65})
  assert.deepEqual(d.mind.pins,[['character','voice.honorific']])
@@ -711,4 +714,14 @@ test('AI candidates can be checked in place, before adoption and with no prior d
  assert.match(box.textContent,/本栏内重复/)
  assert.equal(JSON.stringify(book),before)
  assert(!d.cells.trial?.value);assert.equal(calls.length,0)
+})
+
+test('draft controls follow the registered coordinate groups when a fifth view is added',async t=>{
+ const extra={id:'axis.town',label:'城镇',poles:['东','西','南','北']}
+ const definitions={...registry,axes:[...registry.axes,extra]}
+ const {click,set,d,errors}=await fixture(t,{project:()=>({trace:[]})},false,undefined,definitions)
+ click('tune');click('axis:4');click('who:character');set('[data-meter="0"]','60');click('applyMind')
+ assert.equal(d.mind.owner[4],'character')
+ assert.deepEqual(d.mind.base[4],{东:60})
+ assert.deepEqual(errors,[])
 })

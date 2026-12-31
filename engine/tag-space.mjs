@@ -7,14 +7,18 @@ const text=value=>typeof value==='string'?value.trim():'';
 const record=value=>value!==null&&typeof value==='object'&&
  (Object.getPrototypeOf(value)===Object.prototype||Object.getPrototypeOf(value)===null);
 const clamp=n=>Math.max(0,Math.min(100,n));
+const entriesOf=rows=>rows instanceof Map?rows:Array.isArray(rows)?rows.map(row=>[row?.id,row]):[];
+
+export const publicTagDefinition=row=>record(row)&&row.enabled!==false&&row.status!=='disabled'&&
+ row.visible!==false&&row.private!==true&&row.visibility!=='private';
 
 function vocabulary(rows){
  const labels=new Map(),names=new Map(),disabled=new Set();
- const entries=rows instanceof Map?rows:Array.isArray(rows)?rows.map(row=>[row?.id,row]):[];
+ const entries=entriesOf(rows);
  for(const [key,row] of entries){
   const id=text(row?.id)||text(key);
   if(!id)continue;
-  if(row?.status==='disabled'||row?.enabled===false){disabled.add(id);continue;}
+  if(!publicTagDefinition(row)){disabled.add(id);continue;}
   const label=text(row?.label)||id;
   labels.set(id,label);
   for(const value of [label,...(Array.isArray(row?.aliases)?row.aliases:[])]){
@@ -28,6 +32,53 @@ function vocabulary(rows){
   return id&&!disabled.has(id)?id:null;
  };
  return {labels,resolve,entries};
+}
+
+// Public definitions only. Describing an idea never makes it an active tag,
+// grants access to a subject, or advances a chain to a later stage.
+function directionIndex(catalog,tags,resolveTag){
+ const open=publicTagDefinition;
+ const list=values=>Array.isArray(values)?values:[];
+ const lines=values=>list(values).map(text).filter(Boolean);
+ const unique=values=>Object.freeze([...new Set(values.filter(Boolean))]);
+ function index(rows,project){
+  const out=new Map();
+  for(const [key,row] of rows){
+   const id=text(row?.id)||text(key);
+   if(id)out.set(id,!out.has(id)&&open(row)?project(row,id):null);
+  }
+  return out;
+ }
+ const corpora=index(entriesOf(catalog.corpora),row=>{
+  const rules=lines(row.full?.world_rules);
+  return {setting:rules.length?rules:[text(row.brief)||text(row.full)],
+   cues:[...lines(row.full?.observable_signals),...lines(row.full?.consequences)]};
+ });
+ const techniques=index(entriesOf(catalog.techniques),row=>({
+  purpose:text(row.purpose),brief:text(row.variants?.brief)||text(row.brief)
+ }));
+ const chains=index(entriesOf(catalog.chains),row=>{
+  const first=list(row.stages)[0];
+  return open(first)?text(first.brief):'';
+ });
+ // Copy references at registration. The same material may serve hundreds
+ // of tags, so join and deduplicate only the directions actually requested.
+ const definitions=index(tags,row=>({summary:text(row.summary),tendency:text(row.tendency),
+  corpora:list(row.resources?.corpora).slice(),techniques:list(row.resources?.techniques).slice(),
+  chains:list(row.resources?.chains).slice()}));
+ return key=>{
+  const id=resolveTag(key),row=definitions.get(id);
+  if(!row)return null;
+  if(row.result)return row.result;
+  const linked=(keys,source)=>keys.map(k=>source.get(k)).filter(Boolean);
+  const materials=linked(row.corpora,corpora),styles=linked(row.techniques,techniques);
+  row.result=Object.freeze({id,summary:row.summary,
+   tendency:row.tendency||styles.find(style=>style.purpose)?.purpose||'',
+   setting:unique(materials.flatMap(m=>m.setting)),
+   narrative:unique([...materials.flatMap(m=>m.cues),...linked(row.chains,chains)]),
+   aesthetic:unique(styles.map(style=>style.brief))});
+  return row.result;
+ };
 }
 
 // Canonical keys take precedence over aliases, regardless of insertion order.
@@ -159,7 +210,8 @@ export function createTagSpace(catalog=BUILTIN){
   return scores.has(id)?scores.get(id):0;
  }
  const poleLabel=key=>labels.get(resolvePole(key))??null;
- return Object.freeze({resolveTag,resolvePole,poleLabel,resolveAxis,position,positionForPole,strength,coordinates,
+ const direction=directionIndex(catalog,tags,resolveTag);
+ return Object.freeze({resolveTag,resolvePole,poleLabel,resolveAxis,position,positionForPole,strength,coordinates,direction,
   dimensions,profile,get profiles(){return new Map(profiles);},
   poleLabels:Object.freeze([...labels.values()])});
 }

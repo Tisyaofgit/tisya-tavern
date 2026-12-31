@@ -258,3 +258,42 @@ test('readings cannot install a profile, bypass registry validation or keep a st
  assert.deepEqual((await retrievalDataReader(s.ask)()).retrieval,
   {code:'RETRIEVAL_SUMMARY',stage:'empty',selected:0,units:0})
 })
+
+test('a comparison narrows only an authorized memory with independent cues, never a permission rule',()=>{
+ const when={comparison:{mode:'similarity',weights:{雾度:1,气味:1}},min:90}
+ assert.throws(()=>setup([{...a,requires:[when]}],catalog()),{code:'RETRIEVAL_RULE'})
+ const s=setup([{...a,when}],catalog())
+ s.data.dimension=readings()
+ s.data.dimensionReference=readings()
+ s.grants.revoked=true
+ assert.deepEqual(s.ask(),none)
+ assert.deepEqual(s.log,['g:balance'])
+ s.grants.revoked=false
+ assert.deepEqual(s.ask('返还'),none)
+ assert.deepEqual(s.ask().items,[{key:'balance',score:60,inherited:0}])
+ for(const patch of [{actor:'b'},{recipient:'b'},{branch_ref:'other'},{revision:2},{version:6},
+  {dimensionReference:readings(-10,0)},{dimensionReference:null,comparison:100}]){
+  s.log.length=0
+  s.inputs.balance=patch
+  assert.deepEqual(s.ask(),none)
+  assert.ok(!s.log.includes('m:balance'))
+ }
+})
+
+test('replaying a retrieval ticket checks current trajectory, version and branch again',()=>{
+ const when={comparison:{mode:'trend',weights:{雾:1}},min:1}
+ const s=setup([{...a,when}],catalog())
+ Object.assign(s.data,{dimension:readings(9),dimensionTime:4,
+  dimensionHistory:[{at:0,values:readings(0)},{at:3,values:readings(6)}]})
+ const run=bindKnowledgeRetrieval(s.host)
+ const old=run.prepare(question,80)
+ s.data.dimensionHistory[0].values=readings(12)
+ assert.deepEqual(old.take(),none)
+ s.data.dimensionHistory[0].values=readings(0)
+ const stale=run.prepare(question,80)
+ s.f.revision++
+ assert.deepEqual(stale.take(),none)
+ const elsewhere=run.prepare(question,80)
+ s.f.branch_ref='elsewhere'
+ assert.deepEqual(elsewhere.take(),none)
+})
