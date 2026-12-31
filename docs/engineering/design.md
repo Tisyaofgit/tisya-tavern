@@ -2,6 +2,10 @@
 
 ## 世界独立与事实归属
 
+**先让他成为他自己。** 阿岑记得谁不吃什么，很少在点菜前征询。三碗没放葱的面端上来，有人觉得被惦记，有人觉得被安排。人物的倾向、实际发生的事和每个在场者对它的理解分开保存。留心谁有机会知道谁的忌口。把未发生的那一步留给缇斯亚。见[一桌饭的复验](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/tag-geometry.md)。
+
+**同一标签应当容得下截然不同的来路。** 两个人都放纵。一个刚从长久的克制里走出来，另一个做起来已经顺手。把这层差异算在画像变化和共现偏移里。读者的口味另算。用[散席以后](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/tag-journey.md)互换人物的经历，检查动作是否也随之交换。只有确实不同的概念才登记新标签。旧编号和别称只用于定位。
+
 **一枚标签可以留下几条写作的路。** “偏伞”能关联东门借伞处的规矩、两个人的衣袖和留白的写法。作者可以单独取一种，也能叠加使用。方向来自公开释义、技法和当下获准的读数。一个人的本意仍须由人物与故事来回答。见[《一把伞》](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/tag-directions.md)。
 
 **相像能帮助检索，经历需要证据。** 两人都习惯把伞往对方那边偏一点，可以据此找出相似的行为，却不能写进一段共同长大的往事。标签保存叫法与可选的匹配条件，读数由档案提供，历史仍须追到原事件。需要四极时再组合独立维度，保留高高、低低和未知的差别。[渡口的实例与边界](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/dimensions.md)

@@ -8,6 +8,10 @@
 
 ## 通用底座 · 重构分支
 
+[对象图与时点](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/tag-geometry.md)以角色档案为主要入口，关系、地点等可复用同一底座。公共定义包含顶点、相向关系、联动和组合门槛。各对象保留自己的依据和历史。原生投影默认共用表头，只取已授权的基础读数与变化。联动推算、读者视角、叙事取材分开申请。角色所知沿用自己的事件参与记录和认知表。布局只负责显示，组合只在本次求值中成立。
+
+[标签术语与成长](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/tag-journey.md)统一登记规范编号和历史拼写。相同词义按用途取资料。当前画像、相对初始值的变化、共现偏移、阅读偏移分别求值，再由作者指定取材区间。跨主体、跨档、撤权或缺失的读数不能补作成长证据。原始母版与旧档保持原样。
+
 [通用检索与描写方向](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/tag-directions.md)沿用登记的单位、上下限和别名。逐个候选核验读取资格，比较当前与过去，按区间和名次取用。知识召回可把比较放进条件，世界书可以让设定、叙事与审美词条各自受标签和原有条件约束。同一条目多处命中只送一份。写卡台按当前装配的坐标组数量提供编辑和成稿交换。
 
 [维度与标签](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/dimensions.md)为条件、清单池、知识召回和世界书提供同一种读数和画像计算。四极是可选视图。只从总调度器当前允许读取的资料计算，沿宏、状态、公式和条目模板复用。用[渡口样书](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/examples/ferry-dimensions.worldbook.json)核对改值、缺值与撤权。
