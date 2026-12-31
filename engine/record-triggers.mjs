@@ -1,7 +1,9 @@
 // A trigger projects a decision. Only its caller may settle the chosen
 // command and advance the last confirmed observation in the same receipt.
 import {decode,fail,immutableValue,own} from './common.mjs'
-import {numericType,singleSubject} from './record-subjects.mjs'
+import {singleSubject} from './record-subjects.mjs'
+import {parameterSlots,comparisonType} from './record-parameters.mjs'
+export {comparisonType}
 import {combineTruth,evidenceValue} from './condition-engine.mjs'
 import {compileCalendarFields} from './world-clock.mjs'
 import {compileDuration} from './state-transitions.mjs'
@@ -10,9 +12,9 @@ import {inspectStateTopology} from './state-topology.mjs'
 export const stateActions=Object.freeze(['activate','deactivate','onEnter','onLeave','onPulse','onMiss'])
 const branchActions=Object.freeze(['onPass','onFail'])
 export const commandKeys=t=>t.mode==='state'?stateActions:branchActions
-export const timeKeys=Object.freeze(['clock','clockMacro','budget','every','pauseRef','onPulse','pulseRef','pulseDice','pulseBonus','pulseTarget','pulseTest','onMiss'])
+export const timeKeys=Object.freeze(['clock','clockMacro','budget','every','pauseRef','onPulse','pulseRef','pulseDice','pulseBonus','pulseTarget','pulseTargetMacro','pulseTest','onMiss'])
 const stateKeys=['name','enabled','mode','ruleRef','untilRef',...stateActions,...timeKeys]
-const keys=['name','enabled','mode','when','ruleRef','conditionRef','macro','compare','value','valueMacro','dice','bonus','target','test','onPass','onFail']
+const keys=['name','enabled','mode','when','ruleRef','conditionRef','macro','compare','value','valueMacro','dice','bonus','target','targetMacro','test','onPass','onFail']
 const allKeys=[...new Set([...keys,...stateKeys])]
 const name=x=>typeof x==='string'&&/^[\p{L}\p{N}_-]{1,36}$/u.test(x)&&!own(Object.prototype,x)
 export const validRuleId=id=>typeof id==='string'&&/^[\p{L}\p{N}_-]{1,64}$/u.test(id)&&!own(Object.prototype,id)
@@ -26,18 +28,6 @@ const modifier=n=>Number.isSafeInteger(n)&&Math.abs(n)<=1000000
 const equal={stat:'order',min:1,max:1}
 const conditions={eq:equal,ne:{not:equal},lt:{stat:'order',max:0},lte:{stat:'order',max:1},
  gt:{stat:'order',min:2},gte:{stat:'order',min:1}}
-// A declared type may be incomplete (for example a linked quantity).
-// Verify known types at registration and the actual scalars on each read.
-export function comparisonType(m,fieldType){
- if(m?.mode==='membership')return 'boolean'
- if(m?.mode==='calendar')return m.output==='label'?'string':'number'
- if(m?.mode==='effective')return 'number'
- if(m?.mode!=='value')return null
- if(numericType(fieldType))return 'number'
- if(['BOOL','BOOLEAN'].includes(fieldType))return 'boolean'
- if(['TEXT','LONGTEXT','LONG_TEXT','ENUM','ID'].includes(fieldType))return 'string'
- return null
-}
 export function compatibleComparison(op,left,right){
  if(!own(conditions,op))return false
  if(op==='eq'||op==='ne')return left==null||right==null||left===right
@@ -158,12 +148,19 @@ export function ruleGraph(rules=[],inspect){
    if(own(leaf,'ruleRef'))children.add(leaf.ruleRef)
    else if(leaf.macro){
     source.macros.add(leaf.macro)
-    if(leaf.valueMacro)source.macros.add(leaf.valueMacro)
+    const right=parameterSlots.comparison.reference(leaf)
+    if(right)source.macros.add(right)
    }
    else if(leaf.conditionRef)source.refs.add(leaf.conditionRef)
   }
   if(t.bonus)source.macros.add(t.bonus)
+  const target=(t.mode==='state'?parameterSlots.pulseTarget:parameterSlots.target).reference(t)
   for(const id of children)merge(source,visit(id))
+  if(target){
+   // The threshold is needed for the roll, but never defines an entry.
+   if(t.mode!=='state')source.eventMacros=new Set(source.macros)
+   source.macros.add(target)
+  }
   source.nodes=nodes
   for(const id of source.shared.keys())source.nodes+=done.get(id).localNodes
   within(source.nodes<=conditionLimits.ruleNodes)
@@ -204,8 +201,8 @@ function checkLeaf(node){
   return
  }
  rule(own(node,'macro')&&name(node.macro)&&own(node,'compare')&&typeof node.compare==='string'&&own(conditions,node.compare)&&
-  own(node,'value')!==own(node,'valueMacro'))
- if(own(node,'valueMacro')){rule(name(node.valueMacro));return}
+  parameterSlots.comparison.valid(node))
+ if(own(node,'valueMacro'))return
  rule(typeof node.value==='string'&&!!node.value.trim())
  if(!['eq','ne'].includes(node.compare))rule(/^[+-]?\d+(?:\.\d+)?$/.test(node.value)&&Number.isFinite(Number(node.value)))
 }
@@ -235,7 +232,8 @@ const interval=value=>typeof value==='string'&&/^[1-9]\d*$/.test(value)&&Number.
 export function pulseAction(t){
  return {name:t.name,enabled:t.enabled,onPass:t.onPulse,
   ...(t.pulseRef?{mode:'condition',ruleRef:t.pulseRef}:{mode:'turn'}),
-  ...(t.pulseDice?{dice:t.pulseDice,target:t.pulseTarget,test:t.pulseTest}:{}),
+  ...(t.pulseDice?{dice:t.pulseDice,test:t.pulseTest,
+   ...(t.pulseTargetMacro?{targetMacro:t.pulseTargetMacro}:{target:t.pulseTarget})}:{}),
   ...(t.pulseBonus?{bonus:t.pulseBonus}:{}),...(t.onMiss?{onFail:t.onMiss}:{})}
 }
 function statePlan(t){
@@ -246,10 +244,10 @@ function statePlan(t){
   if(own(t,'every')||own(t,'onPulse'))timing(interval(t.every)&&name(t.onPulse))
   if(own(t,'pulseRef'))timing(validRuleId(t.pulseRef)&&t.every)
   if(own(t,'pulseDice')){
-   timing(t.every&&typeof t.pulseDice==='string'&&typeof t.pulseTarget==='string'&&
+   timing(t.every&&typeof t.pulseDice==='string'&&parameterSlots.pulseTarget.valid(t)&&
     (!own(t,'pulseBonus')||name(t.pulseBonus))&&(!own(t,'onMiss')||name(t.onMiss)&&t.onMiss!==t.onPulse))
    plan(pulseAction(t))
-  }else timing(!['pulseBonus','pulseTarget','pulseTest','onMiss'].some(k=>own(t,k)))
+  }else timing(!['pulseBonus','pulseTarget','pulseTargetMacro','pulseTest','onMiss'].some(k=>own(t,k)))
   if(own(t,'pauseRef'))timing(validRuleId(t.pauseRef)&&![t.ruleRef,t.untilRef].includes(t.pauseRef))
  }
  stateDefinition(validRuleId(t.ruleRef)&&(own(t,'untilRef')?validRuleId(t.untilRef):!!t.budget)&&t.ruleRef!==t.untilRef&&
@@ -321,15 +319,15 @@ function plan(t){
  }else checkLeaf(t)
  for(const key of ['bonus','onPass','onFail'])if(own(t,key))rule(name(t[key]))
  if(!own(t,'dice')){
-  rule(own(t,'onPass')&&!['bonus','target','test','onFail'].some(key=>own(t,key)))
+  rule(own(t,'onPass')&&!['bonus','target','targetMacro','test','onFail'].some(key=>own(t,key)))
   return null
  }
  const parsed=typeof t.dice==='string'&&/^([1-9]\d{0,2})?d([1-9]\d{0,6})([+-]\d{1,7})?$/i.exec(t.dice)
  dice(parsed)
  const count=Number(parsed[1]??1),sides=Number(parsed[2]),fixed=Number(parsed[3]??0)
  dice(count<=100&&sides>=2&&sides<=1000000&&modifier(fixed))
- if(own(t,'target')){
-  dice(typeof t.target==='string'&&/^[+-]?\d+$/.test(t.target)&&Number.isSafeInteger(Number(t.target)))
+ if(own(t,'target')||own(t,'targetMacro')){
+  dice(parameterSlots.target.valid(t))
   rule(['gte','lte'].includes(t.test))
  }else rule(!own(t,'test')&&!own(t,'onFail'))
  return {count,sides,fixed}
@@ -362,6 +360,9 @@ function validateOperands(t,config){
  }
  if(t.bonus)checkMacro(t.bonus)
  if(t.pulseBonus)checkMacro(t.pulseBonus)
+ const slot=t.mode==='state'?parameterSlots.pulseTarget:parameterSlots.target
+ const target=slot.reference(t)
+ if(target)reference(slot.accepts(checkMacro(target)))
 }
 
 // The editor can try a predicate before a trigger even has an action.
@@ -457,8 +458,8 @@ function combined(node,lookup,groups,decisions,stats){
   rule(result===null||typeof result==='boolean')
   return result
  }
- const left=lookup(node.macro)
- return node.valueMacro?typedComparison(left,node.compare,lookup(node.valueMacro),stats):compare(left,node.compare,node.value)
+ const left=lookup(node.macro),right=parameterSlots.comparison.read(node,lookup)
+ return node.valueMacro?typedComparison(left,node.compare,right,stats):compare(left,node.compare,right)
 }
 
 // Only checked definitions reach this read-only path. Trigger actions
@@ -536,8 +537,16 @@ export function evaluateTrigger(trigger,{read,previous=null,condition=null,group
  if(t.mode==='change')rule(condition===null||typeof condition==='boolean')
  const matched=t.mode==='turn'?true:(t.mode==='change'||t.conditionRef||t.ruleRef)?condition:combined(t.when??t,lookup,groups,decisions,stats)
  if(matched===null)return idle(null)
- const bonus=t.bonus?lookup(t.bonus):0
+ const bonus=t.bonus?parameterSlots.bonus.read(t,lookup):0
  if(!modifier(bonus))return idle(null)
+ // Resolve the threshold before consuming an edge or any random draw.
+ // A missing target is not the same as a failed check.
+ const target=t.test?parameterSlots.target.read(t,lookup):null
+ if(t.targetMacro&&stats){
+  stats.targetReads=(stats.targetReads??0)+1
+  if(target===null)stats.targetUnknown=(stats.targetUnknown??0)+1
+ }
+ if(t.test&&target===null)return idle(null)
  if(t.mode==='enter'||t.mode==='leave'){
   const to=matched?'inside':'outside'
   if(matched!==(t.mode==='enter')||!edges.direct(previous?'inside':'outside',to))return idle(matched)
@@ -546,7 +555,7 @@ export function evaluateTrigger(trigger,{read,previous=null,condition=null,group
  if(pool){
   const faces=roll(pool,random),modifier=pool.fixed+bonus
   const total=faces.reduce((sum,n)=>sum+n,modifier)
-  const passed=t.test?compare(total,t.test,t.target):null
+  const passed=t.test?compare(total,t.test,target):null
   result=Object.freeze({faces,modifier,total,passed})
  }
  return Object.freeze({matched,fired:true,command:(result?.passed===false?t.onFail:t.onPass)??null,roll:result})

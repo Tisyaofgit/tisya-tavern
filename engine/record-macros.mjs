@@ -1,4 +1,5 @@
-import {effectiveIndex,numeric as isCommandValue} from './record-effective.mjs';
+import {effectiveIndex} from './record-effective.mjs';
+import {parameterSlots} from './record-parameters.mjs';
 import {prefixEditions} from './record-versions.mjs';
 import {readerAccess} from './archive-reader.mjs';
 import {compileCalendarFields,worldMinute} from './world-clock.mjs';
@@ -152,7 +153,7 @@ export function checkProgram(input){
  for(const command of commands){
   check(!byName.has(command.name),'MACRO_NAME');
   validateCommand(command);
-  if(command.valueMacro&&!isCommandValue(byName.get(command.valueMacro)))invalidSource();
+  if(command.valueMacro&&!parameterSlots.command.accepts(byName.get(command.valueMacro)))invalidSource();
  }
  validateStateTriggers(triggers,commands,macros,calendar);
  // Template titles are local labels. Only callable names share a namespace.
@@ -174,7 +175,7 @@ export function checkProgram(input){
   if(Object.hasOwn(t,'ruleRef'))check(ruleIds.has(t.ruleRef),'MACRO_RULE');
   const refs=parseTemplate(t.template);
   for(const name of refs.names)reference(byName.has(name));
-  for(const {name,key} of refs.rolls.values())reference(dice.has(name)&&(key!=='结果'||dice.get(name).target!==undefined));
+  for(const {name,key} of refs.rolls.values())reference(dice.has(name)&&(key!=='结果'||parameterSlots.target.valid(dice.get(name))));
  }
  return data;
 }
@@ -409,7 +410,8 @@ export async function readConditionFrame(config,scope){
  const index=effectiveIndex(config.macros);
  const sources={...source,macros:index.expand(source.macros),byTrigger:new Map()};
  for(const [trigger,slice] of source.byTrigger??[]){
-  sources.byTrigger.set(trigger,{...slice,macros:index.expand(slice.macros)});
+  sources.byTrigger.set(trigger,{...slice,macros:index.expand(slice.macros),
+   ...(slice.eventMacros?{eventMacros:index.expand(slice.eventMacros)}:{})});
  }
  const calendar=scope.calendar??calendarProjection(calendarIndex(config),snapshot,stats);
  // Write-only operands join the same authorized read batch, without

@@ -2109,6 +2109,141 @@ test('paired text macros gate a template against a calendar label independently 
  assert.equal(await advance(120),'<WorldContext>\n开闸 10\n</WorldContext>');
 });
 
+const liveCheck={name:'检票',mode:'turn',enabled:true,dice:'d2',test:'lte',targetMacro:'散场铃',onPass:'巡查'};
+const checkedTicket={name:'票根',enabled:true,template:'验票 {{检票.合计}} · {{检票.结果}}'};
+
+test('a live die target honors zero, records each branch once and hides a changed threshold on cold retry',async()=>{
+ const f=await performanceFixture(),{host,session,row}=f;
+ const data={macros:f.program.macros,commands:[command,{...command,name:'补票',value:'2'}],
+  triggers:[{...liveCheck,onFail:'补票'}],templates:[checkedTicket]};
+ await session.save(data,(await session.read()).version);
+ const before=await host.readDatabase();
+ assert.match(await session.preview(data),/未投骰/);
+ assert.deepEqual(await host.recordMacros.readValues(['散场铃']),new Map([['散场铃',0]]));
+ assert.deepEqual(await host.readDatabase(),before);
+ const first=await turn(f);
+ assert.match(first,/^<WorldContext>\n验票 [12] · 失败\n<\/WorldContext>$/);
+ assert.equal(await progress(host),2);
+ const safe=safeDataInspection({recordMacros:host.recordMacros.report()}).recordMacros;
+ assert.deepEqual([safe.targetReads,safe.targetUnknown,safe.rolls,safe.commands],[1,0,1,1]);
+ assert.doesNotMatch(JSON.stringify(safe),/散场铃|巡查|检票|补票|bell|progress_current/);
+ const awake=f.create();
+ assert.equal(await turn(f,'normal',awake),first);
+ await changeRows(awake,[row('bell',2)]);
+ const edited=await awake.readDatabase();
+ for(const type of ['normal','regenerate','swipe','continue']){
+  assert.equal(await turn(f,type,awake),undefined);
+  assert.equal(awake.recordMacros.report().replayed,1);
+ }
+ assert.deepEqual(await awake.readDatabase(),edited);
+ nextRound(f,1);
+ assert.match(await turn(f,'normal',awake),/^<WorldContext>\n验票 [12] · 成功\n<\/WorldContext>$/);
+ assert.equal(await progress(awake),3);
+});
+
+test('fractional and unreadable formula targets do not spend an entry or authorize an old result',async()=>{
+ const f=await performanceFixture(),{host,session,row,deny,restore}=f;
+ const target={name:'内部门槛',mode:'effective',base:'材料',steps:[{op:'divide',value:'2'}]};
+ const data={macros:[...f.program.macros,target],commands:[command],
+  triggers:[{...liveCheck,mode:'enter',macro:'散场铃',compare:'eq',value:'0',targetMacro:target.name}],
+  templates:[checkedTicket]};
+ await session.save(data,(await session.read()).version);
+ const before=await host.readDatabase();
+ assert.deepEqual(await session.testValue(target.name),{value:0.5});
+ assert.deepEqual(await host.recordMacros.readValues([target.name]),new Map([[target.name,0.5]]));
+ assert.deepEqual(await host.readDatabase(),before);
+ async function unresolved(){
+  assert.equal(await turn(f),undefined);
+  const safe=safeDataInspection({recordMacros:host.recordMacros.report()}).recordMacros;
+  assert.deepEqual([safe.targetReads,safe.targetUnknown,safe.unknown,safe.rolls,safe.commands],[1,1,1,0,0]);
+ }
+ await unresolved();
+ await changeRows(host,[deny('stock')]);nextRound(f,1);
+ await unresolved();
+ await changeRows(host,[restore('stock'),row('stock',4)]);nextRound(f,2);
+ const first=await turn(f);
+ assert.match(first,/验票 [12] · 成功/);
+ assert.equal(await turn(f,'normal',f.create()),first);
+ await changeRows(host,[deny('stock')]);
+ assert.equal(await turn(f,'normal',f.create()),undefined);
+ nextRound(f,3);
+ assert.equal(await turn(f),undefined);
+ await changeRows(host,[restore('stock')]);
+ target.steps[0].value='1';
+ await session.save(data,(await session.read()).version);
+ nextRound(f,4);
+ assert.equal(await turn(f),undefined);
+ assert.equal(await progress(host),1);
+});
+
+test('a die target keeps independent evidence for upstream gate edits and never reopens a settled entry',async()=>{
+ const f=await performanceFixture(),{session,host,row}=f;
+ const target={name:'门槛',mode:'effective',base:'材料',steps:[{op:'add',value:'1'}]};
+ const gate={name:'铃声',mode:'effective',base:'散场铃',steps:[{op:'multiply',value:'2'}]};
+ const ticket={...liveCheck,mode:'enter',ruleRef:'检票中',targetMacro:target.name};
+ const data={macros:[...f.program.macros,target,gate],commands:[command],
+  rules:[depends('检票中','未响铃'),{id:'未响铃',name:'未响铃',when:{all:[{macro:gate.name,compare:'eq',value:'0'}]}}],
+  triggers:[ticket,{name:'旁观',mode:'turn',enabled:true,dice:'d6'}],
+  templates:[checkedTicket,{name:'旁观结果',enabled:true,template:'旁观 {{旁观.合计}}'}]};
+ const save=async()=>session.save(data,(await session.read()).version);
+ await save();
+ const first=await turn(f);
+ assert.match(first,/验票 [12] · 成功\n\n旁观 [1-6]/);
+ const other=first.replace(/验票 [12] · 成功\n\n/,'');
+ // The new source has the same value but did not authorize this die.
+ const bell=data.macros.find(m=>m.name==='散场铃');
+ bell.recordId='stage';
+ await save();
+ assert.equal(await turn(f,'normal',f.create()),other);
+ bell.recordId='bell';
+ target.steps[0].value='9';
+ await save();
+ assert.equal(await turn(f,'normal',f.create()),other);
+ nextRound(f,1);
+ assert.doesNotMatch(await turn(f),/验票/);
+ ticket.targetMacro='散场铃';
+ await save();
+ nextRound(f,2);
+ assert.doesNotMatch(await turn(f),/验票/);
+ await changeRows(host,[row('bell',1)]);nextRound(f,3);
+ assert.doesNotMatch(await turn(f),/验票/);
+ await changeRows(host,[row('bell',0)]);nextRound(f,4);
+ assert.match(await turn(f),/验票 [12] · 失败/);
+ assert.equal(await progress(host),1);
+});
+
+test('a calendar target rechecks the roll but never becomes the observed change event',async()=>{
+ const f=await calendarFixture(),{session,program,host,advance,row}=f;
+ const data={macros:program.macros,calendarFields:program.calendarFields,commands:[command],
+  triggers:[{...liveCheck,mode:'change',macro:'散场铃',targetMacro:'拍数'}],templates:[checkedTicket]};
+ await session.save(data,(await session.read()).version);
+ assert.equal(await turn(f),undefined);
+ assert.equal(await advance(102),undefined);
+ const sent=await advance(104,[row('bell',1)]);
+ assert.match(sent,/验票 [12] · 成功/);
+ assert.equal(await turn(f,'normal',f.create()),sent);
+ await changeRows(host,[row('cue',106)]);
+ assert.equal(await turn(f,'normal',f.create()),undefined);
+ assert.equal(await advance(108),undefined);
+ assert.equal(await progress(host),1);
+});
+
+test('a text field or unresolved die target cannot replace a saved program',async()=>{
+ const f=await fixture(),{host,session,first}=f;
+ const {version}=await session.save(autoConfig,first.version);
+ const data={macros:[{...binding,field:'name',mode:'value',name:'私下称呼'}],commands:[command],
+  triggers:[{...liveCheck,targetMacro:'私下称呼'}],templates:[checkedTicket]};
+ const prefs=await host.readGlobalPreferences(),before=await host.readDatabase();
+ await assert.rejects(session.save(data,version),{code:'MACRO_TARGET'});
+ const safe=safeDataInspection({recordMacros:host.recordMacros.report()}).recordMacros;
+ assert.equal(safe.code,'MACRO_TARGET');
+ assert.doesNotMatch(JSON.stringify(safe),/私下称呼|检票|巡查|夜航|watch/);
+ data.triggers[0].targetMacro='未知来源';
+ await assert.rejects(session.save(data,version),{code:'TRIGGER_REFERENCE'});
+ assert.deepEqual(await host.readGlobalPreferences(),prefs);
+ assert.deepEqual(await host.readDatabase(),before);
+});
+
 test('configuration editions restore to a private draft, persist only on save and recheck current permissions',async()=>{
  const f=await performanceFixture(),{program,session,host,owner,story,storage,deny}=f;
  const input=structuredClone(program);
@@ -2188,4 +2323,51 @@ test('an unanchored program stays usable locally, never invents a fork point, an
  Object.values(tampered.state.tables[ROUTES])[0].values.program.commands[0].value='99';
  await storage.set(id,tampered);
  await assert.rejects(create().recordMacros.readValues(['次数']),{code:'MACRO_HISTORY'});
+});
+
+test('switching between a fixed and a macro target never grants a second entry',async()=>{
+ const f=await performanceFixture(),{session,host,row}=f;
+ const {targetMacro,...base}=liveCheck;
+ const ticket={...base,mode:'enter',macro:'散场铃',compare:'eq',value:'0',target:'2'};
+ const data={macros:f.program.macros,commands:[command],triggers:[ticket],templates:[checkedTicket]};
+ const save=async()=>session.save(data,(await session.read()).version);
+ await save();
+ assert.match(await turn(f),/验票 [12] · 成功/);
+ delete ticket.target;ticket.targetMacro=targetMacro;
+ await save();
+ assert.equal(await turn(f,'normal',f.create()),undefined);
+ nextRound(f,1);
+ assert.equal(await turn(f),undefined);
+ delete ticket.targetMacro;ticket.target='2';
+ await save();
+ nextRound(f,2);
+ assert.equal(await turn(f,'normal',f.create()),undefined);
+ assert.equal(await progress(host),1);
+ await changeRows(host,[row('bell',1)]);nextRound(f,3);
+ assert.equal(await turn(f),undefined);
+ await changeRows(host,[row('bell',0)]);nextRound(f,4);
+ assert.match(await turn(f),/验票 [12] · 成功/);
+ assert.equal(await progress(host),2);
+});
+
+test('an observation change still rolls once if the target source switches in the same edit',async()=>{
+ const f=await performanceFixture(),{session,host,row}=f;
+ const ticket={...liveCheck,mode:'change',macro:'散场铃',targetMacro:'材料'};
+ const data={macros:f.program.macros,commands:[command],triggers:[ticket],templates:[checkedTicket]};
+ const save=async()=>session.save(data,(await session.read()).version);
+ await save();
+ assert.equal(await turn(f),undefined);
+ const swap=async n=>{
+  await save();
+  await changeRows(host,[row('bell',n)]);nextRound(f,n);
+  const text=await turn(f,'normal',f.create());
+  assert.match(text,/验票 [12] · 成功/);
+  assert.equal(await turn(f,'normal',f.create()),text);
+  assert.equal(await progress(host),n);
+ };
+ ticket.target='2';delete ticket.targetMacro;
+ await swap(1);
+ ticket.targetMacro='材料';delete ticket.target;
+ await changeRows(host,[row('stock',2)]);
+ await swap(2);
 });

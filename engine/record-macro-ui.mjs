@@ -1,11 +1,11 @@
 // Only a saved command name and its configuration version can reach execute.
 // Preview and editing use private drafts, never an executable command object.
-import {recordSubjects,singleSubject,subjectProjection} from './record-subjects.mjs';
-import {numericType} from './record-commands.mjs';
+import {numericType,recordSubjects,singleSubject,subjectProjection} from './record-subjects.mjs';
+import {comparisonType,parameterSlots} from './record-parameters.mjs';
 import {effectiveIndex,effectiveOps,numeric as isCommandValue,renameEffective} from './record-effective.mjs';
 import {compileCalendarFields} from './world-clock.mjs';
 import {triggerLeaves,ruleGraph,conditionLimits,commandKeys,stateActions,timeKeys,triggerCommands,validateStateTriggers,guardEventTarget,
- comparisonType,compatibleComparison} from './record-triggers.mjs';
+ compatibleComparison} from './record-triggers.mjs';
 const style=`
 .tisya-record-macros{--line:#cab2794a;--gold:#e2cb92;color:#e0dfcb;overflow-wrap:anywhere;min-width:0;padding-bottom:24px}
 .tisya-record-macros :is(input,select,textarea,button){font:inherit;min-width:0;max-width:100%;min-height:44px;color:inherit;box-sizing:border-box;background:#092e26;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
@@ -75,10 +75,12 @@ const segment=m=>calendar(m)&&m.output==='label';
 const eligible=(m,key)=>isCommandValue(m)||key==='macro'&&(segment(m)||membership(m)&&singleSubject(m.subject));
 const answers=['是','否'];
 const byName=rows=>rows.map(r=>({id:r.name,label:r.name}));
-const dieOutputs=r=>['点数','合计','修正',...(r.target?['结果']:[])];
+const targetSlot=t=>t.mode==='state'?parameterSlots.pulseTarget:parameterSlots.target;
+const dieOutputs=r=>['点数','合计','修正',...(parameterSlots.target.valid(r)?['结果']:[])];
 const warning='正式普通回合发送前，启用的触发器可能自动修改存档。已结算的改动在取消发送或断网后仍会保留。预览不掷骰、不写入，重试不重掷。';
 const ruleErrors={
  MACRO_COMPARE:'请选择同类型的单值资料宏。大小比较需要两边都是数字。',
+ MACRO_TARGET:'请选择可读的数值宏作为判定目标。目标必须是安全整数。',
  COMMAND_SOURCE:'请选择可读的数值宏。可用单个对象的数值字段、有效值或数值历法读数。',
  MACRO_HISTORY:'无法核实该配置版本，请重新读取。',
  MACRO_EFFECTIVE:'请检查基础值、修正条件和操作数。公式不能直接或间接引用自身。',
@@ -222,9 +224,22 @@ export function mountRecordMacros(main,{service}){
   try{return session.commandOptions(row.table,row.recordId).filter(f=>f.ops.some(op=>Object.hasOwn(operations,op)));}
   catch{return [];}
  }
- function numericSource(m){
-  return isCommandValue(m)&&(m.mode!=='value'||validSubject(m)&&
-   numericType(tableFor(m).fields.find(f=>f.key===m.field)?.type));
+ function numericSource(m,slot=parameterSlots.command){
+  return (m.mode!=='value'||validSubject(m))&&slot.accepts(m,tableFor(m)?.fields.find(f=>f.key===m.field)?.type);
+ }
+ function numberControls(row,slot,sourceLabel,macroLabel,literal,onSwitch){
+  const {ref,literal:key}=slot,dynamic=Object.hasOwn(row,ref);
+  const source=select(sourceLabel,key+'Source',choices({literal:'固定值',macro:'数值宏'}),
+   dynamic?'macro':'literal',mode=>change(()=>{
+    delete row[key];delete row[ref];
+    if(mode==='macro')row[ref]='';
+    onSwitch(mode);
+   }));
+  if(!dynamic)return {fields:[source,literal()]};
+  const refs=draft.macros.filter(m=>numericSource(m,slot)),selected=refs.find(m=>m.name===row[ref]);
+  const pick=select(macroLabel,ref,byName(refs),selected?.name??(row[ref]?'?':''),
+   name=>change(()=>{row[ref]=name;}),'请先创建数值宏');
+  return {fields:[source,pick],selected};
  }
  const typeOf=m=>m?comparisonType(m,tableFor(m)?.fields.find(f=>f.key===m.field)?.type):null;
  function validComparison(leaf){
@@ -608,7 +623,7 @@ export function mountRecordMacros(main,{service}){
   const op=membership(draft.macros.find(m=>m.name===node.macro))?'为':comparisons[node.compare];
   return '「'+node.macro+'」'+op+'「'+(node.value||'待填')+'」';
  }
- function trialAction(kind,title,read,label){
+ function trialAction(kind,title,read,label,container=body){
   const condition=kind==='testCondition';
   const result=el('p',null,condition?'rm-condition-result':undefined);
   result.dataset.macroResult=condition?'condition':'value';
@@ -623,7 +638,7 @@ export function mountRecordMacros(main,{service}){
    },result);
   });
   if(label)check.setAttribute('aria-label',label);
-  body.append(actions(check,result));
+  container.append(actions(check,result));
  }
  function trial(row,label=''){
   if(typeof session.testCondition!=='function')return;
@@ -635,18 +650,19 @@ export function mountRecordMacros(main,{service}){
   },label&&'试判'+label);
   body.append(note('只看当前条件，不判定是否触发，不掷骰或执行指令。'));
  }
- function trialValue(row){
+ function trialValue(row,targetPanel){
   if(typeof session.testValue!=='function'||!eligible(row,'macro'))return;
   trialAction('testValue','试读当前值',async()=>{
    const {value,boundary,unit}=dirty?
     await session.testValue(row.name,structuredClone(draft.macros),structuredClone(draft.calendarFields??[])):
     await session.testValue(row.name);
    if(value==null)return null;
+   if(targetPanel&&!Number.isSafeInteger(value))return '当前值无法用作整数目标，判定时会跳过。';
    const text=value===true?'是':value===false?'否':String(value);
    if(!calendar(row)||row.output!=='total'||boundary===undefined)return text;
    if(boundary===null)return text+' · 下一边界暂时无法确认';
    return text+' · 下一边界 · '+(unit==='minute'?'世界累计 '+boundary+' 分钟':'原始刻度 '+boundary);
-  });
+  },targetPanel&&'试读判定目标',targetPanel);
  }
  function ruleFor(config,row){
   return config.rules?.find(r=>r.id===row.ruleRef);
@@ -897,6 +913,59 @@ export function mountRecordMacros(main,{service}){
   body.append(grid(interval('有效时长','budget','留空则由结束条件决定'),interval('结算间隔','every','留空则不按周期结算')),
    note('时长和间隔至少填一项，均用正整数。暂停期间不计时。到期与周期重合时只退出，开始条件转为不满足后才能再次进入。'));
  }
+ // Both kinds of roll use the same target controls. Keep the dice input
+ // mounted when it becomes empty so editing does not interrupt typing.
+ function diceEditor(row,fail,pass){
+  const pulse=row.mode==='state',prefix=pulse?'每期':'',slot=targetSlot(row);
+  const dieKey=pulse?'pulseDice':'dice',bonusKey=pulse?'pulseBonus':'bonus',testKey=pulse?'pulseTest':'test';
+  const bonus=select(prefix+'数值修正宏',bonusKey,[{id:'',label:'无额外修正'},
+   ...byName(draft.macros.filter(m=>eligible(m,'bonus')))],row[bonusKey]??'',id=>{
+    if(id)row[bonusKey]=id;else delete row[bonusKey];
+    edited();
+   });
+  const test=select(prefix+'判定方式',testKey,choices(tests),row[testKey]??'gte',v=>{row[testKey]=v;edited();});
+  const trial=el('div');
+  let targets=[];
+  function outputs(){
+   const hasDice=!!row[dieKey],check=pulse||!!row[slot.literal]||Object.hasOwn(row,slot.ref);
+   for(const control of [bonus,...targets])control.hidden=!hasDice;
+   test.hidden=fail.hidden=!hasDice||!check;
+   test.querySelector('select').value=row[testKey]??'gte';
+   if(pass){
+    pass.firstChild.textContent=check?'成功时执行':'触发后执行';
+    pass.querySelector('select').setAttribute('aria-label',pass.firstChild.textContent);
+   }
+  }
+  function checkTarget(value){
+   if(value||pulse)row[testKey]??='gte';
+   else{delete row.test;delete row.onFail;fail.querySelector('select').value='';}
+   outputs();
+  }
+  function installTargets(){
+   const {fields,selected}=numberControls(row,slot,prefix+'目标来源',prefix+'目标数值宏',
+    ()=>input(prefix+'判定目标',row,slot.literal,{optional:true,placeholder:pulse?'整数':'留空只记录点数',onEdit:checkTarget}),
+    mode=>checkTarget(mode==='macro'));
+   for(const node of targets)node.remove();
+   targets=fields;bonus.after(...fields);
+   trial.replaceChildren();
+   if(Object.hasOwn(row,slot.ref)){
+    trial.append(note(selected?(pulse?'每期按该期的值判定。':'按本回合的值判定。')+'目标须为整数，无法确认时不掷骰。':ruleErrors.MACRO_TARGET));
+    if(selected)trialValue(selected,trial);
+   }
+  }
+  const dice=input(prefix+'骰子公式',row,dieKey,{optional:true,placeholder:pulse?'留空则不掷骰':'d20 或 2d6+3',onEdit:v=>{
+   if(!v){
+    for(const key of [slot.literal,slot.ref,testKey,bonusKey,pulse?'onMiss':'onFail'])delete row[key];
+    for(const node of [bonus,fail])node.querySelector('select').value='';
+    installTargets();
+   }else if(pulse)row.pulseTest??='gte';
+   outputs();
+  }});
+  const group=conditionFields(dice,bonus,test);
+  if(pulse)group.append(fail);
+  installTargets();outputs();
+  body.append(group,trial);
+ }
  function stateEditor(row){
   body.append(note('结束优先。进入后开始条件失效不会自动退出。无法确认是否该切换时保持原状态。'));
   sharedPicker(row);timerEditor(row);sharedPicker(row,!!row.clock,'untilRef');
@@ -921,24 +990,8 @@ export function mountRecordMacros(main,{service}){
     note('填写间隔后，选一条专用的「加上」指令。跨过多个周期时，每个完整周期结算一次。'));
    if(row.onPulse||row.pulseDice||row.pulseRef){
     sharedPicker(row,true,'pulseRef');
-    const target=input('每期判定目标',row,'pulseTarget',{optional:true,placeholder:'整数'});
-    const test=select('每期判定方式','pulseTest',choices(tests),row.pulseTest??'gte',v=>change(()=>{row.pulseTest=v;}));
-    const bonus=select('每期数值修正宏','pulseBonus',[{id:'',label:'无额外修正'},
-     ...byName(draft.macros.filter(m=>eligible(m,'bonus')))],row.pulseBonus??'',id=>change(()=>{
-      if(id)row.pulseBonus=id;else delete row.pulseBonus;
-     }));
-    const miss=action('每期未通过时','onMiss',pulses.filter(c=>c.name!==row.onPulse));
-    const extras=grid(bonus,test,target,miss);
-    extras.hidden=!row.pulseDice;
-    const dice=input('每期骰子公式',row,'pulseDice',{optional:true,placeholder:'留空则不掷骰',onEdit:v=>{
-     extras.hidden=!v;
-     if(v){row.pulseTest??='gte';return;}
-     for(const key of ['pulseTarget','pulseTest','pulseBonus','onMiss'])delete row[key];
-     target.querySelector('input').value='';
-     test.querySelector('select').value='gte';
-     for(const label of [bonus,miss])label.querySelector('select').value='';
-    }});
-    body.append(dice,extras,note('每期先判条件，满足才掷骰。未填骰子时，满足条件就执行周期指令。条件不明或不满足时跳过。'));
+    diceEditor(row,action('每期未通过时','onMiss',pulses.filter(c=>c.name!==row.onPulse)));
+    body.append(note('每期先判条件，满足才掷骰。未填骰子时，满足条件就执行周期指令。条件不明或不满足时跳过。'));
    }
   }
   const effects=extras.filter(c=>c.name!==row.onPulse&&c.name!==row.onMiss);
@@ -962,7 +1015,7 @@ export function mountRecordMacros(main,{service}){
   const controls=[select('触发时机','mode',choices(timings),row.mode,mode=>change(()=>{
    if(mode==='state'){
     if(!Object.hasOwn(row,'ruleRef'))source('shared');
-    for(const k of ['dice','bonus','target','test','onPass','onFail'])delete row[k];
+    for(const k of ['dice','bonus','target','targetMacro','test','onPass','onFail'])delete row[k];
     Object.assign(row,{untilRef:'',activate:'',deactivate:''});
    }else{
     if(row.mode==='state')for(const k of ['untilRef',...stateActions,...timeKeys])delete row[k];
@@ -975,12 +1028,11 @@ export function mountRecordMacros(main,{service}){
    }
    row.mode=mode;
   }))];
-  function choice(label,key,options,none){
-   const list=none?[{id:'',label:none},...options]:options;
-   return select(label,key,list,row[key]??'',v=>{
+  function choice(label,key){
+   return select(label,key,[{id:'',label:'不执行指令'},...commands],row[key]??'',v=>{
     if(v)row[key]=v;else delete row[key];
     edited();
-   },'请先添加单个对象的字段原值宏');
+   });
   }
   if(row.mode==='change'){
    const options=byName(draft.macros.filter(m=>eligible(m,'macro')));
@@ -1003,42 +1055,15 @@ export function mountRecordMacros(main,{service}){
      kind==='macro'?'可选原值、有效值、类型与能力判断或历法读数。':'')));
   }
 
-  const bonus=choice('数值修正宏','bonus',byName(draft.macros.filter(m=>eligible(m,'bonus'))),'无额外修正');
-  const test=choice('判定方式','test',choices(tests));
-  const pass=choice('触发后执行','onPass',commands,'不执行指令');
-  const fail=choice('失败时执行','onFail',commands,'不执行指令');
-  function outputs(){
-   test.hidden=fail.hidden=!row.target;
-   pass.firstChild.textContent=row.target?'成功时执行':'触发后执行';
-   pass.querySelector('select').setAttribute('aria-label',pass.firstChild.textContent);
-  }
-  const target=input('判定目标',row,'target',{optional:true,placeholder:'留空只记录点数',onEdit:value=>{
-   if(value)row.test??='gte';
-   else{delete row.test;delete row.onFail;fail.querySelector('select').value='';}
-   test.querySelector('select').value=row.test??'gte';outputs();
-  }});
-  function diceFields(){
-   bonus.hidden=target.hidden=!row.dice;
-   outputs();
-  }
-  const dice=input('骰子公式',row,'dice',{optional:true,placeholder:'d20 或 2d6+3',onEdit:value=>{
-   if(!value){
-    delete row.bonus;delete row.target;delete row.test;delete row.onFail;
-    target.querySelector('input').value='';
-    for(const node of [bonus,fail])node.querySelector('select').value='';
-   }
-   diceFields();
-  }});
-  // The inputs stay mounted while typing, including when the target changes.
-  diceFields();
-  body.append(conditionFields(dice,bonus,target,test),note('例如 d20、2d6+3。清空骰子会移除修正、目标与失败指令，只执行触发后的指令。'),
+  const pass=choice('触发后执行','onPass'),fail=choice('失败时执行','onFail');
+  diceEditor(row,fail,pass);
+  body.append(note('例如 d20、2d6+3。清空骰子会移除修正、目标与失败指令，只执行触发后的指令。'),
    grid(pass,fail),note(commands.length?'指令随配置保存后生效。':'在「写入指令」新增指令后即可在这里选择。'));
  }
  function commandEditor(row){
   const fields=commandFields(row),spec=fields.find(f=>f.key===row.field);
   const numeric=numericType(spec?.type),dynamic=usesMacro(row);
-  const refs=numeric&&dynamic?draft.macros.filter(numericSource):[];
-  const source=refs.find(m=>m.name===row.valueMacro);
+  let source;
   const controls=[tablePicker(row),recordPicker(row),
    select('写入字段','field',optionsFor(fields),row.field,value=>change(()=>{
     row.field=value;row.op=fields.find(f=>f.key===value).ops[0];resetValue(row);
@@ -1046,20 +1071,16 @@ export function mountRecordMacros(main,{service}){
    select('操作','op',choices(operations).filter(op=>spec?.ops.includes(op.id)),row.op,
     value=>change(()=>{row.op=value;resetValue(row);}))];
   if(spec&&row.op!=='toggle'){
-   if(numeric)controls.push(select('取值方式','valueSource',choices({literal:'固定值',macro:'数值宏'}),
-    dynamic?'macro':'literal',value=>change(()=>{
-     if(value==='literal')resetValue(row);
-     else{delete row.value;row.valueMacro='';}
-    })));
-   if(['BOOLEAN','BOOL'].includes(spec.type))controls.push(select('写入值','value',choices({true:'是',false:'否'}),row.value,
+   if(numeric){
+    const editor=numberControls(row,parameterSlots.command,'取值方式','数值宏',()=>{
+     const control=input(row.op==='add'?'变化量':'写入值',row,'value');
+     control.querySelector('input').inputMode='decimal';
+     return control;
+    },mode=>{if(mode==='literal')resetValue(row);});
+    controls.push(...editor.fields);source=editor.selected;
+   }else if(['BOOLEAN','BOOL'].includes(spec.type))controls.push(select('写入值','value',choices({true:'是',false:'否'}),row.value,
     value=>{row.value=value;edited();}));
-   else if(numeric&&dynamic)controls.push(select('数值宏','valueMacro',byName(refs),
-    source?.name??(row.valueMacro?'?':''),name=>change(()=>{row.valueMacro=name;}),'请先创建数值宏'));
-   else{
-    const control=input(row.op==='add'?'变化量':'写入值',row,'value',{lines:numeric?0:3});
-    if(numeric)control.querySelector('input').inputMode='decimal';
-    controls.push(control);
-   }
+   else controls.push(input('写入值',row,'value',{lines:3}));
   }
   executeButton=button('执行指令','execute',()=>execute(row));
   executeButton.available=!!spec?.ops.includes(row.op)&&(!dynamic||!!source);
@@ -1092,7 +1113,7 @@ export function mountRecordMacros(main,{service}){
     if(leaf.macro===previous)leaf.macro=value;
     if(leaf.valueMacro===previous)leaf.valueMacro=value;
    }
-   for(const t of draft.triggers??[])for(const key of ['macro','bonus','clockMacro','pulseBonus'])if(t[key]===previous)t[key]=value;
+   for(const t of draft.triggers??[])for(const key of ['macro','bonus','clockMacro','pulseBonus',targetSlot(t).ref])if(t[key]===previous)t[key]=value;
    for(const m of draft.macros)renameEffective(m,previous,value);
    for(const c of draft.commands)if(c.valueMacro===previous)c.valueMacro=value;
    for(const f of draft.calendarFields??[])if(f.source==='macro'&&f.ref===previous)f.ref=value;
@@ -1117,7 +1138,7 @@ export function mountRecordMacros(main,{service}){
    collect('macros',m=>m.mode==='effective'&&m!==row&&(m.base===linked||
     m.steps.some(s=>s.macro===linked||s.when?.macro===linked||s.when?.valueMacro===linked)));
    const referenced=r=>triggerLeaves(r).some(l=>l.macro===linked||l.valueMacro===linked);
-   collect('triggers',t=>referenced(t)||t.bonus===linked);
+   collect('triggers',t=>referenced(t)||t.bonus===linked||t[targetSlot(t).ref]===linked);
    collect('rules',referenced);
    if(calendar(row)||row.mode==='effective')collect('templates',t=>templateReference(t.template,linked));
   }
@@ -1241,7 +1262,6 @@ export function mountRecordMacros(main,{service}){
      return '请为「'+row.name+'」选择与开始条件不同的结束条件，或设置有效时长。';
     if(row.pulseRef&&!ruleFor(draft,{ruleRef:row.pulseRef}))return '请检查每期结算条件。';
     if(row.pulseBonus&&!draft.macros.some(m=>m.name===row.pulseBonus&&eligible(m,'bonus')))return '请检查每期数值修正宏。';
-    if(row.pulseDice&&!row.pulseTarget)return '请填写每期判定目标。';
     if(row.pauseRef&&!ruleFor(draft,{ruleRef:row.pauseRef}))return '请重新选择「'+row.name+'」的暂停条件。';
     if(row.clock==='macro'&&!clockSource(draft.macros.find(m=>m.name===row.clockMacro)))
      return '请为「'+row.name+'」选择指定记录的数值字段原值宏或历法累计量计时。';
@@ -1295,6 +1315,15 @@ export function mountRecordMacros(main,{service}){
   for(const t of draft.triggers??[]){
    const prefix='「'+t.name+'」';
    if([draft.macros,draft.commands].some(list=>list.some(r=>r.name===t.name)))return prefix+'与资料宏或写入指令同名。';
+   const slot=targetSlot(t),pulse=t.mode==='state',dynamic=Object.hasOwn(t,slot.ref);
+   const goal=dynamic||Object.hasOwn(t,slot.literal);
+   if(goal||pulse&&t.pulseDice){
+    const target=slot.reference(t);
+    if(dynamic&&!draft.macros.some(m=>m.name===target&&numericSource(m,slot)))
+     return prefix+ruleErrors.MACRO_TARGET;
+    if(!t[pulse?'pulseDice':'dice']||!slot.valid(t)||!Object.hasOwn(tests,t[pulse?'pulseTest':'test']))
+     return prefix+'请填写有效的整数目标并选择判定方式。';
+   }
    if(t.mode==='state')continue;
    if(t.bonus&&!draft.macros.some(m=>m.name===t.bonus&&eligible(m,'bonus')))
     return prefix+'数值修正只能选单个对象的字段原值宏或数值历法读数。';
@@ -1307,9 +1336,7 @@ export function mountRecordMacros(main,{service}){
    const roll=/^([1-9]\d{0,2})?d([1-9]\d{0,6})([+-]\d{1,7})?$/i.exec(t.dice);
    if(!roll||Number(roll[1])>100||Number(roll[2])<2||Number(roll[2])>1000000||Math.abs(Number(roll[3]??0))>1000000)
     return prefix+'请用 1 至 100 枚骰子，每枚 2 至 1000000 面，整数修正不超过正负 1000000。';
-   if(t.target&&(!/^[+-]?\d+$/.test(t.target)||!Number.isSafeInteger(Number(t.target))||!t.test))
-    return prefix+'请填写有效的整数目标并选择判定方式。';
-   if(t.onFail&&!t.target)return prefix+'失败指令需要判定目标。';
+   if(t.onFail&&!goal)return prefix+'失败指令需要判定目标。';
   }
   try{validateStateTriggers(draft.triggers,draft.commands,draft.macros,calendars);}
   catch(e){return ruleErrors[e.code]??ruleErrors.MACRO_STATE;}
@@ -1365,13 +1392,16 @@ export function mountRecordMacros(main,{service}){
   };
   const describe=({t})=>{
    const parts=['「'+t.name+'」',timings[t.mode],t.mode==='change'?'观测「'+t.macro+'」':t.mode!=='turn'&&condition(t)];
+   const slot=targetSlot(t),target=slot.reference(t),bonus=t.bonus||t.pulseBonus;
+   const goal=target?'数值宏「'+target+'」':t[slot.literal];
+   const roll=[t.dice||t.pulseDice,bonus&&'修正「'+bonus+'」',tests[t.test||t.pulseTest],goal].filter(Boolean).join(' ');
    if(t.mode==='state'){
     const action=key=>commandLabel(draft.commands.find(c=>c.name===t[key]));
     const unit=clockUnit(t);
     const timing=t.clock?[clocks[t.clock],t.clockMacro&&clockSource(draft.macros.find(m=>m.name===t.clockMacro)),
      t.budget&&'有效时长 '+t.budget+' '+unit,t.every&&'每 '+t.every+' '+unit+' '+action('onPulse'),
      t.pulseRef&&'每期条件 '+conditionText({ruleRef:t.pulseRef}),
-     t.pulseDice&&[t.pulseDice,t.pulseBonus&&'修正「'+t.pulseBonus+'」',tests[t.pulseTest],t.pulseTarget].filter(Boolean).join(' '),
+     roll,
      t.onMiss&&'未通过时 '+action('onMiss'),
      t.pauseRef&&'暂停条件 '+conditionText({ruleRef:t.pauseRef})]:[];
     return [parts[0],parts[1]+'（结束优先）','开始条件 '+parts[2],action('activate'),t.onEnter&&action('onEnter'),
@@ -1382,17 +1412,19 @@ export function mountRecordMacros(main,{service}){
     const c=draft.commands.find(item=>item.name===name);
     return c?.valueMacro?commandLabel(c):'「'+name+'」';
    };
-   return [...parts,t.dice,t.onPass&&(t.target?'成功时':'触发后')+'执行'+describeAction(t.onPass),
+   return [...parts,roll,t.onPass&&(goal?'成功时':'触发后')+'执行'+describeAction(t.onPass),
     t.onFail&&'失败时执行'+describeAction(t.onFail)].filter(Boolean).join(' · ');
   };
   const rows=changes.map(describe);
   if(expanded.size)rows.push('','引用的共享条件',...[...expanded].map(describeRule));
   const operands=changes.flatMap(c=>c.operands);
   const pairs=changes.flatMap(c=>[...c.pairs]);
-  if(operands.length||pairs.length){
-   const refs=formulas.expand([...operands,...pairs]);
+  const targets=changes.map(({t})=>targetSlot(t).reference(t)).filter(Boolean);
+  if(operands.length||pairs.length||targets.length){
+   const refs=formulas.expand([...operands,...pairs,...targets]);
    const sources=draft.macros.filter(m=>refs.has(m.name)&&!calendar(m));
-   if(sources.length)rows.push('',(pairs.length?operands.length?'比较与指令':'比较':'指令')+'取值来源');
+   const kinds=[pairs.length&&'比较',operands.length&&'指令',targets.length&&'判定目标'].filter(Boolean);
+   if(sources.length)rows.push('',kinds.join('与')+'取值来源');
    for(const m of sources){
     if(m.mode==='effective'){
      const steps=m.steps.map(s=>(s.when?'若'+conditionText(s.when)+'，':'')+opNames[s.op]+(s.macro?'「'+s.macro+'」':s.value));

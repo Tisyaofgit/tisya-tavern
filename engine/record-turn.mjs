@@ -1,5 +1,6 @@
 import {digest,fail} from './common.mjs';
 import {bindTurnCommands} from './record-commands.mjs';
+import {parameterSlots} from './record-parameters.mjs';
 import {evaluateTrigger,guardEventTarget,triggerLeaves,triggerCommands} from './record-triggers.mjs';
 import {readConditionFrame} from './record-macros.mjs';
 import {createPulsePlan} from './record-pulses.mjs';
@@ -44,7 +45,12 @@ function receiptSource(t){
 function signature(t,reads,commands){
  const names=triggerCommands(t);
  const writes=commands.filter(c=>names.includes(c.name));
- return digest([t,reads,writes]);
+ // Keep the full signature for replay, including the fixed targets of
+ // existing receipts. A different threshold cannot create a new event.
+ const key=digest([t,reads,writes]);
+ if(!t.test||!['enter','leave','change'].includes(t.mode))return {key};
+ const {target,targetMacro,...event}=t;
+ return {key,observation:digest([event,reads,writes])};
 }
 
 // A retry must still have the same readable inputs, type answers and
@@ -117,7 +123,11 @@ export async function runRecordTurn({config,snapshot,story,lineage=story,profile
  const consumers=saved?triggers.filter(t=>t.mode!=='state'):triggers;
  const used=new Set(consumers.flatMap(triggerCommands));
  const commands=config.commands.filter(c=>used.has(c.name));
- const operands=new Map(commands.filter(c=>c.valueMacro).map(c=>[c.name,c.valueMacro]));
+ const operands=new Map();
+ for(const c of commands){
+  const ref=parameterSlots.command.reference(c);
+  if(ref)operands.set(c.name,ref);
+ }
  const valueSources=new Set(operands.values()),targets=new Map();
  stats.valueCommands=operands.size;
  stats.valueApplications=0;
@@ -145,24 +155,30 @@ export async function runRecordTurn({config,snapshot,story,lineage=story,profile
  // a new condition edge. A spent balance need not equal its old amount.
  const valueProofs=new Map();
  function valueProof(t){
-  if(!operands.size)return;
+  if(!operands.size&&!t.targetMacro)return;
   const names=triggerCommands(t).map(k=>operands.get(k)).filter(Boolean);
+  if(t.targetMacro)names.push(t.targetMacro);
   if(!names.length)return;
-  return digest(names.map(name=>{
+  const proof=names.map(name=>{
    if(!valueProofs.has(name)){
     const refs=index.expand([name]);
     const reads=config.macros.filter(m=>refs.has(m.name)).map(dependency);
     valueProofs.set(name,digest([reads,combinedRevision(reads,[],facts,groups),reads.map(m=>targets.get(m.name)??null)]));
    }
    return valueProofs.get(name);
-  }));
+  });
+  // Quantities may be spent by a command. A target, in contrast, must
+  // still authorize this exact roll on replay. Persist only a fingerprint.
+  if(t.targetMacro)proof.push([t.targetMacro,facts.get(t.targetMacro)??null]);
+  return digest(proof);
  }
  const rules=consumers.map(t=>{
   const sources=byTrigger.get(t);
-  const reads=config.macros.filter(m=>sources.macros.has(m.name)).map(dependency);
+  const event=sources.eventMacros??sources.macros;
+  const reads=config.macros.filter(m=>event.has(m.name)).map(dependency);
   // The field holds the state. A receipt only prevents a second settlement,
   // so there is no prior observation or random result to reconstruct here.
-  if(t.mode==='state')return {t,key:signature(t,reads,config.commands)};
+  if(t.mode==='state')return {t,...signature(t,reads,config.commands)};
   if(t.mode==='change'){
    const m=reads.find(m=>m.name===t.macro);
    let target=targets.get(m.name)??m.recordId??null;
@@ -184,7 +200,7 @@ export async function runRecordTurn({config,snapshot,story,lineage=story,profile
    // interval or an unobserved turn cannot invent a transition.
    const sample=facts.has(m.name)?digest([target,facts.get(m.name)]):null;
    const revision=digest([sample,combinedRevision(reads,sources.refs,facts,groups)]);
-   return {t,key:signature(t,reads,config.commands),revision,sample};
+   return {t,...signature(t,reads,config.commands),revision,sample};
   }
   const group=groups.get(t.conditionRef);
   const source=receiptSource(t);
@@ -208,23 +224,23 @@ export async function runRecordTurn({config,snapshot,story,lineage=story,profile
    let revision=nested.length?digest([nested,reads,basis]):basis;
    if(id){
     revision=digest([shared.get(id).when,reads,revision]);
-    return {key:signature(subject,[],config.commands),revision};
+    return {...signature(subject,[],config.commands),revision};
    }
    let directReads=reads;
    if(nested.length){
     const direct=new Set([subject.bonus,...triggerLeaves(subject).flatMap(l=>[l.macro,l.valueMacro])]);
     directReads=reads.filter(m=>direct.has(m.name));
    }
-   return {key:signature(subject,directReads,config.commands),revision};
+   return {...signature(subject,directReads,config.commands),revision};
   }
-  const {key,revision}=proof(source);
+  const identity=proof(source);
   let inline;
   if(root){
    // Accept the same predicate before promotion to a named rule.
    const {ruleRef,...rest}=source;
    inline=proof(receiptSource({...rest,when:shared.get(root).when}));
   }
-  return {t,key,group,revision,inline};
+  return {t,...identity,group,inline};
  });
  if(saved){
   const results=new Map(saved.results.map(r=>[r.key,r]));
@@ -234,7 +250,7 @@ export async function runRecordTurn({config,snapshot,story,lineage=story,profile
    const proof=inline&&!results.has(key)?inline:{key,revision};
    const r=results.get(proof.key);
    if((t.conditionRef&&group?.matched==null)||proof.revision!==r?.revision)continue;
-   if(!r||r.valueProof!==valueProof(t)||[t.macro,t.valueMacro,t.bonus].some(k=>k&&facts.get(k)==null))continue;
+   if(!r||r.valueProof!==valueProof(t)||[t.macro,t.valueMacro,t.bonus,t.targetMacro].some(k=>k&&facts.get(k)==null))continue;
    // A retry can follow a type edit or a scene change. The old roll
    // belongs to the settled edge and cannot describe its opposite.
    if(!t.valueMacro&&t.mode!=='change'&&predicates.has(t.macro)&&r.matched!==(facts.get(t.macro)===(t.value==='是')))continue;
@@ -256,9 +272,12 @@ export async function runRecordTurn({config,snapshot,story,lineage=story,profile
    if(prior)break;
   }
  }
- const last=new Map(prior?.results.map(r=>[r.key,r.matched])??[]);
+ const last=new Map(prior?.results.map(r=>[r.observation??r.key,r.matched])??[]);
  const timers=new Map(adjacent?.results.filter(r=>r.timer).map(r=>[r.slot,r.timer])??[]);
- const observations=new Map(adjacent?.results.filter(r=>r.sample!=null).map(r=>[r.key,r.sample])??[]);
+ const observations=new Map(adjacent?.results.filter(r=>r.sample!=null).map(r=>[r.observation??r.key,r.sample])??[]);
+ // A receipt predating separate observation IDs can still match its exact
+ // original rule. A missing receipt must never imply an observed change.
+ const priorKey=(map,item)=>item.observation&&map.has(item.observation)?item.observation:item.key;
  const readClock=stats.timedRules?turnClocks(config,snapshot,lineage,profile,facts,current,calendar):null;
  const {bindings,parameters,owner,keys,apply,activeState}=bindTurnCommands(snapshot,commands,{stats,facts});
  const pulses=stats.timedRules?createPulsePlan(config,{
@@ -268,12 +287,15 @@ export async function runRecordTurn({config,snapshot,story,lineage=story,profile
  const run=({values})=>{
   check();
   const selected=new Set(),jobs=[];
-  for(const {t,key,group,revision,inline,sample} of rules){
-   const previous=last.get(inline&&!last.has(key)?inline.key:key)??null;
+  for(const rule of rules){
+   const {t,key,group,revision,inline,sample,observation}=rule;
+   const previousKey=priorKey(last,rule);
+   const previous=last.get(inline&&!last.has(previousKey)?priorKey(last,inline):previousKey)??null;
    let condition=t.ruleRef?decisions.get(t.ruleRef):group?.matched;
    if(t.mode==='change'){
-    condition=sample===null?null:observations.has(key)&&sample!==observations.get(key);
-    if(sample!==null&&!observations.has(key))stats.changeBaselines++;
+    const priorSample=priorKey(observations,rule);
+    condition=sample===null?null:observations.has(priorSample)&&sample!==observations.get(priorSample);
+    if(sample!==null&&!observations.has(priorSample))stats.changeBaselines++;
     if(condition)stats.changesObserved++;
    }
    const active=t.mode==='state'?activeState(t,values):null;
@@ -310,7 +332,8 @@ export async function runRecordTurn({config,snapshot,story,lineage=story,profile
    }
    if(roll){rolls.set(t.name,roll);stats.rolls++;}
    const proof=valueProof(t);
-   results.push({key,matched:matched??previous,fired,roll,...(proof?{valueProof:proof}:{}),...(sample!=null?{sample}:{}),...(revision!=null?{revision}:{})});
+   results.push({key,matched:matched??previous,fired,roll,...(observation?{observation}:{}),
+    ...(proof?{valueProof:proof}:{}),...(sample!=null?{sample}:{}),...(revision!=null?{revision}:{})});
   }
   stats.commands=selected.size;
   return {changes:pulses?pulses.settle(jobs,selected,values):apply(selected,values)};

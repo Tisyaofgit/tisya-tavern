@@ -398,3 +398,14 @@ test('paired comparisons expose only execution and unknown counts and their fixe
  assert.deepEqual([known.code,known.macroComparisons,known.comparisonUnknown],['MACRO_COMPARE',9,4]);
  assert.doesNotMatch(JSON.stringify([known,report('PRIVATE_CODE')]),/PRIVATE_/);
 });
+
+test('dice target diagnostics expose only aggregate counts and the fixed type error',()=>{
+ for(const stage of ['available','error','empty','collecting','timeout','unavailable']){
+  const recordMacros={stage,code:'MACRO_TARGET',targetReads:4,targetUnknown:2,targetMacro:'PRIVATE_SOURCE',
+   pulseTargetMacro:'PRIVATE_PERIOD',target:654321,details:'PRIVATE_TARGET',raw:['PRIVATE']};
+  const report=safeDataInspection({recordMacros}).recordMacros;
+  assert.deepEqual([report.targetReads,report.targetUnknown],[4,2]);
+  if(stage==='error')assert.equal(report.code,'MACRO_TARGET');
+  assert.doesNotMatch(JSON.stringify(report),/PRIVATE|654321/);
+ }
+});

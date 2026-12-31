@@ -3,16 +3,15 @@
 import {fail,immutableValue,own} from './common.mjs';
 import {createDerivedFields,compileInfluenceRules} from './factor-registry.mjs';
 import {evaluateExpression} from './mechanical_runtime.mjs';
-import {singleSubject} from './record-subjects.mjs';
+import {parameterSlots} from './record-parameters.mjs';
 import {validateRule,matchCondition} from './record-triggers.mjs';
 
 export const effectiveOps=Object.freeze(['add','subtract','multiply','divide','min','max']);
 const check=ok=>{if(!ok)fail('MACRO_EFFECTIVE','请检查有效值的基础来源、修正顺序、条件和循环引用。');};
 const shape=(row,keys)=>row&&Object.getPrototypeOf(row)===Object.prototype&&Object.keys(row).every(k=>keys.includes(k));
 const finite=n=>Number.isFinite(n)&&Math.abs(n)<=Number.MAX_SAFE_INTEGER;
-const literal=s=>typeof s==='string'&&/^[+-]?\d+(?:\.\d+)?$/.test(s)&&finite(Number(s));
-export const numeric=m=>m?.mode==='effective'||m?.mode==='calendar'&&m.output!=='label'||
- m?.mode==='value'&&singleSubject(m.subject);
+const amountSlot=parameterSlots.amount;
+export const numeric=m=>amountSlot.accepts(m);
 
 // The influence engine already supplies add/multiply and bounds. Extend
 // the host reducer set locally, through the same typed arithmetic runtime.
@@ -47,11 +46,12 @@ function compile(macros){
    Array.isArray(m.steps)&&m.steps.length<=64);
   const refs=new Set([m.base]),rule='r'+nodes.size;
   const steps=m.steps.map((s,i)=>{
-   check(shape(s,['op','macro','value','when'])&&effectiveOps.includes(s.op)&&own(s,'macro')!==own(s,'value'));
-   if(own(s,'macro')){
-    check(numeric(byName.get(s.macro)));
-    refs.add(s.macro);
-   }else check(literal(s.value));
+   check(shape(s,['op','macro','value','when'])&&effectiveOps.includes(s.op)&&amountSlot.valid(s));
+   const source=amountSlot.reference(s);
+   if(source){
+    check(numeric(byName.get(source)));
+    refs.add(source);
+   }else check(finite(amountSlot.read(s)));
    if(own(s,'when')){
     check(shape(s.when,['macro','compare','value','valueMacro']));
     const names=new Set([s.when.macro]);
@@ -92,7 +92,7 @@ function compile(macros){
     if(enabled===null)return null;
     if(!enabled)continue;
    }
-   const amount=s.macro?input[s.macro]:Number(s.value);
+   const amount=amountSlot.read(s,key=>input[key]);
    if(!finite(amount))return null;
    active.push({rule,step:'s'+i,id:String(i),amount,unit:'1'});
   }

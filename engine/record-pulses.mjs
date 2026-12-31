@@ -3,6 +3,7 @@
 import {digest,fail} from './common.mjs';
 import {Timeline,phase} from './timeline.mjs';
 import {evaluateTrigger,matchCondition,pulseAction,ruleGraph} from './record-triggers.mjs';
+import {parameterSlots} from './record-parameters.mjs';
 
 const coordinate=(item,id=item.recordId)=>JSON.stringify([item.table,id,item.field]);
 const limit=8192;
@@ -12,7 +13,7 @@ const none=new Map();
 export function createPulsePlan(config,{calendar,facts,groups,targets,reproject,index,bindings,apply,current,stats}){
  const graph=ruleGraph(config.rules);
  const macros=new Map(config.macros.map(m=>[m.name,m])),commands=new Map(config.commands.map(c=>[c.name,c]));
- const operand=name=>commands.get(name)?.valueMacro;
+ const operand=name=>parameterSlots.command.reference(commands.get(name));
  const aliases=new Map(Object.entries(bindings).map(([k,b])=>[coordinate({...b,table:b.tableId}),k]));
  const cell=m=>coordinate(m,m.recordId??targets.get(m.name));
  const axis=m=>m?cell(m):'world';
@@ -46,8 +47,7 @@ export function createPulsePlan(config,{calendar,facts,groups,targets,reproject,
    const {name:label,separator,...m}=macros.get(name);
    if(m.mode==='effective'){
     m.base=inputVersion(m.base);
-    m.steps=m.steps.map(step=>({...step,
-     ...(step.macro?{macro:inputVersion(step.macro)}:{}),
+    m.steps=m.steps.map(step=>({...step,...referenceVersion(parameterSlots.amount,step),
      ...(step.when?{when:predicate(step.when)}:{})}));
    }else if(m.mode==='calendar'){
     const root=source(m);
@@ -57,11 +57,17 @@ export function createPulsePlan(config,{calendar,facts,groups,targets,reproject,
   }
   return versions.get(name);
  }
+ // Preserve the original literal fingerprint. A macro binds to its
+ // definition, never its display name or this turn's sampled value.
+ function referenceVersion(slot,row,key=slot.ref){
+  const ref=slot.reference(row);
+  return ref?{[key]:inputVersion(ref)}:null;
+ }
+ const parameterVersion=(slot,row)=>referenceVersion(slot,row,'source')??row[slot.literal];
  function predicate(node){
   if(node.all)return {all:node.all.map(predicate)};
   if(node.any)return {any:node.any.map(predicate)};
-  if(node.macro)return {...node,macro:inputVersion(node.macro),
-   ...(node.valueMacro?{valueMacro:inputVersion(node.valueMacro)}:{})};
+  if(node.macro)return {...node,macro:inputVersion(node.macro),...referenceVersion(parameterSlots.comparison,node)};
   if(!node.ruleRef)return node;
   const id=node.ruleRef;
   if(!ruleVersions.has(id))ruleVersions.set(id,digest(predicate(graph.visit(id).shared.get(id).when)));
@@ -78,9 +84,10 @@ export function createPulsePlan(config,{calendar,facts,groups,targets,reproject,
   const m=macros.get(t.clockMacro),root=source(m),key=axis(root);
   const boundary=at=>m?.mode==='calendar'?calendar.boundary(m.field,at):at;
   const now=m?.mode==='calendar'?calendar.readRoot(m.field):clock.now;
-  const action=t.pulseRef||t.pulseDice||operand(t.onPulse)?pulseAction(t):null;
+  const payment=operand(t.onPulse);
+  const action=t.pulseRef||t.pulseDice||payment?pulseAction(t):null;
   const inputs=action?graph.describe(action):null;
-  if(inputs)for(const name of [t.onPulse,t.onMiss])if(operand(name))inputs.macros.add(operand(name));
+  if(inputs)for(const ref of [payment,operand(t.onMiss)])if(ref)inputs.macros.add(ref);
   const refs=[...inputs?.refs??[]].map(id=>[groups.get(id)?.revision,groups.get(id)?.matched]);
   const {observed,proof}=evidence(key,inputs?.macros??[],refs);
   // Display titles and command labels do not grant a new payment. Changing
@@ -88,10 +95,10 @@ export function createPulsePlan(config,{calendar,facts,groups,targets,reproject,
   const effects=[t.onPulse,t.onMiss].map(name=>{
    if(!name)return null;
    const c=commands.get(name);
-   return [coordinate(c),c.valueMacro?{source:inputVersion(c.valueMacro)}:c.value];
+   return [coordinate(c),parameterVersion(parameterSlots.command,c)];
   });
   const edition=t.onPulse?digest([effects,t.pulseRef&&predicate({ruleRef:t.pulseRef}),t.pulseDice,
-   t.pulseBonus&&inputVersion(t.pulseBonus),t.pulseTarget,t.pulseTest]):null;
+   t.pulseBonus&&inputVersion(t.pulseBonus),parameterVersion(parameterSlots.pulseTarget,t),t.pulseTest]):null;
   const prior=clock.prior;
   if(prior?.value&&Number.isSafeInteger(clock.now)){
    if(prior.axis!==clock.axis)stats.timeRebased++;
@@ -103,9 +110,10 @@ export function createPulsePlan(config,{calendar,facts,groups,targets,reproject,
   // The expiry effect has its own evidence. An external change to that
   // amount must not invalidate a separate stream of earlier payments.
   let exit;
-  if(t.budget&&operand(t.onLeave)){
+  const amount=t.budget&&operand(t.onLeave);
+  if(amount){
    const c=commands.get(t.onLeave);
-   exit=evidence(key,[c.valueMacro],[coordinate(c),c.op,inputVersion(c.valueMacro)]);
+   exit=evidence(key,[amount],[coordinate(c),c.op,inputVersion(amount)]);
    exit.stable=prior?.exitProof===exit.proof({});
   }
   return {key,boundary,now,action,inputs,edition,proof,observed,exit,stable:!action||prior?.proof===proof({})};

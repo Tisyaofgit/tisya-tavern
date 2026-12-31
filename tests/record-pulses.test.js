@@ -16,6 +16,7 @@ const dynamic=(name,recordId,valueMacro,op='add')=>({name,table,recordId,field,o
 const gate=(id,macro,compare='eq',value='1')=>({id,name:id,when:{all:[{macro,compare,value}]}});
 const time=(name,output)=>({name,mode:'calendar',field:'tide',output});
 const dice={pulseDice:'d2',pulseBonus:'pay',pulseTest:'gte',pulseTarget:'3',onMiss:'补发'};
+const difficulty={pulseDice:'d2',pulseTargetMacro:'难度',pulseTest:'gte',onMiss:'补发',pulseRef:'start'};
 function program(patch={}){
  return {
   macros:[...Object.keys(initial).map(k=>raw(k)),raw('刻度','clock'),time('潮名','label'),time('潮次','total'),
@@ -173,7 +174,9 @@ test('excessive per-wake work rejects the whole batch instead of paying a prefix
 
 test('pulse declaration checks both command branches, typed modifiers and nested rules',()=>{
  assert.doesNotThrow(()=>checkProgram(program({...dice,pulseBonus:'现价'})));
+ assert.doesNotThrow(()=>checkProgram(program({...difficulty,pulseTargetMacro:'潮次'})));
  for(const patch of [{pulseRef:'missing'},{onMiss:'补发'},{...dice,pulseTest:'gt'},{...dice,pulseBonus:'潮名'},
+   {pulseTargetMacro:'open'},{...dice,pulseTargetMacro:'open'},difficulty,{...difficulty,pulseTargetMacro:'潮名'},
    {...dice,onMiss:'发放'},{...dice,onMiss:'开始'},{...dice,pulseTarget:3},{...dice,pulseDice:'eval(1)'}])
   assert.throws(()=>checkProgram(program(patch)));
  const p=program(dice);
@@ -488,4 +491,100 @@ test('a right operand alone can conflict with a writer on a different counter',a
   await assert.rejects(f.turn(),{code:'MACRO_TIME_CONFLICT'});
   assert.deepEqual(await f.database(),before);
  }
+});
+
+test('pulse difficulty reads the calendar and pre-write balance at each instant, independent of jump and timer order',async()=>{
+ const p=program(difficulty);
+ delete p.triggers[0].pulseRef;
+ p.macros.push({name:'难度',mode:'effective',base:'open',steps:[
+  {op:'add',value:'2',when:{macro:'stock',compare:'gte',value:'3'}},
+  {op:'add',value:'2',when:{macro:'潮名',compare:'eq',value:'夜'}}]});
+ p.triggers.push(second);
+ const a=await setup(p),b=await setup({...p,triggers:[...p.triggers].reverse()});
+ await a.turn();await b.turn();
+ const text=await a.advance(110);
+ // At stock 0..4, targets are 1, 3, 1, 3, 5. Every d2 has the same outcome.
+ for(const [i,total] of [1,3,4,6,8].entries()){
+  const next=await b.advance(102+i*2);
+  assert.equal(await b.value(),total);
+  if(i===4)assert.equal(next,text);
+ }
+ assert.equal(await a.value(),8);
+ assert.equal(await a.value('stock'),5);
+ const counts=a.report();
+ assert.deepEqual([counts.targetReads,counts.targetUnknown,counts.pulseRolls],[5,0,5]);
+ assert.doesNotMatch(JSON.stringify(counts),/难度|stock|潮名/);
+ const saved=await a.database();
+ a.restart();
+ assert.equal(await a.turn(),text);
+ assert.deepEqual(await a.database(),saved);
+ assert.equal(a.report().pulseRolls,0);
+});
+
+test('a renamed target keeps accrual while a new formula or a return to fixed difficulty rebases once',async()=>{
+ const p=program(difficulty);
+ const limit={name:'难度',mode:'effective',base:'open',steps:[{op:'add',value:'0'}]};
+ p.macros.push(limit);
+ const f=await setup(p);
+ await f.turn();
+ limit.name=p.triggers[0].pulseTargetMacro='门槛';
+ await f.save();await f.advance(104);
+ assert.equal(f.report().timeRebased,0);
+ assert.equal(await f.value(),2);
+ limit.steps[0].value='2';
+ await f.save();await f.advance(108);
+ assert.equal(f.report().timeRebased,1);
+ assert.equal(f.report().pulseRolls,0);
+ await f.advance(110);
+ assert.equal(await f.value(),4);
+ delete p.triggers[0].pulseTargetMacro;
+ p.triggers[0].pulseTarget='1';
+ await f.save();await f.advance(114);
+ assert.equal(f.report().timeRebased,1);
+ assert.equal(f.report().pulseRolls,0);
+ await f.advance(116);
+ assert.equal(await f.value(),5);
+ assert.equal(f.report().targetReads,0);
+});
+
+test('revoked and changed external targets do not issue rolls or miss payments for unobserved periods',async()=>{
+ const f=await setup(program({...difficulty,pulseTargetMacro:'stock'}));
+ await f.turn();await f.advance(106,row('stock',3));
+ assert.equal(f.report().pulseUnknown,2);
+ assert.equal(f.report().targetReads,1);
+ assert.equal(f.report().pulseRolls,1);
+ assert.equal(await f.value(),2);
+ const deny={tableId:'M_ACCESS_RULES',recordId:'deny'};
+ await f.advance(110,{...deny,values:{owner_table:table,owner_row_uuid:'stock',owner_field:field,
+  permission:'read',audience_kind:'public',decision:'deny',value_state:'known'}});
+ assert.equal(f.report().pulseUnknown,2);
+ assert.equal(f.report().targetUnknown,1); // 108 is excluded before evaluating a target at 110
+ assert.equal(f.report().pulseRolls,0);
+ await f.advance(113,{...deny,remove:true});
+ assert.equal(f.report().pulseRolls,0);
+ assert.equal(await f.value(),2);
+ await f.advance(114);
+ assert.equal(await f.value(),4);
+});
+
+test('a fractional difficulty skips only its own periods without drawing or choosing the miss branch',async()=>{
+ const p=program(difficulty);
+ p.macros.push({name:'难度',mode:'effective',base:'open',steps:[
+  {op:'divide',value:'2',when:{macro:'潮名',compare:'eq',value:'夜'}}]});
+ const f=await setup(p);
+ await f.turn();await f.advance(110);
+ const report=f.report();
+ assert.deepEqual([report.targetReads,report.targetUnknown,report.pulseRolls,report.pulseUnknown],[5,2,3,2]);
+ assert.equal(await f.value(),3);
+});
+
+test('a target formula alone prevents unordered cross-clock writes before any settlement',async()=>{
+ const p=program(difficulty);
+ p.macros.push({name:'难度',mode:'effective',base:'stock',steps:[{op:'add',value:'1'}]});
+ p.triggers.push({...second,clockMacro:'other'});
+ const f=await setup(p);
+ await f.turn();await f.tick(106,row('other',6));
+ const before=await f.database();
+ await assert.rejects(f.turn(),{code:'MACRO_TIME_CONFLICT'});
+ assert.deepEqual(await f.database(),before);
 });

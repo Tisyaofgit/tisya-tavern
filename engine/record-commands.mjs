@@ -1,6 +1,7 @@
 // Explicit confirmation and opted-in turn rules use the same eligibility,
 // operand and calculation checks. Rendering never executes an instruction.
 import {numericType} from './record-subjects.mjs';
+import {parameterSlots} from './record-parameters.mjs';
 export {numericType};
 import {readerAccess} from './archive-reader.mjs';
 import {variableWritable} from './archive-variables.mjs';
@@ -23,8 +24,7 @@ export function validateCommand(command){
     requireDefinition(validName(name)&&
         [table,recordId,field].every(validKey)&&!table.includes('#')&&['set','add','toggle'].includes(op));
     const dynamic=own(command,'valueMacro');
-    if(dynamic)requireDefinition(!own(command,'value')&&op!=='toggle'&&validName(valueMacro));
-    else requireDefinition(op==='toggle'?!own(command,'value')||value==='':typeof value==='string');
+    requireDefinition(op==='toggle'?!dynamic&&(!own(command,'value')||value===''):parameterSlots.command.valid(command));
     return Object.freeze({name,table,recordId,field,op,...(dynamic?{valueMacro}:op==='toggle'?{}:{value})});
 }
 
@@ -106,8 +106,8 @@ export function commandOptions(snapshot,table,recordId,{access}={}){
 // or coerce unknown facts. A computed delta can be negative even on a
 // nonnegative field. Its final balance is checked separately in change().
 function projectedOperand(command,spec,inputs){
-    const n=inputs?.get(command.valueMacro);
-    if(!numericType(spec.type)||!Number.isFinite(n))invalidSource();
+    const n=parameterSlots.command.read(command,key=>inputs?.get(key));
+    if(!numericType(spec.type)||n===null)invalidSource();
     if(!fits(command.op==='add'?{type:spec.type}:spec,n))invalid();
     return n;
 }
@@ -116,8 +116,9 @@ function operand(command,spec){
         if(!numericType(spec.type))invalidSource();
         return;
     }
-    const {op,value}=command;
+    const {op}=command;
     if(op==='toggle')return;
+    const value=parameterSlots.command.read(command);
     if(numericType(spec.type)&&!/^[+-]?\d+(?:\.\d+)?$/.test(value))invalid();
     let result;
     try{result=decode(value,{type:spec.type});}catch{invalid();}

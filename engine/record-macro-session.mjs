@@ -1,4 +1,5 @@
 import {fail,clone} from './common.mjs';
+import {parameterSlots} from './record-parameters.mjs';
 import {checkComparison,comparisonType,compileTriggerCondition,triggerLeaves,triggerSources,validRuleId} from './record-triggers.mjs';
 import {editionProgram} from './record-versions.mjs';
 import {typeOptions} from './object-registry.mjs';
@@ -10,7 +11,7 @@ import {GLOBAL_PREFERENCE_CONTEXT} from './global-preferences.mjs';
 
 const key=(table,id)=>JSON.stringify([table,id]);
 const stale=()=>fail('MACRO_STALE','当前故事或配置已变化，请重新读取。');
-const fixedCode=code=>['MACRO_COMPARE','COMMAND_SOURCE','MACRO_HISTORY','MACRO_EFFECTIVE','MACRO_VALUE','MACRO_CALENDAR','MACRO_EVENT_CONFLICT','MACRO_STATE','MACRO_STATE_CONFLICT','MACRO_TIME','MACRO_TIME_CONFLICT','MACRO_TIME_LIMIT'].includes(code)?code:
+const fixedCode=code=>['MACRO_TARGET','MACRO_COMPARE','COMMAND_SOURCE','MACRO_HISTORY','MACRO_EFFECTIVE','MACRO_VALUE','MACRO_CALENDAR','MACRO_EVENT_CONFLICT','MACRO_STATE','MACRO_STATE_CONFLICT','MACRO_TIME','MACRO_TIME_CONFLICT','MACRO_TIME_LIMIT'].includes(code)?code:
  /STALE|CONFLICT|CHANGED|DETACHED|MESSAGE_IDENTITY_MISSING/.test(code)?'MACRO_STALE':
  /ACCESS|DENIED/.test(code)?'MACRO_ACCESS':/COMMAND|WORK/.test(code)?'MACRO_COMMAND':
  ['MACRO_RULE_CYCLE','MACRO_RULE_LIMIT','MACRO_RULE'].includes(code)?code:/TYPE_/.test(code)?'MACRO_DEFINITION':/TRIGGER/.test(code)?'MACRO_TRIGGER':/DEFINITION|FORMAT|REFERENCE|COMPOSITION|MACRO_NAME/.test(code)?'MACRO_DEFINITION':'MACRO_FAILED';
@@ -196,10 +197,18 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
    for(const ref of triggerSources(consumers,input.rules).refs)if(!available.has(ref))
     fail('TRIGGER_REFERENCE','请重新选择本故事的可读条件组。');
    const sources=new Set((input.calendarFields??[]).filter(f=>f.source==='macro').map(f=>f.ref));
-   for(const t of input.triggers??[])if(t.clockMacro)sources.add(t.clockMacro);
    const byName=new Map(input.macros.map(m=>[m.name,m]));
    const fieldType=m=>origin.tables.find(t=>t.id===m.table)?.fields.find(f=>f.key===m.field)?.type;
    const numericField=m=>numericType(fieldType(m));
+   for(const t of input.triggers??[]){
+    if(t.clockMacro)sources.add(t.clockMacro);
+    const slot=t.mode==='state'?parameterSlots.pulseTarget:parameterSlots.target;
+    const ref=slot.reference(t);
+    if(ref){
+     const macro=byName.get(ref);
+     if(!slot.accepts(macro,fieldType(macro)))fail('MACRO_TARGET','判定目标需要单个数值宏，判定时取整数。');
+    }
+   }
    // In the save editor the authorized field catalog can reject more
    // mismatches than a portable definition can. No record values required.
    const types=new Map();
@@ -224,7 +233,7 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
    const values=new Map();
    for(const c of input.commands){
     const source=byName.get(c.valueMacro);
-    if(source?.mode==='value'&&!numericField(source))invalidSource();
+    if(source&&!parameterSlots.command.accepts(source,fieldType(source)))invalidSource();
     const option=origin.writes.get(key(c.table,c.recordId))?.find(x=>x.key===c.field);
     values.set(c.name,validateOperand(c,option));
    }
