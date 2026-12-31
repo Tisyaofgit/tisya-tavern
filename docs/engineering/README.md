@@ -2,6 +2,10 @@
 
 | 想查什么 | 维护位置 |
 | --- | --- |
+| 世界书升版时如何保留状态、单位和访问边界 | [工坊装配研究与三个复验](https://github.com/Tisyaofgit/tisya-tavern/blob/d178594b5412f95bbdf269da788b059308de5927/handbook/assembly-research.md) · [兼容性边界](https://github.com/Tisyaofgit/tisya-tavern/blob/d178594b5412f95bbdf269da788b059308de5927/handbook/contract.md#包升级时保护什么) |
+| 同一数值由两个入口使用，何时推进，何时收尾 | [求知与计划](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/services.md#同一槽位的两个入口) · [下一项船工联测](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/blueprint.md#先让一个人走通两个入口) |
+| 如何区分同一动作、同一读数和同一段经历 | [母版试算](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/design.md#一句迟来的回答能说明什么) · [三条轨迹](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/design.md#从概念到一条人生轨迹) |
+| 证据有一份被收回，哪些判断还能成立 | [船票和名册](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/design.md#一张船票和一本名册) · [执行边界](architecture-contract.md#一次执行的边界) |
 | 怎样用多维读数驱动演化，确认下一次取材已更新 | [评分与演化](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/services.md#多维读数怎样驱动演化) · [读取新值](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/object-models.md#演化之后还能读到什么) |
 | 相同规则怎样作用于多个对象，如何防止重复执行 | [演化与触发](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/services.md#同一条规则带多个演化槽) · [执行边界](architecture-contract.md#一次执行的边界) |
 | 新增功能先查什么，如何复用同一参数、工具与批量任务 | [公约](architecture-contract.md#一处登记多处引用) · [总索引](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/service-index.md) · [函数检索](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/api-index.md) · [调用示例](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/services.md) |

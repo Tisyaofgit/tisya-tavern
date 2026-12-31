@@ -76,6 +76,14 @@ CRAFT-01 至 05 共用[四段对照](craft-retest.md)和[第二次对照](craft-
 <a id="core-04"></a>
 ### CORE-04 分项与验收依据
 
+**CORE-04 · 2027-01-01 · [重构分支 d178594b](https://github.com/Tisyaofgit/tisya-tavern/commit/d178594b5412f95bbdf269da788b059308de5927)**　[工坊装配研究与复验](https://github.com/Tisyaofgit/tisya-tavern/blob/d178594b5412f95bbdf269da788b059308de5927/handbook/assembly-research.md)对照现有实现、可借鉴的外部设计和候选方案。版本化世界书升级会核对所有已有状态机。数值原子可声明 `unit`，沿用 `{单位}` 和现有存储、宏、诊断链。换单位、删除已声明单位、直接给原有无单位表加单位，均拒绝覆盖。尚未解决旧书自由措辞的语义识别，未自动迁移。受信原生程序激活失败需明确恢复，不能承诺已停用的旧程序自行复活。
+
+前一批[重复推进和计时](https://github.com/Tisyaofgit/tisya-tavern/blob/d178594b5412f95bbdf269da788b059308de5927/handbook/services.md#同一槽位的两个入口)已验证同档一次推进、计划收尾与满足分开。保留[母版概念格与轨迹](https://github.com/Tisyaofgit/tisya-tavern/blob/d178594b5412f95bbdf269da788b059308de5927/handbook/design.md#从概念到一条人生轨迹)及[撤回依据](https://github.com/Tisyaofgit/tisya-tavern/blob/d178594b5412f95bbdf269da788b059308de5927/handbook/design.md#一张船票和一本名册)作为设计证据。没有安装新的推理库，跨包预演尚待开发。
+
+重构分支先后两批分别核对 36 和 13 个变更文件。前一批全库高并发初跑有 18 个进程退出，按项目内存配置分批复跑通过。本批另核对 44 个相关文件的 775 项 Node 检查，全部通过。构建、2 项 Python 检查、5 份母版原件、38 组 715 个脚本、导出索引、架构与表依赖通过。保留 9 项未证实等价的母版映射。
+
+**下一项离线联测**　[船工沙洲](https://github.com/Tisyaofgit/tisya-tavern/blob/d906b8749978fc882d6a6197648171c450e4092d/handbook/blueprint.md#先让一个人走通两个入口)已能从写卡台采用、从图鉴改名并重开。还需在改名前把人物放进地图、手机和发送预览，再核对改名后同一对象与新修订。之后做四个入口共用一笔船灯交易。保留[原有多维评分与演化基础](https://github.com/Tisyaofgit/tisya-tavern/commit/1e35876108fd9a0b0c364a343ea6176ad47ed9dd)，实机《雾中声光》、模型试读和 Android 仍待验证。
+
 **CORE-04 · 2027-01-01 · [重构分支 1e358761](https://github.com/Tisyaofgit/tisya-tavern/commit/1e35876108fd9a0b0c364a343ea6176ad47ed9dd)**　[多维评分与演化](https://github.com/Tisyaofgit/tisya-tavern/blob/1e35876108fd9a0b0c364a343ea6176ad47ed9dd/handbook/services.md#多维读数怎样驱动演化)已接通。受信模块把获准参数绑定到 `score`，用 `scores` 供每个演化步骤的条件、增减和上下限取值。检查局部名、展开后的目标和时钟别名。评分可以复用，目标、时点、权限、游标与回执保持独立。[对象读数与模拟发送](https://github.com/Tisyaofgit/tisya-tavern/blob/1e35876108fd9a0b0c364a343ea6176ad47ed9dd/tests/record-macro-delivery.test.js)从同一份已提交事实取值。世界书导入与预览均不产生演化。
 
 已逐一核对远端 26 份文件。构建、5 份母版原件、38 组 715 个脚本、工具和导出索引、架构和表依赖核对通过，西库只读的手册示例已复跑。136 个文件的 1,841 项 Node 回归和 2 项 Python 测试全部通过。合成测试中，256 个槽的 4,096 步遇到 11 种输入，评分 11 次。重复往返的 256 次采样保留了 254 次折返。

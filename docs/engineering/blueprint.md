@@ -8,6 +8,12 @@
 
 ## 通用底座 · 重构分支
 
+把[兼容性预演](https://github.com/Tisyaofgit/tisya-tavern/blob/d178594b5412f95bbdf269da788b059308de5927/handbook/assembly-research.md#升级按差异判定)纳入船工联测。先用基础书与扩展书共用一个数值原子。检查过期预演、缺失状态、单位变更、换视角和退回原档。用已有候选定义与提交服务，分开验收可撤销的内容包、界面挂载和受信程序执行。
+
+从[一个人的两个入口](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/blueprint.md#先让一个人走通两个入口)检验实际联通程度。先将船工沙洲加入地图、手机和发送预览，再从图鉴改名。核对同一当地人物、一个修订和一次后续发送，保留原稿、手填昵称与旧信。再试四个入口提交同一笔交易、断线重试、分叉和回源。单项测试通过与这些组合验收分别记录。
+
+[概念与轨迹](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/design.md#从概念到一条人生轨迹)和[可替代的证据](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/design.md#一张船票和一本名册)作为只读设计验证。先检查现有投影、公式和状态是否足够。递归关系若需要额外推导能力，以同版重算结果、撤回、过期、隐私和分叉为准入条件。
+
 [多维评分](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/services.md#多维读数怎样驱动演化)既可用于检索，也能直接影响演化条件、增减量和上下限。统一核对评分、演化、一次提交、[模型读取](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/object-models.md#演化之后还能读到什么)和下一次发送。每个环节留在原有权限范围内。
 
 [模块演化槽](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/services.md#同一条规则带多个演化槽)沿用模块的参数、目标清单和依赖。按订阅事件或推进的时钟选出相关槽，先补齐前置任务再取值。核对编译、真实求值、复用、业务步骤和提交五类计数。接替旧入口时同时检查单条查名、历史装配、召回、注册表恢复是否重复扫描。
