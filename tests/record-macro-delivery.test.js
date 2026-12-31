@@ -2617,3 +2617,148 @@ test('context gate receipts cannot authorize same-revision replacement, an unrel
   await f.host.event('GENERATION_STOPPED');
  }
 });
+
+// The raw book must never be handed to the native scanner, even if the
+// same source is mounted both globally and as a story reference.
+async function mounted(contents,{macros,extra,transport}={}){
+ const f=await fixture(transport,extra);
+ if(macros)await f.session.save(macros,f.first.version);
+ const name='资料测试',rows=contents.map((content,uid)=>({content,uid,constant:true}));
+ let reads=0;
+ f.ctx.loadWorldInfo=async book=>{
+  assert.equal(book,name);reads++;
+  return {entries:Object.fromEntries(rows.map(row=>[row.uid,structuredClone(row)]))};
+ };
+ const settings=f.host.config.read();settings.story.referenceBooks=[name];
+ await f.host.config.save(settings);
+ async function scan(host=f.host){
+  await host.before('normal');
+  const scan={globalLore:rows.map(row=>({...row,world:name})),characterLore:[],chatLore:[],personaLore:[]};
+  await host.entriesLoaded(scan);
+  assert.deepEqual([...scan.globalLore,...scan.chatLore].map(row=>row.content),
+   rows.filter(row=>!row.content.startsWith('@tisya')).map(row=>row.content));
+ }
+ async function send(host=f.host){
+  await scan(host);
+  const p=f.payload();await host.payloadReady(p);
+  assert.deepEqual(host.contextPreview().messages,p.messages);
+  const text=outbound(p);
+  assert.equal(text.length,1);
+  assert.doesNotMatch(JSON.stringify(p.messages),/@tisya|@item|@define|<%=|未选资料/);
+  const stats=host.dispatchReport().worldbookProgram;
+  await host.event('GENERATION_STOPPED');
+  return {text:text[0].content,stats};
+ }
+ return {...f,rows,scan,send,reads:()=>reads};
+}
+const wrow=(header,text)=>'@tisya/1\n'+header+(text===undefined?'':'\n---\n'+text);
+const dock=[
+ wrow('@entry 码头','入港 <%= pick("见闻") %> / <%= pick("见闻") %>'),
+ wrow('@item 见闻 潮\n@weight 3','涨潮'),
+ wrow('@item 见闻 雨','大雨')
+];
+test('worldbook program joins saved macros, native scanning, current fields and single outgoing envelope',async()=>{
+ const f=await mounted(['普通原生条目',
+  wrow('@define 画像\n@macro 阅历 '+JSON.stringify({...binding,field,mode:'value'})+'\n@rule 年幼 {"macro":"阅历","compare":"lt","value":"12"}'),
+  wrow('@entry 幼年\n@when {"ruleRef":"年幼"}','童年 {{阅历}} · {{计量}}'),
+  wrow('@entry 少年\n@when {"macro":"阅历","compare":"gte","value":"12"}','少年 <%= macro("次数") %>'),
+  wrow('@item 隐藏池 甲','未选资料')
+ ],{macros:{...config,templates:[]}});
+ await f.write({progress_current:5});
+ const a=await f.send();
+ assert.equal(a.text,'<WorldContext>\n童年 5 · 5次\n</WorldContext>');
+ assert.equal(a.stats.draws,0);assert.equal(f.reads(),2);
+ await f.write({progress_current:15});
+ const b=await f.send();
+ assert.equal(b.text,'<WorldContext>\n少年 15\n</WorldContext>');
+ assert.equal(f.reads(),4);
+ const settings=f.host.config.read();settings.story.referenceBooks=[];await f.host.config.save(settings);
+ assert.equal(await turn(f),undefined);
+ assert.equal(f.reads(),4);
+});
+test('worldbook draw settles once for repeated outlets, including a cold retry, with no raw book in receipt',async()=>{
+ const f=await mounted(dock);
+ const rev=(await f.host.readDatabase()).revision;
+ await f.host.before('normal',{},true);
+ assert.equal((await f.host.readDatabase()).revision,rev);
+ const a=await f.send();
+ assert.match(a.text,/入港 (涨潮|大雨) \/ \1/);
+ assert.equal(a.stats.draws,1);assert.equal(a.stats.committed,1);
+ const saved=await f.host.readDatabase();
+ assert.equal(saved.revision,rev+1);
+ const receipt=Object.values(saved.state.runtime.receipts).find(r=>r.result?.bookTurn);
+ assert.ok(receipt);assert.doesNotMatch(JSON.stringify(receipt),/涨潮|大雨|入港|见闻|资料测试/);
+ const awake=f.create();
+ const b=await f.send(awake);
+ assert.equal(b.text,a.text);assert.equal(b.stats.replayed,1);assert.equal(b.stats.draws,0);
+ assert.equal((await awake.readDatabase()).revision,saved.revision);
+});
+test('worldbook program sees post-command values and the current dice from the same dispatch',async t=>{
+ const {transport,target,requests}=captureRequests(t);
+ const f=await mounted([...dock,wrow('@entry 观察\n@when {"macro":"次数","compare":"eq","value":"1"}','同轮 {{次数}} · <%= dice("侦查").total %>')],{macros:autoConfig,transport});
+ await f.scan();
+ const p=f.payload();
+ await Promise.all([f.host.payloadReady(p),f.host.payloadReady(p)]);
+ await target.fetch('/api/backends/chat-completions/generate',{method:'POST',body:JSON.stringify(p)});
+ assert.equal(requests.length,1);
+ assert.deepEqual(f.host.contextPreview().messages,requests[0].messages);
+ assert.equal(outbound(requests[0]).length,1);
+ assert.doesNotMatch(JSON.stringify(requests[0]),/@tisya|@item|<%=/);
+ const a={text:outbound(requests[0])[0].content};
+ await f.host.event('GENERATION_STOPPED');
+ const total=a.text.match(/ = (\d+) · 成功/)[1];
+ assert.ok(a.text.includes('同轮 1 · '+total));
+ assert.equal((await f.send()).text,a.text);
+ assert.equal(await progress(f.host),1);
+});
+test('worldbook source drift rejects before drawing and invalid definitions precede automatic commands',async()=>{
+ const f=await mounted(dock);
+ await f.scan();
+ const p=f.payload(),copy=structuredClone(p),rev=(await f.host.readDatabase()).revision;
+ f.rows[1].content+='已变更';
+ await assert.rejects(f.host.payloadReady(p),{code:'REFERENCE_BOOK_STALE'});
+ assert.deepEqual(p,copy);await f.host.event('GENERATION_STOPPED');
+ assert.equal((await f.host.readDatabase()).revision,rev);
+ const bad=await mounted([wrow('@entry 失效','<%= pick("无此池") %>')],{macros:autoConfig});
+ await assert.rejects(bad.host.before('normal'),{code:'BOOK_POOL'});
+ assert.equal(await progress(bad.host),0);
+});
+
+test('worldbook scene can spend one combined EJS opportunity at the current place only',async()=>{
+ const scene='T_DYN_SCENE_SPACE',place='T_STATIC_PLACES';
+ const f=await mounted([
+  wrow('@entry 奇遇\n@macro 地点 {"subject":"scene","table":"T_STATIC_PLACES","field":"name","mode":"value"}\n@when {"macro":"地点","compare":"eq","value":"旧港"}',
+   '<% if (chance(100)) { %>{{地点}}传来<%= pick("见闻") %>的消息。<% } %>'),
+  ...dock.slice(1)
+ ],{extra:[scene,place],macros:config});
+ await changeRows(f.host,[
+  {tableId:place,recordId:'tower',values:{name:'废塔'}},
+  {tableId:place,recordId:'dock',values:{name:'旧港'}},
+  {tableId:scene,recordId:'now',values:{name:'寻人',place_ref:'tower'}}
+ ]);
+ const a=await f.send();
+ assert.equal(a.stats.draws,0);assert.doesNotMatch(a.text,/旧港|涨潮|大雨/);
+ await changeRows(f.host,[{tableId:scene,recordId:'now',values:{place_ref:'dock'}}]);
+ const b=await f.send();
+ assert.equal(b.stats.draws,1);assert.match(b.text,/旧港传来(涨潮|大雨)的消息/);
+ await changeRows(f.host,[{tableId:scene,recordId:'now',values:{place_ref:'tower'}}]);
+ assert.doesNotMatch((await f.send()).text,/旧港|涨潮|大雨/);
+});
+
+test('worldbook programs cannot forge a business write or continue with an unsaved draw',async()=>{
+ const f=await mounted(dock);
+ const {revision,contextKey}=await f.host.readDatabase();
+ await assert.rejects(f.host.commitDatabase({contextKey,expectedRevision:revision,operationId:'spoof',
+  source:{kind:'worldbook-program'},changes:[{tableId:table,recordId,values:{[field]:10}}]}),{code:'BOOK_ACCESS'});
+ assert.equal(await progress(f.host),0);
+ await f.scan();
+ const real=f.storage.commit;
+ f.storage.commit=async()=>{throw Error('unavailable');};
+ const p=f.payload(),copy=structuredClone(p);
+ try{await assert.rejects(f.host.payloadReady(p));}
+ finally{f.storage.commit=real;}
+ assert.deepEqual(p,copy);
+ await f.host.event('GENERATION_STOPPED');
+ assert.equal((await f.host.readDatabase()).revision,revision);
+ assert.equal((await f.send()).stats.committed,1);
+});

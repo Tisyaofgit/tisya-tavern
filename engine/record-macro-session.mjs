@@ -341,12 +341,12 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
    commandOptions:(table,recordId)=>current()?selected?.writes.get(key(table,recordId))??[]:[],
    dispose(){selected=null;if(epoch===generation){epoch++;if(report.stage==='collecting')update('unavailable');}}});
  }
- async function deliver(definitions,snapshot,playerBinding,current,decision){
+ async function deliver(definitions,snapshot,playerBinding,current,decision,frameCache){
   const {config,formats}=definitions;
   return monitor(current,async valid=>{
    if(snapshot.state.runtime?.scope?.owner_ref!==account())stale();
    const compiled=definitions.compiled??compileRecordRoutes(config,formats);
-   const {text,...counts}=await renderRecordRoutes(compiled,{snapshot,queries,projectConditions,current:valid,playerBinding,rolls:decision?.rolls});
+   const {text,...counts}=await renderRecordRoutes(compiled,{snapshot,queries,projectConditions,current:valid,playerBinding,rolls:decision?.rolls,frameCache});
    const stats={...counts,calendarFields:config.calendarFields?.length??0,macros:config.macros.length,commands:config.commands.length,...decision?.stats,empty:!text&&!decision?.stats.fired&&!decision?.stats.pulses&&!decision?.stats.pauses&&!decision?.stats.resumes};
    // Pre-settlement conditions and post-settlement prose use distinct snapshots.
    for(const key of ['macroComparisons','comparisonUnknown','effectiveReads','effectiveSteps','effectiveUnknown','calendarReads','calendarUnknown','membershipChecks','membershipUnknown','ruleChecks','conditionGroups'])stats[key]=(counts[key]??0)+(decision?.stats?.[key]??0);

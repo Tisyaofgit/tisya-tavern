@@ -21,6 +21,9 @@ function* rounds(story,messages,type){
  }
  yield digest([story,null]);
 }
+export function turnReference(lineage,messages,type){
+ return rounds(lineage,messages,type).next().value;
+}
 function savedTurn(snapshot,ref){
  const receipt=snapshot.state.runtime?.receipts?.[operation(ref)];
  if(!receipt)return null;

@@ -420,6 +420,11 @@ export function validateTrigger(t,config,graph,calendar){
  return immutableValue(t,'TRIGGER_DEFINITION')
 }
 
+// The same unbiased integer draw is used for a committed book opportunity.
+export function rollTriggerDie(sides){
+ if(!Number.isSafeInteger(sides)||sides<1||sides>2**32)fail('TRIGGER_RANDOM','抽取范围无效');
+ return roll({count:1,sides})[0];
+}
 function roll({count,sides},random){
  const width=2**32,limit=width-width%sides,faces=[]
  try{

@@ -425,3 +425,18 @@ test('condition projections, watchlist edits and repeated delivery report only f
  const invalid=[safeDataInspection({conditionReferences:{code:bad,references:bad}}),safeRuntimeInspection({worldline:{watchlist:{code:bad,dirty:bad}}})];
  assert.doesNotMatch(JSON.stringify([status,data,invalid]),/PRIVATE_DRAFT/);
 });
+
+test('worldbook and response diagnostics retain counters only, including error and unavailable states',()=>{
+ for(const stage of ['empty','available','collecting','error','timeout','unavailable','PRIVATE_RAW']){
+  const dispatch={worldbookProgram:{stage,entries:3,pools:2,replayed:1,code:'PRIVATE_RAW',content:'PRIVATE_RAW',picks:['PRIVATE_RAW'],draws:'PRIVATE_RAW'},
+   context:{replyRuns:1,replyJoined:4,reviewRuns:1,reviewJoined:2,reviewFailed:1,source:'PRIVATE_RAW'}};
+  const original=structuredClone(dispatch);
+  const {worldbookProgram:book,contextAssembly:reply}=safeDataInspection({dispatch});
+  assert.equal(book.stage,stage==='PRIVATE_RAW'?'unavailable':stage);
+  assert.equal(book.code,'BOOK_PROGRAM_'+book.stage.toUpperCase());
+  assert.equal(book.entries,3);assert.equal(book.pools,2);assert.equal(book.replayed,1);
+  assert.equal(reply.replyJoined,4);assert.equal(reply.reviewJoined,2);assert.equal(reply.reviewFailed,1);
+  assert.doesNotMatch(JSON.stringify({book,reply}),/PRIVATE_RAW/);
+  assert.deepEqual(dispatch,original);
+ }
+});

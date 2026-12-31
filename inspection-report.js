@@ -240,8 +240,16 @@ export function safeDataInspection({conditionReferences,mediaConditions,objectTy
    const stage=c.writing?'collecting':c.contexts||c.captures?'available':'empty';
    report.contextAssembly={stage,code:'CONTEXT_ASSEMBLY_'+stage.toUpperCase()};
    for(const key of ['contexts','checks','joined','reads','shared','writes','writing','captures','reused','scopeRejected',
+    'replyRuns','replyJoined','reviewRuns','reviewJoined','replyFailed','reviewFailed',
     'sourceRejected','gateCommits','gateConflicts','extensionBorrows','macroPlans','macroPlanHits','promptPlanHits','promptCompiles','bookReads','templateMerges'])
     report.contextAssembly[key]=count(c[key]);
+  }
+  if(object(dispatch.worldbookProgram)){
+   const book=dispatch.worldbookProgram;
+   const stage=['empty','collecting','available','error','timeout','unavailable'].includes(book.stage)?book.stage:'unavailable';
+   report.worldbookProgram={stage,code:'BOOK_PROGRAM_'+stage.toUpperCase()};
+   for(const key of ['books','definitions','entries','macros','rules','items','pools','eligible','unknown','selected','draws','replayed','committed'])
+    report.worldbookProgram[key]=count(book[key]);
   }
   if(object(dispatch.formulaDraws)){
    const draws=dispatch.formulaDraws;

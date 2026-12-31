@@ -2093,6 +2093,7 @@ async function bootHost(){
       }
       catch(e){context().stopGeneration?.();error(e);throw e;}
      });
+     const excludeProgramLore=p=>excludeTemplateBookEntries(p,storyBookSettings());
      const loadGenerationLore=async p=>{
       excludeTemplateBookEntries(p,storyBookSettings());
       if(!matrixHost.active())return;
@@ -2138,6 +2139,8 @@ async function bootHost(){
         const {eventSource,eventTypes}=context();
         if(usesPromptTemplate(context())){
          if(typeof eventSource.makeFirst!=='function'||typeof eventSource.makeLast!=='function')throw Error('宿主无法在提示词模板前后锁定梦境资料');
+         // Hide declarative definitions before the host's EJS listeners.
+         eventSource.makeFirst(eventTypes.WORLDINFO_ENTRIES_LOADED,excludeProgramLore);
          eventSource.makeLast(eventTypes.WORLDINFO_ENTRIES_LOADED,loadGenerationLore);
          eventSource.makeFirst(eventTypes.CHAT_COMPLETION_SETTINGS_READY,beforePromptTemplate);
          eventSource.makeLast(eventTypes.CHAT_COMPLETION_SETTINGS_READY,finishMainPayload);

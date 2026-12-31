@@ -1,3 +1,4 @@
+import {isProgramEntry} from './worldbook-program.mjs';
 import {templateProfile,selectTemplateEntries} from './form-template-routing.mjs';
 import {bundledNativeBuiltinBook} from './builtin-books.mjs';
 import {BUILTIN_PACKAGE,BUILTIN_BOOK_NAMES,bundledFormTemplateEntries,FORM_TEMPLATE_GUIDE,MATRIX_CREATION_CONTRACT} from './builtin-book-data.mjs';
@@ -14,7 +15,7 @@ const managedNames=config=>[templateBookName(config),BUILTIN_BOOK_NAMES.beauty,.
 export function excludeTemplateBookEntries(payload,config={}){
  const excluded=new Set(managedNames(config));
  for(const key of ['globalLore','characterLore','chatLore','personaLore'])if(Array.isArray(payload?.[key]))payload[key].splice(0,payload[key].length,...payload[key].filter(e=>{
-  const meta=builtinMeta(e);return !excluded.has(e?.world)&&!(meta?.package===BUILTIN_PACKAGE&&(meta.retired||meta.bookId==='templates'||meta.bookId==='beauty'||meta.purpose==='definition'||meta.purpose==='guide'));
+  const meta=builtinMeta(e);return !isProgramEntry(e)&&!excluded.has(e?.world)&&!(meta?.package===BUILTIN_PACKAGE&&(meta.retired||meta.bookId==='templates'||meta.bookId==='beauty'||meta.purpose==='definition'||meta.purpose==='guide'));
  }));return payload;
 }
 export function validateStoryLibraries(config){

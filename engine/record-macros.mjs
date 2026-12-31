@@ -40,7 +40,7 @@ const reference=ok=>check(ok,'MACRO_REFERENCE');
 
 // Parse authored text once, before any field value or die result exists.
 // This is a closed set of tokens, not a general expression language.
-function parseTemplate(template){
+export function parseRecordTemplate(template,{allowLiteral=false}={}){
  const names=new Set(),rolls=new Map();
  const text=template.replace(/\\[\\{}]?|\{\{([^{}]+)\}\}|<%([\s\S]*?)%>|<%|%>|[{}]/gu,(raw,token,expression)=>{
   if(raw[0]==='\\')return raw.length===1?'\\\\':raw;
@@ -49,6 +49,7 @@ function parseTemplate(template){
    reference(call&&(call[1]==='dice')===!!call[4]);
    token=call[3]+(call[4]?'.'+outputs[call[4]]:'');
   }
+  if(allowLiteral&&!token&&(raw==='{'||raw==='}'))return '\\'+raw;
   reference(token);
   const [name,key,...extra]=token.split('.');
   reference(validName(name)&&!extra.length);
@@ -59,7 +60,7 @@ function parseTemplate(template){
   }
   return '{{'+token+'}}';
  });
- reference(names.size||rolls.size);
+ reference(allowLiteral||names.size||rolls.size);
  return {text,names,rolls};
 }
 
@@ -173,7 +174,7 @@ export function checkProgram(input){
  for(const t of templates){
   check(shape(t,['name','enabled','template','ruleRef'])&&typeof t.enabled==='boolean'&&typeof t.template==='string'&&t.template.length<=8192);
   if(Object.hasOwn(t,'ruleRef'))check(ruleIds.has(t.ruleRef),'MACRO_RULE');
-  const refs=parseTemplate(t.template);
+  const refs=parseRecordTemplate(t.template);
   for(const name of refs.names)reference(byName.has(name));
   for(const {name,key} of refs.rolls.values())reference(dice.has(name)&&(key!=='结果'||parameterSlots.target.valid(dice.get(name))));
  }
@@ -216,7 +217,7 @@ export function readDefinitions(global,owner,story,{delivery=false}={}){
   const active=new Set(triggers?.map(t=>t.name)),names=new Set();
   const templates=program.templates.filter(t=>{
    if(!t.enabled)return false;
-   const refs=parseTemplate(t.template);
+   const refs=parseRecordTemplate(t.template);
    for(const {name} of refs.rolls.values())if(!active.has(name))return false;
    for(const name of refs.names)names.add(name);
    return true;
@@ -249,7 +250,7 @@ export function readDefinitions(global,owner,story,{delivery=false}={}){
 
 // A saved short form supplies columns and their expressions. Its preview
 // wrapper is replaced by the authored narrative template exactly once.
-export function compileRecordRoutes(input,formats,{preview=false,strict=false}={}){
+export function compileRecordRoutes(input,formats,{preview=false,strict=false,fragments=null}={}){
  const config=projected.has(input)?input:checkProgram(input),columns={},calls=Object.create(null),forms={},bindings=new Map();
  let n=0,missing=0;
  function column({key,expression}){
@@ -287,9 +288,10 @@ export function compileRecordRoutes(input,formats,{preview=false,strict=false}={
  }
  const active=new Set(config.triggers?.filter(t=>t.enabled).map(t=>t.name));
  const outcomes=new Map(),parts=[],gates=[];
- for(const t of config.templates){
+ // A book joins already parsed pieces, never the output of a prior expansion.
+ for(const t of fragments??config.templates){
   if(!preview&&!t.enabled)continue;
-  const refs=parseTemplate(t.template);
+  const refs=fragments?t.refs:parseRecordTemplate(t.template);
   if(!preview&&[...refs.rolls.values()].some(r=>!active.has(r.name)))continue;
   parts.push(refs.text);gates.push(t.ruleRef);
   for(const [key,ref] of refs.rolls){
@@ -298,7 +300,7 @@ export function compileRecordRoutes(input,formats,{preview=false,strict=false}={
    calls[key]={subject:'dice',field:column({key,expression:'{x}'}),mode:'value'};
   }
  }
- const plan=compileRecordComposition({fields:columns,forms,macros:calls,template:{parts,separator:'\n\n'}});
+ const plan=compileRecordComposition({fields:columns,forms,macros:calls,budget:fragments?65536:undefined,template:{parts,separator:'\n\n'}});
  // Retain read dependencies only. A disabled section is never resolved.
  const refs=new Set(gates.filter(Boolean));
  const guarded=refs.size?{gates,macros:config.macros,calendarFields:config.calendarFields,
@@ -306,6 +308,9 @@ export function compileRecordRoutes(input,formats,{preview=false,strict=false}={
  return {plan,bindings,missing,templates:parts.length,outcomes,preview,guarded,macros:config.macros,calendar:calendarIndex(config)};
 }
 
+export function recordFrameCache(snapshot,playerBinding){
+ return {source:recordSource(snapshot,playerBinding),cells:new Map(),tests:new Map()};
+}
 function recordSource(snapshot,playerBinding){
  return createRecordSource({...snapshot,journal:{scope:{...snapshot.journal?.scope,playerBinding}}});
 }
@@ -380,12 +385,12 @@ export async function readTriggerInputs(config,{snapshot,playerBinding,current,q
  const source=cache?.source??recordSource(snapshot,playerBinding),specs={},aliases=new Map();
  const finish=prepareInputs(config.macros,sources.macros,{source,stats,targets,cache,calendar,index,register(row,field){
   const key=cellKey(row,field);
-  if(aliases.has(key))return;
+  if(aliases.has(key)||cache?.cells.has(key))return;
   const alias='p'+aliases.size;
   specs[alias]={...row,field};
   aliases.set(key,alias);
  }});
- if(!aliases.size)return finish();
+ if(!aliases.size)return finish((row,field)=>cache?.cells.get(cellKey(row,field)));
  const pipeline=dispatch(queries,current,snapshot,source,specs);
  try{
   const cells=await pipeline.bind('MATERIAL').read([...aliases.values()]);
@@ -398,7 +403,10 @@ export async function readTriggerInputs(config,{snapshot,playerBinding,current,q
    const {fields,batches}=pipeline.report();
    Object.assign(counts,{fields,batches});
   }
-  return finish((row,field)=>cells[aliases.get(cellKey(row,field))]);
+  return finish((row,field)=>{
+   const key=cellKey(row,field);
+   return cache?cache.cells.get(key):cells[aliases.get(key)];
+  });
  }finally{pipeline.close();}
 }
 
@@ -508,18 +516,18 @@ function outcomeCell({name,key},rolls,preview){
 // All requests in one render use the identical reviewed snapshot, including
 // during a swipe. The workspace query dispatcher coalesces physical reads.
 // Only the reader-authorized projection can enter the composition service.
-export async function renderRecordRoutes(compiled,{snapshot,playerBinding,current,queries,rolls,projectConditions}){
+export async function renderRecordRoutes(compiled,{snapshot,playerBinding,current,queries,rolls,projectConditions,frameCache}){
  const {plan,bindings,missing,templates,outcomes,preview,guarded}=compiled;
  if(!templates)return {text:'',missing,templates,batches:0,fields:0,reused:0};
- const source=recordSource(snapshot,playerBinding);
+ const source=frameCache?.source??recordSource(snapshot,playerBinding);
  const coords=new Map(),specs={},roles=new Map(),rows=new Map(),stats={};
  // Limit reuse to this one audience and snapshot. A closed section must
  // never resolve its private macro subjects, even to prepare a preview.
  const calendar=calendarProjection(compiled.calendar,snapshot,stats);
  const virtual=new Set(),resolved=new Map();
- let pipeline,pending,includePart,cache;
+ let pipeline,pending,includePart,cache=frameCache;
  if(guarded){
-  cache={source,cells:new Map(),tests:new Map()};
+  cache??={source,cells:new Map(),tests:new Map()};
   const {facts,decisions:verdicts}=await readConditionFrame(guarded,
    {snapshot,playerBinding,current,queries,projectConditions,stats,cache,calendar,sources:guarded.sources});
   for(const name of effectiveIndex(guarded.macros).expand(guarded.sources.macros))resolved.set(name,facts.get(name));
@@ -569,6 +577,7 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
    pipeline=dispatch(queries,current,snapshot,source,specs);
    data=await pipeline.bind('MATERIAL').read([...coords.values()]);
    check(current()===true,'MACRO_STALE');
+   if(frameCache)for(const [key,alias] of coords)frameCache.cells.set(key,data[alias]);
   }
   if(finish){
    const values=finish((row,field)=>{

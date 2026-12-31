@@ -349,3 +349,22 @@ test('a membership predicate follows only readable, single role and reference ta
  tables[D].main.values.birth_place_ref='unresolved'
  assert.equal(test(linked),null)
 })
+
+test('worldbook age profiles use the active dossier numeric child and honor its own access rule',async()=>{
+ const {compileWorldbooks,deliverWorldbooks}=await import('../engine/worldbook-runtime.mjs')
+ const {createWorkspaceQueries}=await import('../engine/workspace-queries.mjs')
+ const snapshot=fixture(),{tables}=snapshot.state
+ const program=compileWorldbooks([{name:'生长',entries:[
+  {uid:0,content:'@tisya/1\n@define 人物\n@macro 年龄 {"table":"T_CHAR_DOSSIER","subject":"player","field":"age_raw","mode":"value"}'},
+  {uid:1,content:'@tisya/1\n@entry 幼年\n@when {"macro":"年龄","compare":"lt","value":"12"}\n---\n幼年 {{年龄}}'},
+  {uid:2,content:'@tisya/1\n@entry 少年\n@when {"macro":"年龄","compare":"gte","value":"12"}\n---\n少年 {{年龄}}'}
+ ]}])
+ const send=async()=> (await deliverWorldbooks(program,{snapshot,playerBinding:scope().playerBinding,lineage:'growth',messages:[],
+  current:()=>true,type:'normal',queries:(opts,snap,project)=>createWorkspaceQueries({...opts,select:async f=>f(snap)},project)})).text
+ tables[Q].years.values.value=5
+ assert.match(await send(),/^幼年 5/)
+ tables[Q].years.values.value=15
+ assert.match(await send(),/^少年 15/)
+ tables.M_ACCESS_RULES.age=grant(Q,'years','value')
+ assert.equal(await send(),'')
+})

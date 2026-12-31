@@ -22,7 +22,7 @@ function validateGateTags(node,check){
  if(node?.not)validateGateTags(node.not,check)
 }
 // One-based integer bands, in the same order used by an ordinary pool draw.
-function weightedIndex(group,roll){
+export function weightedIndex(group,roll){
  if(group.length===1)return {index:0,die:null}
  const sum=group.reduce((n,x)=>n+x.weight,0)
  guard(int(sum,1),'POOL_WEIGHT')

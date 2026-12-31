@@ -6,6 +6,69 @@ import {createWorldlineConfigService} from '../engine/worldline-config.mjs';
 import {editReviewDocument} from '../engine/review-form-document.mjs';
 import {fixture} from './fixtures/turn-review-host.js';
 
+test('one native reply waits for its pending review and only committed confirmation and rewind wake field subscribers',async()=>{
+ const f=await fixture(),{host,ctx}=f;
+ ctx.chat.push({is_user:true,mes:'继续'});await host.before('normal');
+ ctx.chat.push({mes:f.reply()});
+ const saving=Promise.withResolvers(),resume=Promise.withResolvers();
+ ctx.saveChat=async()=>{saving.resolve();await resume.promise;return true;};
+ const end=host.event('GENERATION_ENDED'),again=host.event('GENERATION_ENDED');
+ const pending=host.listTurnReviews();
+ await saving.promise;
+ assert.equal(host.dispatchReport().context.writing,1);
+ resume.resolve();await Promise.all([end,again]);
+ const list=await pending,review=list.reviews.find(row=>row.status==='pending');
+ assert.ok(review);assert.equal(await f.hp(),10);
+ const input={...review,contextKey:list.contextKey,expectedRevision:list.revision};
+ const view=await host.openFields({current:()=>true,permit:()=>true,
+  bindings:{hp:{tableId:'ACTOR',recordId:'a',field:'hp',select:cell=>cell.value}},
+  rules:[{key:'result',needs:['hp'],compute:v=>v.hp}]});
+ assert.equal(await view.read('result'),10);
+ let changed=Promise.withResolvers(),notifications=0;
+ view.subscribe(['result'],()=>{notifications++;changed.resolve();});
+ const observe=async expected=>{
+  const timer=setTimeout(()=>changed.reject(Error('missing committed field notification')),5000);
+  try{await changed.promise;assert.equal(await view.read('result'),expected);}
+  finally{clearTimeout(timer);changed=Promise.withResolvers();}
+ };
+ await Promise.all([host.checkTurnReview(input),host.checkTurnReview(structuredClone(input))]);
+ assert.equal(notifications,0);
+ const [a,b]=await Promise.all([host.confirmTurn(input),host.confirmTurn(structuredClone(input))]);
+ assert.equal(a.revision,list.revision+1);assert.equal(a.revision,b.revision);
+ await observe(7);
+ await host.rewindTurnReviews({...input,expectedRevision:a.revision});
+ await observe(10);assert.equal(notifications,2);view.close();
+ const report=host.dispatchReport().context;
+ assert.equal(report.replyRuns,1);assert.equal(report.replyJoined,1);
+ assert.equal(report.reviewRuns,3);assert.equal(report.reviewJoined,2);assert.equal(report.writing,0);
+ await assert.rejects(host.confirmTurn(input),{code:'SAVE_CONFLICT'});
+});
+test('one failed review releases both callers for a retry and rejects a changed owner',async()=>{
+ const f=await fixture(),{host,ctx}=f;
+ ctx.chat.push({mes:f.reply()});await host.sync();
+ const input=await f.draft(),storage=f.options.storage,commit=storage.commit;
+ let attempts=0;
+ storage.commit=async()=>{attempts++;return false;};
+ const failed=await Promise.allSettled([host.confirmTurn(input),host.confirmTurn(structuredClone(input))]);
+ assert.deepEqual(failed.map(x=>x.reason.code),['SAVE_CONFLICT','SAVE_CONFLICT']);
+ assert.equal(attempts,1);assert.equal(await f.hp(),10);
+ storage.commit=commit;
+ const stale=host.confirmTurn(input);host.leaveChat();
+ await assert.rejects(stale,{code:'REVIEW_STALE'});assert.equal(await f.hp(),10);
+ await host.confirmTurn(input);assert.equal(await f.hp(),7);
+ assert.equal(host.dispatchReport().context.reviewFailed,2);
+});
+
+test('a late native edit at the storage boundary revokes both joined approvals',async()=>{
+ const f=await fixture();f.ctx.chat.push({mes:f.reply()});await f.host.sync();
+ const input=await f.draft(),storage=f.options.storage;
+ storage.commit=async(_id,_version,_next,{guard})=>{
+  f.ctx.chat[0].mes=f.reply(5);
+  guard();assert.fail('the edited candidate cannot commit');
+ };
+ const failed=await Promise.allSettled([f.host.confirmTurn(input),f.host.confirmTurn(structuredClone(input))]);
+ assert.deepEqual(failed.map(x=>x.reason.code),['REVIEW_STALE','REVIEW_STALE']);assert.equal(await f.hp(),10);
+});
 test('production host defers all cells and archives until explicit confirmation; re-open is idempotent',async()=>{
  const f=await fixture();f.ctx.chat.push({mes:f.reply()});await f.host.sync();assert.equal(await f.hp(),10);assert.equal(Object.keys((await f.host.readDatabase()).state.tables.T_DYN_EVENTS).length,0);
  await f.host.confirmTurn(await f.draft());assert.equal(await f.hp(),7);assert.equal(Object.keys((await f.snapshot()).state.tables.T_DYN_EVENTS).length,1);assert.equal((await f.host.listTurnReviews()).reviews[0].status,'confirmed');

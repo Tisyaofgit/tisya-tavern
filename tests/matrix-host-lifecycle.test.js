@@ -26,6 +26,21 @@ for(const accept of [true,false])test(`delayed communication cannot change an al
  if(accept)await f.host.acceptCandidate();else{Object.assign(f.ctx.chat[0],original);await f.host.sync();}
  assert.equal(await f.hp(),accept?6:7);release();await finishing;await new createMatrixHost(f.options).sync();assert.equal(await f.hp(),accept?6:7);assert.equal(f.ctx.chat[0].extra[NS].pending_sha256,undefined);
 });
+test('reroll acceptance waits for the pending native save even with no invitation',async()=>{
+ const f=await fixture();f.ctx.chat.push({mes:reply()});await f.host.sync();await f.start('swipe');
+ const last=f.ctx.chat[0],slow=Promise.withResolvers();last.mes=reply(4);
+ const saves=[];
+ f.ctx.saveChat=async()=>{
+  saves.push(!!last.extra[NS].pending_sha256);
+  if(saves.length===1)await slow.promise;
+ };
+ const pending=f.host.defer(),accepted=f.host.acceptCandidate(),duplicate=f.host.acceptCandidate();
+ await new Promise(resolve=>setTimeout(resolve,0));
+ assert.deepEqual(saves,[true]);slow.resolve();
+ await Promise.all([pending,accepted,duplicate]);
+ assert.deepEqual(saves,[true,false]);assert.equal(await f.hp(),6);
+ assert.equal(f.host.dispatchReport().context.replyJoined,1);
+});
 test('the very first generation after a chat fork inherits the parent story configuration',async()=>{
  const f=await fixture(),settings=f.host.config.read();settings.story.play={choices:{N02:'N02-C'}};await f.host.config.save(settings);
  const parent=f.ctx.chatMetadata[NS].owner_chat_key;f.ctx.chatId='forked-host-life';f.ctx.chat.push({is_user:true,mes:'继续'});

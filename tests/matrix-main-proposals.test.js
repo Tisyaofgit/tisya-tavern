@@ -33,7 +33,7 @@ async function fixture(){
  const storage=indexedStorage(new IDBFactory()),source={prompts:clone(baseline.prompts),order:clone(baseline.prompt_order[1].order)},expand=s=>s.replace(/\{\{([^{}]+)\}\}/g,(s,k)=>macros.get(k)?.()??(k==='user'?'user':k==='char'?'char':s));let auxiliaryCalls=0;
  const options={getContext:()=>ctx,getSource:()=>source,loadCatalog:async()=>catalog,storage,persistSettings:async()=>true,persistMetadata:async()=>true,expand,request:async()=>{auxiliaryCalls++;throw Error('P0 不应调用辅助 API');}};
  const host=createMatrixHost(options);host.register();await host.import({state:initializeState(catalog,{session_ref:ctx.chatId,branch_ref:'main'})});
- async function prepare(type='normal'){if(type==='normal')ctx.chat.push({is_user:true,mes:'继续'});await host.before(type);const enabled=new Set(source.order.filter(p=>p.enabled).map(p=>p.identifier)),payload={messages:source.prompts.filter(p=>!p.marker&&enabled.has(p.identifier)&&expand(p.content).trim()).map(p=>({role:p.role,content:expand(p.content)}))};await host.payloadReady(payload);return payload;}
+ async function prepare(type='normal',appendUser=true){if(type==='normal'&&appendUser)ctx.chat.push({is_user:true,mes:'继续'});await host.before(type);const enabled=new Set(source.order.filter(p=>p.enabled).map(p=>p.identifier)),payload={messages:source.prompts.filter(p=>!p.marker&&enabled.has(p.identifier)&&expand(p.content).trim()).map(p=>({role:p.role,content:expand(p.content)}))};await host.payloadReady(payload);return payload;}
  async function accept(raw){const payload=await prepare();ctx.chat.push({mes:typeof raw==='function'?raw(payload):raw});await host.event('GENERATION_ENDED');return host.export();}
  async function review(tableId,recordId,action,instruction=''){const db=await host.readDatabase();return host.reviewMainProposal({tableId,recordId,action,instruction,contextKey:db.contextKey,expectedRevision:db.revision});}
  return {ctx,host,options,storage,prepare,accept,review,cold:()=>createMatrixHost(options),auxiliaryCalls:()=>auxiliaryCalls};
@@ -78,6 +78,25 @@ test('one main reply stages a preference without auxiliary API or projection; ex
  const accepted=await f.review('T_PROP_PREFERENCES',id,'accept');saved=await f.host.export();assert.equal(accepted.receipt.status,'COMMITTED');assert.equal(Object.values(saved.state.tables.T_PREF_SCOPES).length,1);assert.equal(saved.state.tables.T_PROP_PREFERENCES[id].values.proposal_status,'accepted');
  assert(Object.values(preferenceTextRows(saved.state)).some(row=>row.text.includes('先观察再回应')));const payload=await f.prepare();assert(payload.messages.some(m=>m.content.includes('先观察再回应')));
  const cold=f.cold();await cold.sync();assert.deepEqual((await cold.export()).state,saved.state);assert.equal(f.auxiliaryCalls(),0);
+});
+
+test('adopting a proposal replaces preassembled context and the next native request consumes only the approved view',async()=>{
+ const f=await fixture(),table='T_PROP_PREFERENCES';
+ const saved=await f.accept(reply(1,form(initializeState(catalog),table,preference('APPROVED_DIRECTION')))),[id]=only(saved.state,table);
+ const history=()=>f.host.historyPerformanceReport();
+ const ready=async expected=>{
+  for(let i=0;i<240&&history().preassemblyReady<expected;i++)await new Promise(resolve=>setTimeout(resolve,20));
+  assert.ok(history().preassemblyReady>=expected);
+ };
+ await ready(1);
+ const {preassemblyReady,preassemblyHits,deskPrepared}=history();
+ await f.review(table,id,'accept');
+ await ready(preassemblyReady+1);
+ const payload=await f.prepare('normal',false);
+ assert.equal(history().preassemblyHits,preassemblyHits+1);
+ assert.equal(history().deskPrepared,deskPrepared);
+ assert.ok(payload.messages.some(m=>m.content.includes('APPROVED_DIRECTION')));
+ await f.host.event('GENERATION_STOPPED');
 });
 
 test('forged review source cannot write ordinary read-only fields',async()=>{
@@ -282,7 +301,9 @@ test('reconfirming an older proposal after replacing a later reply is a new revi
  const first=await f.accept(reply(1,form(initializeState(catalog),table,preference()))),[id]=only(first.state,table);
  await f.accept(reply(2));const db=await f.host.readDatabase();
  const old={tableId:table,recordId:id,action:'accept',contextKey:db.contextKey,expectedRevision:db.revision};
- await f.host.reviewMainProposal(old);
+ const [a,b]=await Promise.all([f.host.reviewMainProposal(old),f.host.reviewMainProposal(clone(old))]);
+ assert.equal(a.revision,b.revision);assert.equal(a.revision,db.revision+1);
+ assert.equal(f.host.dispatchReport().context.reviewJoined,1);
  assert.equal(only((await f.host.export()).state,table)[1].values.proposal_status,'accepted');
  f.ctx.chat.splice(-2);await f.host.sync();const branch=await f.accept(reply(3));
  assert.equal(only(branch.state,table)[1].values.proposal_status,'pending');

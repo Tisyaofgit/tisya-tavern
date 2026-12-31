@@ -124,8 +124,8 @@ export class Controller{
         if(value)clearTimeout(value.timer);
         return value;
     }
-    constructor({getContext,storage,request,readForProjection=id=>storage.get(id),headOf=null,restore=null,onUpdate=()=>{},uid=makeUid,chatExists=null,prepareFork=null,verifyFork=null,onForkFailure=null,persistSettings=null}){
-        Object.assign(this,{getContext,storage,request,readForProjection,headOf,restore,onUpdate,uid,chatExists,prepareFork,verifyFork,onForkFailure,persistSettings});this.owners=new Map();this.materials=new Map();this.packets=new Map();this.generating=new Map();this.bindingTasks=new Map();
+    constructor({getContext,storage,request,readForProjection=id=>storage.get(id),headOf=null,restore=null,onUpdate=()=>{},uid=makeUid,chatExists=null,prepareFork=null,verifyFork=null,onForkFailure=null,persistSettings=null,enqueueReply=run=>run()}){
+        Object.assign(this,{getContext,storage,request,readForProjection,headOf,restore,onUpdate,uid,chatExists,prepareFork,verifyFork,onForkFailure,persistSettings,enqueueReply});this.owners=new Map();this.materials=new Map();this.packets=new Map();this.generating=new Map();this.bindingTasks=new Map();
     }
     settings(){const c=this.getContext();return c.extensionSettings[NS]??={mode:'macros'};}
     async ensureOwnerRef(ctx){
@@ -587,16 +587,21 @@ export class Controller{
         const visit=this.#visit,metadata=ctx.chatMetadata,chat=ctx.chat;
         const sameVisit=()=>{const live=this.getContext();return visit===this.#visit&&key===chatKey(live)&&metadata===live.chatMetadata&&chat===live.chat;};
         if(name==='GENERATION_STOPPED'){const generating=this.generating.get(key);const saved=generating?this.candidatePending(true):null;this.generating.delete(key);await saved;return;}
+        const reconcile=async()=>{
+            if(!sameVisit()||this.generating.has(key)||!this.enabled(ctx))return;
+            if(name==='MESSAGE_RECEIVED'&&ctx.streamingProcessor&&!ctx.streamingProcessor.isFinished&&!ctx.streamingProcessor.isStopped)return;
+            await this.run();if(sameVisit())await this.inject();
+        };
         if(name==='GENERATION_ENDED'){
             if(!this.generating.delete(key))return;
-            await this.candidatePending(false);
+            return this.enqueueReply(async()=>{
+                if(!sameVisit()||this.generating.has(key))return;
+                await this.candidatePending(false);
+                return reconcile();
+            });
         }
-        if(name==='MESSAGE_RECEIVED'&&this.generating.get(key))return;
         if(name==='MESSAGE_SWIPED'&&!this.generating.get(key))await this.candidatePending(false,args[0]);
-        if(!sameVisit()||this.generating.has(key))return;
-        if(!this.enabled(ctx))return;
-        if(name==='MESSAGE_RECEIVED'&&ctx.streamingProcessor&&!ctx.streamingProcessor.isFinished&&!ctx.streamingProcessor.isStopped)return;
-        await this.run();if(sameVisit())await this.inject();
+        return reconcile();
     }
     macro(name){const ctx=this.getContext(),id=ctx.chatMetadata?.[NS]?.chat_uid;return this.enabled(ctx)?this.materials.get(id)?.[name]??'':'';}
 }

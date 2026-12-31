@@ -1,7 +1,7 @@
 import {createObjectTypeService} from './object-type-service.mjs';
 import {TYPE_TABLE,typeSchema,assignmentId} from './object-registry.mjs';
 import {createRecordMacroService} from './record-macro-session.mjs';
-import {compileRecordRoutes,readDefinitions,programFor,routeAtPrefix} from './record-macros.mjs';
+import {compileRecordRoutes,readDefinitions,programFor,recordFrameCache,routeAtPrefix} from './record-macros.mjs';
 import {runRecordTurn} from './record-turn.mjs';
 import {createArchiveShelf} from './archive-shelf.mjs';
 import {fateMessages} from './fate-turn.mjs';
@@ -38,6 +38,7 @@ import {narrativeSourceFragments} from './narrative-source-policy.mjs';
 import {applyRequestLayers,createPromptSourceMap} from './request-layers.mjs';
 import {projectSystemAuthority} from './system-authority.mjs';
 import {createMatrixContextRecorder} from './context-recorder.mjs';
+import {compileWorldbooks,deliverWorldbooks} from './worldbook-runtime.mjs';
 import {usesPromptTemplate} from './template-dream-sources.mjs';
 import {createNativePresetLayers} from './native-preset-layers.mjs';
 import {phoneFormReferenceCandidates} from './phone-form-contract.mjs';
@@ -210,7 +211,11 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  const phoneProof=c=>{const key=chatKey(c),nativeMessages=(c.chat??[]).map(m=>({mes:m.mes,is_user:m.is_user,is_system:m.is_system,extra:{tisya_engine:m.extra?.tisya_engine},swipe_id:m.swipe_id,swipes:m.swipes,swipe_info:m.swipe_info?.map(info=>({extra:{tisya_engine:info?.extra?.tisya_engine}})),tt_swipe_cold:m.tt_swipe_cold}));return {contextKey:key,nativeMessages,allowedOriginContextKeys:phoneOrigins(c,key)};};
  const reconcile=(bundle,messages,scope,proof=phoneProof(ctx()))=>bundleProjection(bundle,messages,scope,proof);
  const projectMaterials=(bundle,scope,playerBinding,history=materialHistory.key===chatKey(ctx())?materialHistory.messages:[])=>{try{return materialProjection(bundle.state,{...scope,playerBinding},history);}catch(e){return {materials:{},materials_error:asError(e)};}};
- const committedResponse=(result,next)=>({...result,bundle:next,preview:true,...projectMaterials(next,next.journal?.scope??next.state.runtime?.scope,config.playerBinding())});
+ function committedResponse(result,next){
+  const frame=materialFrame(phoneProof(ctx()));
+  return {...result,bundle:next,preview:false,unchanged:false,materialWindow:frame.stamp,
+   ...projectMaterials(next,next.journal?.scope??next.state.runtime?.scope,config.playerBinding(),frame.history)};
+ }
  const notify=(r,id,stamp,delta=null)=>{
   latest=r;peekBatch=null;journeyRead=null;worldRead=null;journeyEpoch++;
   if(id&&r?.bundle&&typeof stamp==='string'){
@@ -348,7 +353,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
     if(cut){branches.inheritedPrograms++;cancelNextTurn();peers?.signal();}
    }};
  }
- const controller=new Controller({getContext:ctx,storage,persistSettings:projectionStorage.listSaves?persistSettings:null,prepareFork,verifyFork,onForkFailure:()=>{branches.blocked++;},readForProjection,headOf:bundle=>projectionHeads.get(bundle),onUpdate:notify,chatExists,restore:async({id,messages})=>restoreFinal(id,ctx(),messages,null,false,true),request:async(_path,{bundle,messages,scope},fresh)=>{
+ const controller=new Controller({getContext:ctx,storage,enqueueReply:run=>workspace.enqueue(run),persistSettings:projectionStorage.listSaves?persistSettings:null,prepareFork,verifyFork,onForkFailure:()=>{branches.blocked++;},readForProjection,headOf:bundle=>projectionHeads.get(bundle),onUpdate:notify,chatExists,restore:async({id,messages})=>restoreFinal(id,ctx(),messages,null,false,true),request:async(_path,{bundle,messages,scope},fresh)=>{
   const id=ctx().chatMetadata?.[NS]?.chat_uid,proof=phoneProof(ctx());
   // A just-created workspace has no prior projection to restore or hash.
   // The normal worker and commit still own all settlement and publication.
@@ -687,7 +692,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  async function initialize(){assertIdle();const current=await controller.current();if(current)fail('ENGINE_EXISTS','本会话已有引擎状态，请导出备份或继续使用');const c=ctx();await controller.attach({state:initializeState(await catalog(),{session_ref:String(c.chatId),branch_ref:'main'})});await sync();}
  // Pin only the global inputs needed to rebuild after a local command.
  // No copy of the full definitions database is kept in the warm projection.
- async function presentationDefinitions(delivery){
+ async function presentationDefinitions(delivery,settings){
   let globalHead;
   const global=await globalPreferences.read({onProjectionHead:head=>{globalHead=head;}});
   const {T_PREF_SCOPES,T_PREF_SCOPE_TARGETS}=global.state.tables;
@@ -697,14 +702,15 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    routes.compiled=compileRecordRoutes(routes.config,routes.formats);
    freshness.macroPlans++;
   }
-  return {profile,story,routes,automation:routes?.config.triggers?.length?programFor(global,profile,story):null,
+  const bookDefinitions=delivery&&settings.story.referenceBooks?.length?readDefinitions(global,profile,story):null;
+  return {profile,story,routes,bookDefinitions,automation:routes?.config.triggers?.length?programFor(global,profile,story):null,
    globalHead,globalRevision:global.revision,recallState:{tables:{T_PREF_SCOPES,T_PREF_SCOPE_TARGETS}},
    rows:preferenceTextRows(global.state),values:preferenceFormValues(global.state),
    packages:workshop?workshopPackageRows(global.state).filter(row=>row.kind==='content'):[]};
  }
  async function preparePresentation(r,settings=config.read(),c=ctx(),owner=persona(),turn=null,warming=false){
   if(r?.materials_error)fail('MATERIALS_ERROR','表单已保存，材料读取失败',{error:r.materials_error});
-  const definitions=turn?.definitions??await presentationDefinitions(!!turn||warming),state=r?.bundle?.state;
+  const definitions=turn?.definitions??await presentationDefinitions(!!turn||warming,settings),state=r?.bundle?.state;
   const preferenceRows={...definitions.rows,...preferenceTextRows(state)};
   const directives=Object.values(preferenceRows).filter(v=>v.group==='USER'&&v.enabled&&!v.legacy&&v.text?.trim());
   reviewStats.activeDirectives=directives.length;
@@ -852,13 +858,14 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  // A successful CAS commit is already the authoritative result. Reuse its
  // journal/state and compute materials once instead of reading and reconciling
  // the identical turn a second time for the button's visual refresh.
- async function syncCommitted(id,response,stamp){busy=true;try{controller.publish(id,response,stamp);scheduleNextTurn();return await present(response);}finally{busy=false;}}
+ async function syncCommitted(id,response,stamp){busy=true;try{controller.publish(id,response,stamp);return await present(response);}finally{busy=false;}}
  // Wait for saves requested before the read, including the persistence of
  // configuration that is temporarily visible while the host confirms it.
  const preferenceWrites=new Set();
  const archiveShelf=createArchiveShelf({storage:projectionStorage,account,
   active:()=>ctx().chatMetadata?.[NS]?.chat_uid,visit:()=>controller.captureVisit(),settled:committedInputs,
   preferences:{read:globalPreferences.read,commit:commitGlobalPreferences}});
+ let bookReport={stage:'empty'};
  const freshness={checked:0,staleInputs:0,initialized:0,historyShared:0,sourceRejected:0,gateCommits:0,gateConflicts:0,extensionBorrows:0,macroPlans:0,macroPlanHits:0,promptPlanHits:0,promptCompiles:0,bookReads:0,templateMerges:0};
  function commitGlobalPreferences(input){return writePreferences(input);}
  function writePreferences(input,proof){
@@ -938,7 +945,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  async function before(type,options={},dryRun=false){
   contextRecorder.releasePending();rerollMail=new WeakMap();nativeSources?.end();
   if(dryRun||['quiet','impersonate'].includes(type)){prepared={passthrough:true,accepted:true};return;}
-  prepared=null;referenceSnapshot=null;narrativeLoreSnapshot=null;
+  prepared=null;referenceSnapshot=null;narrativeLoreSnapshot=null;bookReport={stage:'empty'};
   const visit=controller.captureVisit(),profile=account(),opening=ctx(),binding=opening.chatMetadata?.[NS];
   // The host can send before its chat-open event. Join that exact owner
   // reservation before pinning the story, never pin the copied parent.
@@ -977,11 +984,24 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   });
   const prepareDirections=collection=>getContractorMessages({prepare:true,readBook:inputs.readBook,
    readPreparedExtensions:async()=>borrowExtensions(inputs,(await collection).bundle,key)});
-  let [reviewed,native,directions]=await Promise.all([loading,
-   prepareNativeMvu(ctx(),nativeWorld,type,undefined,{groupMachineInExtra:true}),prepareDirections(loading)]);
+  const libraries=settings.story.referenceBooks?.length
+   ?inputs.context.once('reference-books',()=>referenceSources({...settings,builtinBooks:ctx().extensionSettings.tisya_builtin_books?.books},inputs.readBook)):[];
+  let [reviewed,native,directions,books]=await Promise.all([loading,
+   prepareNativeMvu(ctx(),nativeWorld,type,undefined,{groupMachineInExtra:true}),prepareDirections(loading),libraries]);
   if(!ownGeneration())fail('PREPARATION_STALE','会话或配置在准备期间变化');
   verifyPreset(inputs);
   if(warmed)inputs.story=warmed.heads.head;
+  if(books.length&&!pendingRevision?.targets&&['normal','swipe','regenerate','continue'].includes(type)){
+   // Validate the whole pack before any automatic command or opportunity.
+   try{
+    const program=compileWorldbooks(books,inputs.definitions.bookDefinitions);
+    if(program.books.length){
+     inputs.program=program;
+     inputs.messages=generation.messages;
+     bookReport={stage:'available',...program.counts};
+    }
+   }catch(error){bookReport={stage:'error'};throw error;}
+  }
   let decision;
   if(inputs.automation&&!pendingRevision?.targets&&['normal','swipe','regenerate','continue'].includes(type)){
    const expected=inputs.global?.token,head=warmed?.heads.head??inputs.story;
@@ -1014,6 +1034,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
     directions=await prepareDirections(reviewed);
    }
   }
+  if(inputs.program)inputs.rolls=decision?.rolls;
   delete inputs.automation;
   delete inputs.definitions;
   verifyPreset(inputs);
@@ -1028,7 +1049,9 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   if(inputs.routes&&!pendingRevision?.targets&&['normal','swipe','regenerate','continue'].includes(type)){
    const valid=()=>inStory()&&controller.generating.get(key)===generation&&inputs.id===macroStory()&&inputs.profile===account();
    const snapshot={state:reviewed.bundle.state,journal:{scope:reviewed.bundle.journal?.scope},contextKey:key,revision:inputs.revision};
-   inputs.recordText=await recordMacros.deliver(inputs.routes,snapshot,config.activeBinding(),valid,decision);
+   const binding=config.activeBinding();
+   if(inputs.program)inputs.frameCache=recordFrameCache(snapshot,binding);
+   inputs.recordText=await recordMacros.deliver(inputs.routes,snapshot,binding,valid,decision,inputs.frameCache);
    if(!valid())fail('PREPARATION_STALE','宏装配期间会话已变化');
   }
   delete inputs.routes;
@@ -1119,9 +1142,15 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   await verifyTurnInputs(captured);
   // This is user-selected data, inserted once after native expansion and
   // before the locked tail. Never treat a value as a second template.
-  if(captured.inputs.recordText){
-   appendDeliveryMaterial(payload.messages,[{role:'user',content:xmlSection('WorldContext',captured.inputs.recordText)}]);
+  const input=captured.inputs;
+  let extra='';
+  if(input.program){
+   if(!sameSource(original,request.messages))fail('PREPARATION_STALE','宿主消息在校验期间改变');
+   extra=await input.context.once('book-output',()=>bookOutput(captured));
+   await verifyTurnInputs(captured);
   }
+  const world=[input.recordText,extra].filter(Boolean).join('\n\n');
+  if(world)appendDeliveryMaterial(payload.messages,[{role:'user',content:xmlSection('WorldContext',world)}]);
   if(captured.sharedExtension)historyDiagnostics.sharedHeadReads++;
   const reused=prior&&incoming===prior.input;
   let matches;
@@ -1172,31 +1201,39 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  async function defer(){
   nativeSources?.end();
   const saved=controller.candidatePending(true),c=ctx(),message=c.chat.at(-1),sent=prepared;
-  if(sent?.accepted&&sent.journeyEnvelope&&sent.key===chatKey(c)&&message&&!message.is_user&&!message.is_system){
+  if(sent?.accepted&&sent.key===chatKey(c)&&message&&!message.is_user&&!message.is_system){
+   // Native persistence of a pending swipe can still be running when its
+   // acceptance arrives, even when this turn has no mail invitation.
    rerollMail.set(message,{key:sent.key,journeyEnvelope:sent.journeyEnvelope,swipe:message.swipe_id,hash:digest(message.mes),saved});
-   historyDiagnostics.mailDeferred=(historyDiagnostics.mailDeferred??0)+1;
+   if(sent.journeyEnvelope)historyDiagnostics.mailDeferred=(historyDiagnostics.mailDeferred??0)+1;
   }
   controller.generating.delete(chatKey(c));prepared=null;await saved;
  }
- function acceptCandidate(){
-  const job=acceptValidatedCandidate();
-  return manualReview?trackReview(job):job;
+ function finishReply(owner,run){
+  return workspace.settle('reply',owner,()=>manualReview?trackReview(run()):run());
  }
- async function acceptValidatedCandidate(){
-  const c=ctx(),message=c.chat.at(-1),registry=rerollMail,sent=registry.get(message);
-  registry.delete(message);
-  const current=()=>registry===rerollMail&&ctx().chat.at(-1)===message&&sent.key===chatKey(ctx())&&
-   sent.swipe===message.swipe_id&&sent.hash===digest(message.mes);
-  if(sent){
-   await sent.saved;
-   if(registry!==rerollMail||ctx().chat.at(-1)!==message||sent.key!==chatKey(ctx()))fail('MAIL_CONTEXT_CHANGED','重骰期间会话已变化');
-  }
-  await controller.candidatePending(false);
-  const result=await sync();
-  if(sent&&current()){
+ function acceptCandidate(){
+  const message=ctx().chat.at(-1),swipe=message?.swipe_id,text=message?.mes;
+  const candidate=rerollMail.get(message);
+  const owner=candidate&&candidate.swipe===swipe&&candidate.hash===digest(text)
+   ?candidate:digest([account(),macroStory(),ctx().chat.length,swipe??null,text??null]);
+  return finishReply(owner,()=>acceptValidatedCandidate(message,swipe,text));
+ }
+ async function acceptValidatedCandidate(message,swipe,text){
+  const visit=controller.captureVisit(),registry=rerollMail,sent=registry.get(message);
+  const current=()=>visit()&&registry===rerollMail&&ctx().chat.at(-1)===message&&
+   swipe===message?.swipe_id&&text===message?.mes;
+  const guard=()=>{if(!current())fail('MAIL_CONTEXT_CHANGED','重骰期间候选或会话已变化');};
+  const result=await enqueueDatabase(async()=>{
+   if(sent)await sent.saved;
+   guard();await controller.candidatePending(false);guard();
+   return sync();
+  });
+  if(sent?.journeyEnvelope&&current()&&sent.key===chatKey(ctx())&&sent.swipe===swipe&&sent.hash===digest(text)){
    await settleLetter(sent,current);
    historyDiagnostics.mailResumed=(historyDiagnostics.mailResumed??0)+1;
   }
+  if(registry.get(message)===sent)registry.delete(message);
   return result;
  }
  async function settleLetter(sent,current){
@@ -1208,12 +1245,11 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
      const candidate=acceptedJourneyMail(bundle,ctx(),key,sent.journeyEnvelope,{pendingReview:true});
      if(!candidate)return false;
      const {id}=await controller.identity();guard();
-     const previous=await storage.get(id);guard();
-     const candidates=previous.journey_mail_candidates??{},byHash=candidates[candidate.uid]??{};
+     const previous=bundle,candidates=previous.journey_mail_candidates??{},byHash=candidates[candidate.uid]??{};
      const candidateKey=journeyCandidateKey(candidate.hash,candidate.swipeId);
      if(byHash[candidateKey])return false;
      const next={...previous,journey_mail_candidates:{...candidates,[candidate.uid]:{...byHash,[candidateKey]:candidate}},local_revision:(previous.local_revision??0)+1};
-     if(!await storage.commit(id,previous.local_revision??0,next,{before:previous}))fail('SAVE_CONFLICT','另一页面已更新本次投递，请重新生成');
+     if(!await storage.commit(id,previous.local_revision??0,next,{before:previous,guard}))fail('SAVE_CONFLICT','另一页面已更新本次投递，请重新生成');
      guard();await sync({preview:true});return false;
     }
     const input=acceptedJourneyMail(bundle,ctx(),key,sent.journeyEnvelope);
@@ -1225,14 +1261,16 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   }
  }
  function event(name,...args){
-  if(name!=='GENERATION_ENDED'||!manualReview)return handleEvent(name,...args);
-  return trackReview(handleEvent(name,...args));
+  if(name!=='GENERATION_ENDED')return handleEvent(name,...args);
+  const owner=prepared??controller.generating.get(chatKey(ctx()));
+  if(!owner)return handleEvent(name,...args);
+  return finishReply(owner,()=>handleEvent(name,...args));
  }
  function trackReview(task){
   const job=task.finally(()=>{if(reviewSettlement===job)reviewSettlement=null;});
   reviewSettlement=job;return job;
  }
- async function handleEvent(name,...args){if(['CHAT_CHANGED','GENERATION_ENDED','GENERATION_STOPPED'].includes(name)){contextRecorder.releasePending();nativeSources?.end();}if(name==='CHAT_CHANGED'){slots={};rerollMail=new WeakMap();deferredDesk=null;reviewEpoch++;sharedDirectoryReport={status:'unavailable',count:0,error:null};cancelNextTurn();contextRecorder.invalidate();bundleProjection.clear();materialProjection.clear();prepared=null;warmProjection=null;preparedTurn=null;referenceSnapshot=null;narrativeLoreSnapshot=null;const settings=config.read();configureTags(settings.tags,settings.aliases);configureRenderingResources(settings.resources??[]);}const sent=prepared;try{
+ async function handleEvent(name,...args){if(['CHAT_CHANGED','GENERATION_ENDED','GENERATION_STOPPED'].includes(name)){contextRecorder.releasePending();nativeSources?.end();}if(name==='CHAT_CHANGED'){bookReport={stage:'empty'};slots={};rerollMail=new WeakMap();deferredDesk=null;reviewEpoch++;sharedDirectoryReport={status:'unavailable',count:0,error:null};cancelNextTurn();contextRecorder.invalidate();bundleProjection.clear();materialProjection.clear();prepared=null;warmProjection=null;preparedTurn=null;referenceSnapshot=null;narrativeLoreSnapshot=null;const settings=config.read();configureTags(settings.tags,settings.aliases);configureRenderingResources(settings.resources??[]);}const sent=prepared;try{
   if(!active())return;
   if(['CHAT_CHANGED','MESSAGE_EDITED','MESSAGE_UPDATED','MESSAGE_SWIPED','MESSAGE_DELETED'].includes(name))npcMailPending=null;
   if(name==='GENERATION_ENDED'&&sent?.accepted&&sent.checkpoint){
@@ -1404,18 +1442,26 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    return view;
   },{reviewRead:true});
  }
- function confirmTurn(input,current=controller.captureVisit()){
-  if(reviewSettlement)return reviewSettlement.then(()=>confirmTurn(input,current));
-  const job=enqueueDatabase(()=>saveTurnReview(input,false,false,current));
-  return job.then(async result=>{
+ function reviewJob(kind,input,run){
+  const visit=controller.captureVisit(),owner=account(),id=macroStory(),value=JSON.stringify(input);
+  const current=()=>visit()&&owner===account()&&id===macroStory()&&value===JSON.stringify(input);
+  return workspace.settle('review',JSON.stringify([kind,owner,id])+value,async()=>{
+   if(reviewSettlement)await reviewSettlement;
+   if(!current())fail('REVIEW_STALE','确认期间会话或输入已变化，请重新读取本轮');
+   return run(current);
+  });
+ }
+ function confirmTurn(input){
+  return reviewJob('confirm',input,async current=>{
+   const result=await enqueueDatabase(()=>saveTurnReview(input,false,false,current));
    if(!result.reviewedNpcMail||!afterJourneyMail)return result;
    const guard=()=>{if(!current()||chatKey(ctx())!==input.contextKey)fail('MAIL_CONTEXT_CHANGED','收件期间聊天变化');};
    npcMailPending=true;guard();await reconcileNpcMail(guard);
    return {...result,revision:(await controller.current()).local_revision};
   });
  }
- function checkTurnReview(input,current=controller.captureVisit()){if(reviewSettlement)return reviewSettlement.then(()=>checkTurnReview(input,current));const job=enqueueDatabase(()=>saveTurnReview(input,false,true,current));return job;}
- function rewindTurnReviews(input){const current=controller.captureVisit(),job=enqueueDatabase(()=>saveTurnReview(input,true,false,current));return job;}
+ function checkTurnReview(input){return reviewJob('check',input,current=>enqueueDatabase(()=>saveTurnReview(input,false,true,current)));}
+ function rewindTurnReviews(input){return reviewJob('rewind',input,current=>enqueueDatabase(()=>saveTurnReview(input,true,false,current)));}
  async function saveTurnReview(input,rewind,checkOnly,sameVisit){
   const guard=()=>{if(!sameVisit())fail('REVIEW_STALE','已离开确认时的会话，请重新读取本轮');};
   guard();assertIdle();const {ctx:c,id,key}=await controller.identity();guard();
@@ -1488,9 +1534,13 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    decision.archive_pending=archiveIssue!==null;
    if(result.bundle.turn_review.drafts)delete result.bundle.turn_review.drafts[input.uid];
   }
-  const live=ctx();if(chatKey(live)!==key||live.chatMetadata?.[NS]?.chat_uid!==id||messageListSignature(captureMessages(live))!==stamp)fail('REVIEW_STALE','确认期间正文或会话已变化');
+  const confirmEvidence=()=>{
+   guard();
+   if(messageListSignature(captureMessages(ctx()))!==stamp)dropReview();
+  };
+  confirmEvidence();
   const next={...result.bundle,local_revision:(original.local_revision??0)+1};
-  if(!await storage.commit(id,original.local_revision??0,next,{before:original}))fail('SAVE_CONFLICT','另一页面已更新存档，请重新核对');
+  if(!await storage.commit(id,original.local_revision??0,next,{before:original,expectedHead:head,guard:confirmEvidence}))fail('SAVE_CONFLICT','另一页面已更新存档，请重新核对');
   guard();if(rewind)branches.rewinds++;
   if(!rewind&&target){
    const key=(result.bundle.journal.scope?.branch_ref??'main')+'/'+target.uid+'@'+target.revision;
@@ -1516,15 +1566,19 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  function readBookmarks(){
   return readOwnedDatabase((bundle,c,key)=>({contextKey:key,revision:bundle.local_revision??0,entries:clone(bundle.readingBookmarks??[])}));
  }
- function reviewAction(input){const job=enqueueDatabase(async()=>{
+ function reviewAction(input){return reviewJob('action',input,currentVisit=>enqueueDatabase(async()=>{
+  const guard=()=>{if(!currentVisit())fail('REVIEW_STALE','归档操作期间会话或输入已变化');};
+  guard();
   assertIdle();const {ctx:c,id,key}=await controller.identity();if(input.contextKey!==key)fail('CHAT_CHANGED','归档窗口所属会话已变化');
   const original=await storage.get(id);if(!original||input.expectedRevision!==(original.local_revision??0))fail('SAVE_CONFLICT','存档已更新，请刷新');
   const messages=captureMessages(c),stamp=messageListSignature(messages),current=warmReviewBase(original,id,messages,stamp)??reconcile(enableTurnReview(original),messages).bundle;
   const staged=applyReviewAction(current,messages,key,input),result=reconcile(staged,messages),next={...result.bundle,local_revision:(original.local_revision??0)+1};
-  if(chatKey(ctx())!==key||messageListSignature(captureMessages(ctx()))!==stamp)fail('REVIEW_STALE','操作期间会话或正文变化');
-  if(!await storage.commit(id,original.local_revision??0,next,{before:original}))fail('SAVE_CONFLICT','另一页面已保存，请刷新');
+  const confirmEvidence=()=>{guard();if(messageListSignature(captureMessages(ctx()))!==stamp)dropReview();};
+  confirmEvidence();
+  if(!await storage.commit(id,original.local_revision??0,next,{before:original,guard:confirmEvidence}))fail('SAVE_CONFLICT','另一页面已保存，请刷新');
+  guard();
   if(chatKey(ctx())===key&&messageListSignature(captureMessages(ctx()))===stamp)await syncCommitted(id,committedResponse(result,next),stamp);else await sync({preview:true});return {status:'saved',revision:next.local_revision};
- });return job;}
+ }));}
  async function generateBackfill(input){
   if(!request)fail('REVIEW_MODEL','尚未配置历史提炼接口，可手动填写');
   const snapshot=await listTurnReviews(),database=await readDatabase();
@@ -1933,9 +1987,10 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  }
  function dispatchReport(){
   const report={...workspace.report(),...freshness,...delivery,...changeFeed.report(),views:fields.size,formulaDraws:{...drawStats},duration:totals(durations),queries:totals(queries),terms:{...termCounts},work:{...workStats,programs:programs.size}};
+  report.worldbookProgram={...bookReport};
   report.context={...contextRecorder.reuseReport(),contexts:report.contexts,checks:report.contextChecks,joined:report.contextJoined,
    reads:report.contextReads,shared:report.contextShared,writes:report.writes,writing:report.writing,
-   ...Object.fromEntries(['sourceRejected','gateCommits','gateConflicts','extensionBorrows','macroPlans','macroPlanHits','promptPlanHits','promptCompiles','bookReads','templateMerges'].map(k=>[k,report[k]]))};
+   ...Object.fromEntries(['replyRuns','replyJoined','reviewRuns','reviewJoined','replyFailed','reviewFailed','sourceRejected','gateCommits','gateConflicts','extensionBorrows','macroPlans','macroPlanHits','promptPlanHits','promptCompiles','bookReads','templateMerges'].map(k=>[k,report[k]]))};
   for(const key of ['initialized','evaluated','changed','scheduled','notified','deliveryErrors','fullReads','sourceReads','failed']){
    report['derived_'+key]=0;
    for(const view of fields)report['derived_'+key]+=view.report()[key]??0;
@@ -2343,9 +2398,32 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  const lifecycleKinds=new Set(['turn-prepare','turn-accept','turn-fail','turn-reconcile','turn-reject']);
  function createPhoneDatabaseBridge(){return {read:readDatabase,commit:commitDatabase,commitLifecycle(input){if(input?.source?.kind!=='phone'||!lifecycleKinds.has(input.source.lifecycle))fail('DATABASE_CAPABILITY','仅手机内部回合生命周期可以在生成期间保存');const job=enqueueDatabase(()=>commitDatabaseNow(input,true));return job;}};}
  const enqueueDatabase=workspace.enqueue;
- // A condition opportunity is the only extra write allowed between assembly
- // and dispatch. Bind its writer before the condition queue yields. Every
- // successful receipt must extend this exact generation's verified head.
+ // Both native conditions and book pools use the same narrow receipt
+ // capability. Neither can write an authored record during dispatch.
+ async function bookOutput(captured){
+  const {inputs,key,type,reviewBundle:bundle}=captured;
+  const snapshot={state:bundle.state,journal:{scope:bundle.journal?.scope},contextKey:key,revision:inputs.revision};
+  const valid=()=>prepared===captured&&inputs.context.current()&&account()===inputs.profile&&macroStory()===inputs.id&&
+   config.read().revision===captured.revision&&!config.pending()&&!recordMacros.pending()&&!objectTypes.pending()&&!preferenceWrites.size;
+  async function commit(operationId,draw){
+   if(!valid()||!await sameInputs(inputs))fail('PREPARATION_STALE','世界书判定时来源已变化');
+   const result=await settleOpportunity({contextKey:key,operationId,expectedRevision:inputs.revision,
+    source:{kind:'worldbook-program'},changes:[]},{turn:inputs,valid},null,draw);
+   return result.receipt;
+  }
+  bookReport={stage:'collecting',...inputs.program.counts};
+  try{
+   const {text,stats}=await deliverWorldbooks(inputs.program,{current:valid,commit,snapshot,queries:recordQueries,frameCache:inputs.frameCache,
+    playerBinding:config.activeBinding(),projectConditions,messages:inputs.messages,
+    lineage:bundle.recordLineage??inputs.id,type,rolls:inputs.rolls});
+   if(valid())bookReport={stage:'available',...stats};
+   return text;
+  }catch(error){
+   if(prepared===captured)bookReport={stage:error?.code==='DISPATCH_TIMEOUT'?'timeout':'error',...inputs.program.counts};
+   throw error;
+  }
+ }
+
  function createConditionDatabaseBridge(){
   const permits=new WeakMap();
   function captureGate(){
@@ -2361,6 +2439,11 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
     fail('DATABASE_CAPABILITY','世界书扫描只可保存已核对的条件机会，不可改写业务数据');
    const holder=permits.get(permit);
    permits.delete(permit);
+   return settleOpportunity(input,holder,checkScan);
+  }
+  return {read:readDatabase,commit:commitDatabase,captureGate,commitGate};
+ }
+ function settleOpportunity(input,holder,checkScan,draw){
    const turn=holder?.turn;
    function conflict(){
     freshness.gateConflicts++;
@@ -2372,6 +2455,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
     if(turn&&(input.expectedRevision!==turn.revision||turn.closed||turn.settings.revision!==config.read().revision||config.pending()||preferenceWrites.size))conflict();
    }
    const gate=turn&&{
+    draw,
     before(head){
      guard();verifyPreset(turn);
      if((turn.story||head)&&(!head?.token||head.owner!==turn.id||head.revision!==turn.revision||head.token!==turn.story?.token))conflict();
@@ -2389,18 +2473,15 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
     try{return await commitDatabaseNow(input,true,guard,null,null,null,null,gate);}
     catch(error){if(turn)turn.gateRejected=true;throw error;}
    });
-  }
-  return {read:readDatabase,commit:commitDatabase,captureGate,commitGate};
  }
- async function reviewMainProposal(input){
-  const database=await readDatabase();if(!database)fail('ENGINE_NOT_BOUND','请先接入本会话');
-  if(input?.contextKey!==database.contextKey||input?.expectedRevision!==database.revision)fail('SAVE_CONFLICT','提案已随存档更新，请刷新后重新审核');
-  const row=database.state.tables?.[input.tableId]?.[input.recordId]?.values;
-  if(!row)fail('PROPOSAL_MISSING','提案不存在或已离开当前分支');
-  const changes=mainProposalReviewChanges(database.state,input),serial=['accept','reject'].includes(input.action)?'final':String(row.revision_count??0);
-  // A fresh review after rewind needs its own receipt. Concurrent taps
-  // on the same snapshot must still share one operation.
-  return commitDatabase({operationId:`main-proposal:${input.action}:${input.tableId}:${input.recordId}:${serial}:${database.revision}`,expectedRevision:database.revision,contextKey:database.contextKey,changes,source:{kind:'main-proposal-review',action:input.action,tableId:input.tableId,recordId:input.recordId,[MAIN_PROPOSAL_REVIEW_CAPABILITY]:true}});
+ function reviewMainProposal(input){
+  return reviewJob('proposal',input,current=>{
+   const guard=()=>{if(!current())fail('REVIEW_STALE','提案审核期间会话或输入已变化');};
+   if(input?.contextKey!==chatKey(ctx()))fail('SAVE_CONFLICT','提案已随存档更新，请刷新后重新审核');
+   const {contextKey,expectedRevision,action,tableId,recordId}=input;
+   return commitDatabase({operationId:`main-proposal:${action}:${tableId}:${recordId}`,expectedRevision,contextKey,
+    source:{kind:'main-proposal-review',action,tableId,recordId,[MAIN_PROPOSAL_REVIEW_CAPABILITY]:input}},{assertCurrent:guard});
+  });
  }
  // Only the last complete execution may be withdrawn. Keep the original
  // operation reservation, but detach its edit and let the normal journal
@@ -2466,6 +2547,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    changes,source:{kind:'revision-style',[revisionStyleCapability]:true}},{assertCurrent});
  }
  async function commitDatabaseNow({operationId,expectedRevision,contextKey,changes=[],schema=[],source=null}={},lifecycle=false,assertCurrent,settleRule,advanceClock,verifyExecution,work,gate){
+  if((source?.kind==='worldbook-program')!==!!gate?.draw)fail('BOOK_ACCESS','抽取只能由本轮世界书结算');
   if((source?.kind==='workspace')!==!!work)fail('WORK_ACCESS','工作区操作必须由已登记的任务提交');
   assertCurrent?.();
   if(!lifecycle)assertIdle();if(typeof operationId!=='string'||!operationId.trim())fail('OPERATION_ID','表单提交需要稳定操作ID');
@@ -2477,7 +2559,8 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   const {ctx:c,id,key}=await controller.identity();assertCurrent?.();if(contextKey!==key)fail('CHAT_CHANGED','表单提交归属已变化');
   if(ensureMessages(c))await c.saveChat();assertCurrent?.();
   const desk=source?.kind==='phone-desk',phone=source?.kind==='phone'&&!lifecycle;
-  const evidence=desk||phone?turnEvidence(c):null;
+  const proposal=source?.[MAIN_PROPOSAL_REVIEW_CAPABILITY];
+  const evidence=desk||phone||proposal?turnEvidence(c):null;
   // Reuse only a private copy of a full, committed projection. A tokenless,
   // compacted or different branch falls back to the journal and reconciliation.
   let projected=null,restoredHead=null;
@@ -2504,7 +2587,20 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   }
   gate?.before(projectionHeads.get(bundle));
   const baseline=work?.base??(projected?null:reconcile(bundle,anchors));
-  const current=projected??baseline.bundle,request={operationId,contextKey,changes,schema,source},hash=digest(request),prior=bundle.database_operations?.[operationId];
+  const current=projected??baseline.bundle;
+  // Resolve the selected proposal from this transaction's own baseline.
+  // Never read a second database projection or persist the review draft.
+  if(proposal){
+   if(expectedRevision!==(bundle.local_revision??0))fail('SAVE_CONFLICT','提案已随存档更新，请刷新后重新审核');
+   if(turnEvidence(ctx())!==evidence)fail('REVIEW_STALE','提案审核期间正文已变化');
+   const row=current.state.tables?.[proposal.tableId]?.[proposal.recordId]?.values;
+   if(!row)fail('PROPOSAL_MISSING','提案不存在或已离开当前分支');
+   changes=mainProposalReviewChanges(current.state,proposal);
+   const serial=['accept','reject'].includes(proposal.action)?'final':String(row.revision_count??0);
+   operationId+=`:${serial}:${expectedRevision}`;
+   source={...source,[MAIN_PROPOSAL_REVIEW_CAPABILITY]:true};
+  }
+  const request={operationId,contextKey,changes,schema,source},hash=digest(request),prior=bundle.database_operations?.[operationId];
   if(prior?.withdrawn){
    if(!verifyExecution||source?.fingerprint!==prior.withdrawn||prior.contextKey!==key||
       current.state.runtime.receipts?.[operationId]||current.manual_edits?.some(edit=>edit.uid==='database:'+operationId))
@@ -2580,7 +2676,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    }
    updateMatrixAtlasIndex(e,{changes:indexChanges,meta,operationId,revision:(bundle.local_revision??0)+1});
    assertObjectUniqueness(current.state,e.data,touched);
-   return {changed:touched.length,source:clone(source),...(work?.recordTurn?{recordTurn:work.recordTurn}:{}),...(ruling?{ruling}:{}),...(timing?{timing}:{})};
+   return {changed:touched.length,source:clone(source),...(gate?.draw?{bookTurn:gate.draw()}:{}),...(work?.recordTurn?{recordTurn:work.recordTurn}:{}),...(ruling?{ruling}:{}),...(timing?{timing}:{})};
   });
   const draws=e.randomReport();
   if(transaction.status==='FAILED'){
@@ -2600,19 +2696,19 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    const entry=next.journal.entries.find(e=>e.uid===edit.uid);
    next.database_operations[operationId].undoProof=digest([edit.patch,entry.pre_turn_snapshot,transaction]);
   }
-  assertCurrent?.();if(chatKey(ctx())!==key)fail('CHAT_CHANGED','保存期间已切换会话');if(!await storage.commit(id,bundle.local_revision??0,next,{before:bundle,expectedHead:restoredHead??projectionHeads.get(bundle),dependency:work?.dependency,guard:work||gate?assertCurrent:undefined}))fail('SAVE_CONFLICT','另一页面已经更新此会话，请刷新后重试');
+  assertCurrent?.();if(chatKey(ctx())!==key)fail('CHAT_CHANGED','保存期间已切换会话');if(!await storage.commit(id,bundle.local_revision??0,next,{before:bundle,expectedHead:restoredHead??projectionHeads.get(bundle),dependency:work?.dependency,guard:work||gate||proposal?assertCurrent:undefined}))fail('SAVE_CONFLICT','另一页面已经更新此会话，请刷新后重试');
   work?.committed?.(storage.workspaceToken?.(next));
   for(const k of Object.keys(drawStats))drawStats[k]+=draws[k];
   try{assertCurrent?.();}catch(error){error.databaseCommitReceipt={operationId,revision:next.local_revision,contextKey:key};throw error;}
   gate?.committed(next);
   const scope=next.journal?.scope??next.state.runtime?.scope,playerBinding=config.playerBinding();
   void adoptCommittedProjection(id,c,messages,next,scope,playerBinding,reconciled);
-  if(desk&&active()&&chatKey(ctx())===key&&ctx().chatMetadata===c.chatMetadata&&ctx().chat===c.chat&&
+  if((desk||proposal)&&active()&&chatKey(ctx())===key&&ctx().chatMetadata===c.chatMetadata&&ctx().chat===c.chat&&
      c.chatMetadata?.[NS]?.chat_uid===id&&c.chatMetadata[NS].owner_chat_key===key&&
      turnEvidence(c)===evidence){
    warmProjection={id,revision:next.local_revision,stamp:messageListSignature(messages),bundle:next,token:storage.workspaceToken?.(next)};
    preparedTurn=null;
-   scheduleNextTurn(true);
+   scheduleNextTurn(desk);
   }
   // No publication until the existing commit and owner checks succeeded.
   // A rewind or additional settled turn lies outside this manual patch.
@@ -2639,7 +2735,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  }
  return {archiveShelf,objectTypes:Object.freeze({open:objectTypes.open,find:objectTypes.find,describe:objectTypes.describe,test:objectTypes.test,report:objectTypes.report}),recordMacros:Object.freeze({open:recordMacros.open,listRules:recordMacros.listRules,evaluateRules:recordMacros.evaluateRules,
   listValues:recordMacros.listValues,readValues:recordMacros.readValues,readBoundaries:recordMacros.readBoundaries,
-  report:recordMacros.report}),currentHistory,registerWorkshop,restoreWorkspace,adoptInfluences,scheduleRender:workspace.render,dispatchReport,watchWorkspace,refreshExternal,openFields,openQueries,openWork,openDurations,affectsSettings,panelSkipped:()=>{delivery.panelSkips++;},openInfluences:influences.open,influenceReport:influences.report,leaveChat:({sameStartup=false}={})=>{if(!sameStartup){archiveShelf.invalidate();recordMacros.invalidate();objectTypes.invalidate();workspace.clear();influences.clear();clearFields();}slots={};prepared=null;controller.leaveChat();},openingReport:()=>controller.openingReport(),clearProjectionCache:async({refresh=false}={})=>{
+  report:recordMacros.report}),currentHistory,registerWorkshop,restoreWorkspace,adoptInfluences,scheduleRender:workspace.render,dispatchReport,watchWorkspace,refreshExternal,openFields,openQueries,openWork,openDurations,affectsSettings,panelSkipped:()=>{delivery.panelSkips++;},openInfluences:influences.open,influenceReport:influences.report,leaveChat:({sameStartup=false}={})=>{if(!sameStartup){archiveShelf.invalidate();recordMacros.invalidate();objectTypes.invalidate();workspace.clear();reviewSettlement=null;influences.clear();clearFields();}bookReport={stage:'empty'};slots={};prepared=null;controller.leaveChat();},openingReport:()=>controller.openingReport(),clearProjectionCache:async({refresh=false}={})=>{
   cancelNextTurn();
   if(refresh){
    const settings=config.read();

@@ -1,3 +1,4 @@
+import {isProgramEntry} from './engine/worldbook-program.mjs';
 import {audienceScope} from './engine/extension-sources.mjs';
 import {compileSourceGroups,resolveSourceGroup} from './engine/extension-generation.mjs';
 import {chatKey} from './engine/controller.mjs';
@@ -311,7 +312,7 @@ export function createExtensionPresentationService({document=globalThis.document
     const entries=new Map();
     for(const entry of Object.values(book?.entries??{})){
      const id=String(entry.uid);
-     if(!entries.has(id))entries.set(id,entry);
+     if(!entries.has(id)&&!isProgramEntry(entry))entries.set(id,entry);
     }
     worlds.set(name,entries);
    }

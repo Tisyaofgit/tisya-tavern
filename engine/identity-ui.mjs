@@ -642,6 +642,7 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
    countBooks();title.append(bookCount);listing.append(title);section.append(listing);
    if(!names.length&&!resourceDraft.referenceBooks.length)listing.append(el('p','暂无可选资料书。'));
   }
+  listing.append(el('p','勾选并保存后，本故事会加载书中已启用的缇斯亚扩展条目。取消勾选并保存即可停用，原书和既有记录会保留。'));
   for(const name of new Set([...names,...resourceDraft.referenceBooks])){
    const node=el('input');node.type='checkbox';node.checked=resourceDraft.referenceBooks.includes(name);node.dataset.referenceBook=name;
    node.onchange=()=>{

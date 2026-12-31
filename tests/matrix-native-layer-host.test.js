@@ -783,7 +783,12 @@ async function preparedNativeRequest(f,{realNative=true,capture=true,scan={globa
 }
 
 test('reference scanning and extensions share each book read, then recheck it on every EJS delivery',async()=>{
- const name='PRIVATE_REFERENCE_BOOK',book={entries:{8:{uid:8,comment:'渡口',content:'渡口有灯。',key:['渡口']}}};
+ const name='PRIVATE_REFERENCE_BOOK',book={entries:{
+  8:{uid:8,comment:'渡口',content:'渡口有灯。',key:['渡口']},
+  9:{uid:9,content:'@tisya/1\n@entry 渡口\n---\n<% if (chance(100)) { %><%= pick("船") %><% } %>'},
+  10:{uid:10,content:'@tisya/1\n@item 船 渡轮\n---\nBOOK_ITEM_SELECTED'},
+  11:{uid:11,content:'@tisya/1\n@item 备忘 渡轮二\n---\nBOOK_ITEM_UNUSED'}
+ }};
  const phases=[],views=[],loads=[];
  const getContractorMessages=async options=>{
   const source=await options.readBook(name);
@@ -819,6 +824,8 @@ test('reference scanning and extensions share each book read, then recheck it on
   const delivered=clone(request.messages);
   assert.doesNotMatch(JSON.stringify(delivered),/⟦TISYA_TEMPLATE/);
   assert.equal(JSON.stringify(delivered).split('EJS_BOOK_ADDITION').length-1,1);
+  assert.equal(JSON.stringify(delivered).split('BOOK_ITEM_SELECTED').length-1,1);
+  assert.doesNotMatch(JSON.stringify(delivered),/@tisya|BOOK_ITEM_UNUSED|<%=/);
   await f.host.payloadReady(request);
   assert.deepEqual(loads,[name,name,name]);
   assert.deepEqual(phases,['prepare','verify','verify']);

@@ -156,10 +156,12 @@ function coordinateResources(v,id){
 function chainStages(raw){
  return String(raw??'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map((line,index)=>{const [name,goal,action,complete,rollback='',brief='']=line.split('｜').map(x=>x.trim());if(!name||!goal||!action||!complete)fail('PROPOSAL_VALUE','执行链每阶段依次填写：阶段名｜目标｜行动｜完成条件｜回退阶段｜简略写法',{line});return {id:'stage-'+(index+1),name,goal,action,complete,rollback_to:rollback||null,brief:brief||action};});
 }
-function knowledgePack(state){
+function knowledgePack(state,selectedTable,selectedRecord){
  const pack={manifest:{package:'custom.main.'+String(state.runtime?.scope?.session_ref??'story').replace(/[^A-Za-z0-9_-]/g,'_'),name:'主回复已确认知识',version:'1.0.0',schema_version:1,namespace:'custom.main',merge_mode:'overlay',depends:[]},poles:[],axes:[],corpora:[],techniques:[],chains:[],tags:[]},byId=new Map();
  for(const tableId of knowledgeTables)for(const [recordId,row]of Object.entries(state?.tables?.[tableId]??{})){
-  const v=row.values;if(v.proposal_status!=='accepted')continue;const kind=resourceKinds[tableId];
+  const v=row.values;
+  if(v.proposal_status!=='accepted'&&(tableId!==selectedTable||recordId!==selectedRecord))continue;
+  const kind=resourceKinds[tableId];
   if(kind==='coordinates'){
    const base=v.operation==='新增'?null:existingResource(state,kind,v.target_ref);
    if(v.operation!=='新增'&&!base)fail('PROPOSAL_TARGET','修订或停用知识资源需要唯一已登记目标',{table:tableId,record:recordId,target:v.target_ref});
@@ -204,9 +206,8 @@ export function mainProposalReviewChanges(state,{tableId,recordId,action,instruc
  if(action==='reject')return [{tableId,recordId,values:{proposal_status:'rejected',adopted_target:''}}];
  let target='',changes=[];
  if(tableId==='T_PROP_PREFERENCES'){const made=preferenceChanges(state,tableId,recordId,v);changes=made.changes;target=made.target;}
- const next=structuredClone(state);next.tables[tableId][recordId].values.proposal_status='accepted';
  if(knowledgeTables.has(tableId)){
-  const pack=knowledgePack(next),id=proposalPackId(state);target='T_PREF_SCOPES#'+id;
+  const pack=knowledgePack(state,tableId,recordId),id=proposalPackId(state);target='T_PREF_SCOPES#'+id;
   createTagRegistry([...adoptedKnowledgePacks(state),{...pack,enabled:true}]);
   const migrated=legacyTagPack(pack,{id:pack.manifest.package,name:pack.manifest.name});changes.push({tableId:'T_PREF_SCOPES',recordId:'workshop:'+migrated.manifest.id,values:{name:pack.manifest.name,compiled_directive:'',enabled:true,owner_type:'workshop_pack',scope_type:'story',confirmation_state:'用户明确',contrib_id:MAIN_PROPOSAL_PACK_OWNER,tag_config_json:JSON.stringify({format:migrated.format,pack:migrated,sourceDigest:digest(migrated)})}});
  }

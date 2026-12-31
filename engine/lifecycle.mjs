@@ -43,6 +43,11 @@ export function createWorkspaceDispatcher({capture,onError=()=>{},
     const loaders=new Map(),ready=new Map(),renders=new Map(),failures=new Set();
     let frame=null,visit=0;
     const counts={writes:0,contextReads:0,contextShared:0,contexts:0,contextJoined:0,contextChecks:0,restored:0,joined:0,reused:0,failed:0,stale:0,reads:0,shared:0,frames:0,draws:0,merged:0};
+    const settlements=new Map();
+    for(const kind of ['reply','review']){
+        settlements.set(kind,new Map());
+        counts[kind+'Runs']=counts[kind+'Joined']=counts[kind+'Failed']=0;
+    }
     function register(name,load){
         if(loaders.has(name)||typeof load!=='function')throw Object.assign(Error('Invalid workspace registration'),{code:'WORKSPACE_REGISTRATION'});
         loaders.set(name,load);
@@ -155,6 +160,25 @@ export function createWorkspaceDispatcher({capture,onError=()=>{},
         barrier=job.then(finish,finish);
         return job;
     }
+    // Native completion and duplicate clicks can arrive during the same
+    // write. Share the entire operation, including follow-up work outside
+    // the write lock. Never memoize the payload, receipt or failure.
+    function settle(kind,key,run){
+        const jobs=settlements.get(kind);
+        if(!jobs)throw Object.assign(Error('Unknown settlement'),{code:'WORKSPACE_REGISTRATION'});
+        const old=jobs.get(key);
+        if(old?.current()){counts[kind+'Joined']++;return old.job;}
+        const row={current:capture()};
+        let start;
+        row.job=new Promise(resolve=>{start=resolve;})
+            .catch(error=>{counts[kind+'Failed']++;throw error;})
+            .finally(()=>{if(jobs.get(key)===row)jobs.delete(key);});
+        jobs.set(key,row);
+        counts[kind+'Runs']++;
+        // Claim the native generation synchronously, before a stop event.
+        start((async()=>run())());
+        return row.job;
+    }
     // Only the next read-only projection may be retained. A send takes it
     // once, never waits for speculative work or accepts a late completion.
     function cancelPreparation(){
@@ -214,6 +238,7 @@ export function createWorkspaceDispatcher({capture,onError=()=>{},
     }
     function clear(){
         visit++;cancelPreparation();
+        for(const jobs of settlements.values())jobs.clear();
         ready.clear();renders.clear();failures.clear();
         if(frame){cancel(frame.id);frame=null;}
     }
@@ -221,7 +246,7 @@ export function createWorkspaceDispatcher({capture,onError=()=>{},
         const pending=[...ready.values()].filter(row=>!row.done).length;
         return {...counts,writing,pending,queued:renders.size,visits:visit,blocked:failures.size};
     }
-    return Object.freeze({register,restore,reader,render,openContext,enqueue,barrier:()=>barrier,writing:()=>writing,
+    return Object.freeze({register,restore,reader,render,openContext,enqueue,settle,barrier:()=>barrier,writing:()=>writing,
         preassemble,takePreparation,cancelPreparation,clear,report});
 }
 

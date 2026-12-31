@@ -25,7 +25,13 @@ test('worldbook console opens and completes host reads, writes and export while 
   const app=w.makeConsole({document:w.document,getContext:()=>context,assertIdle:()=>{idleCalls++;throw Error('生成中');},persistSettings:async()=>{settingsSaves++;return true;},openNative(){},characterLinks:{list:()=>[],read:async()=>({}),save:async()=>({})}});
   app.open();const frame=w.document.getElementById('tisya-worldbook-console');assert(frame);frame.dispatchEvent(new w.Event('load'));assert(channel);
   const call=async(method,payload)=>{const id=channel.port1.messages.length+1;await channel.port1.onmessage({data:{id,method,payload}});const reply=channel.port1.messages.findLast(m=>m.id===id);assert(reply);assert.equal(reply.error,undefined);return reply.result;};
-  const draft=await call('load');draft.entries[0].content='保存给下轮';draft.globalSettings.world_info_budget=30;
+  const draft=await call('load');
+  const content='@tisya/1\n@item 见闻 空船\n@weight 2\n---\n岸边。';
+  const parsed=await call('entryProgram',{operation:'parse',content});
+  assert.equal(parsed.kind,'item');assert.equal(parsed.pool,'见闻');
+  assert.equal(await call('entryProgram',{operation:'format',row:parsed}),content);
+  assert.equal(database.Alpha.entries[0].content,'已发送的内容');
+  draft.entries[0].content='保存给下轮';draft.globalSettings.world_info_budget=30;
   assert.equal((await call('save',draft)).ok,true);assert.equal(database.Alpha.entries[0].content,'保存给下轮');assert.equal(settings.world_info_budget,30);assert.equal(settingsSaves,1);
   await call('export',{id:draft.books[0].id});assert.equal(w.exported.entries[0].content,'保存给下轮');
   await call('display','hidden');app.open();assert.equal(w.document.getElementById('tisya-worldbook-console'),frame);assert.equal(idleCalls,0);assert.equal(JSON.parse(sent).messages[0].content,'已发送的内容');app.dispose();

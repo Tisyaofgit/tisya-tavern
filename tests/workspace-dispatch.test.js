@@ -16,6 +16,25 @@ function manual(){
   schedule:fn=>frames.push(fn),cancel:()=>{},onError:error=>errors.push(error)})
  return {dispatch,frames,errors,leave:()=>{owner++}}
 }
+test('settlements only join matching live work and never expose input, output or failure details',async()=>{
+ const {dispatch,leave}=manual(),key='PRIVATE_INPUT'
+ const first=Promise.withResolvers(),later=Promise.withResolvers()
+ const a=dispatch.settle('reply',key,()=>first.promise)
+ assert.equal(dispatch.settle('reply',key,()=>assert.fail()),a)
+ assert.equal(await dispatch.settle('review',key,()=>42),42)
+ leave();dispatch.clear()
+ const b=dispatch.settle('reply',key,()=>later.promise)
+ first.resolve('PRIVATE_OUTPUT');await a
+ assert.equal(dispatch.settle('reply',key,()=>assert.fail()),b)
+ later.reject(Error('PRIVATE_ERROR'));await assert.rejects(b,/PRIVATE_ERROR/)
+ assert.equal(await dispatch.settle('reply',key,()=>23),23)
+ const counts=dispatch.report()
+ assert.equal(counts.replyRuns,3);assert.equal(counts.replyJoined,2);assert.equal(counts.replyFailed,1)
+ assert.doesNotMatch(JSON.stringify(counts),/PRIVATE_/)
+ const safe=safeDataInspection({dispatch:{context:{...counts,replyInput:key}}}).contextAssembly
+ assert.equal(safe.replyJoined,2);assert.equal(safe.replyFailed,1);assert.equal(safe.reviewRuns,1)
+ assert.doesNotMatch(JSON.stringify(safe),/PRIVATE_/)
+})
 test('one restoration for every caller in a visit, explicit refresh and retry after error',async()=>{
  const {dispatch,leave}=manual()
  let runs=0

@@ -198,7 +198,8 @@ test('重骰新候选通过校验后才保留本次邀请，确认一次只入�
  const raw='<reply><body>1 船靠岸了。</body><extra>【信件：船夫|掌柜】\n新候选。</extra><cells/><archive/></reply>';
  const native=ctx.chat.at(-1);native.mes=raw;native.swipe_id=1;
  const pending=host.defer();
- await Promise.all([pending,host.acceptCandidate()]);
+ await Promise.all([pending,host.acceptCandidate(),host.acceptCandidate()]);
+ assert.equal(host.dispatchReport().context.replyJoined,1);
  const coords={contextKey:chatKey(ctx),worldId:'world',uid:native.extra.tisya_engine.uid,hash:sha256(raw)};
  const saved=await host.export();assert(saved.journey_mail_candidates?.[coords.uid]);
  assert.equal(readJourneyEnvelope(saved.state,coords),null);
