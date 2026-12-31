@@ -64,7 +64,7 @@ CRAFT-01 至 05 共用[四段对照](craft-retest.md)和[第二次对照](craft-
 | CORE-01 | 动态引用的提供方、解析时机和失败位置分散。 | 先补手机专表、普通表与执行器引用清单。统一报告只留类别、阶段、固定错误码与数量，不泄露资料。 |
 | CORE-02 | 状态、日志、手改与派生索引的更新粒度仍有全量工作。 | 接 PERF-03。按事务触达范围复用现有备份区、写区与 CAS，测删除、回退、损坏、并发和冷重开。 补同键删后重建与末次删除，增量图鉴须与全量重建一致。 |
 | CORE-03 | 多个目录、页签与表单各自枚举字段。 | 核调用图，在底层只共享纯目录读取。权限、角色与表单可写范围仍由原边界判定。 |
-| CORE-04 | [架构公约评审稿](architecture-contract.md)与 [A01](architecture-a01.md)。世界独立、写卡台创世，完成的功能归入叙事地图，允许同一历史多窗。[多窗口、平行世界与联机](architecture-a01.md#shared)纳入设计，保留单机、原素材和美化。 | [全库路线](architecture-roadmap.md) A01 至 A10 已纳入[重做计划](rebuild-plan.md)，[服务盘点](rebuild-services.md)已覆盖 38 组。[图鉴与总调度](atlas-dispatch.md)完成单历史隔离联测。[双线与权限](atlas-histories.md)、[同义名称](terms.md)完成隔离联测。按 [A10](architecture-a10.md)接续原生历史与恢复。依赖拆分和关注草稿另行验证。见[分项](#core-04)。重构分支已接通[字段分发、查询与统一结算](workspace-operations.md)、[本地存档库](archive-shelf.md)、[资料宏](record-macros.md)、[自动触发](record-triggers.md)、[对象类型与能力](object-types.md)、[组合条件](combined-conditions.md)、[共享条件](shared-conditions.md)、[持续状态](ongoing-state.md)、[历法字段](calendar-fields.md)、[跨模块读取](shared-readings.md)和[公式、逐期结算与分支](effective-history.md)。未切换先行版、部署或联机。 |
+| CORE-04 | [架构公约评审稿](architecture-contract.md)与 [A01](architecture-a01.md)。世界独立、写卡台创世，完成的功能归入叙事地图，允许同一历史多窗。[多窗口、平行世界与联机](architecture-a01.md#shared)纳入设计，保留单机、原素材和美化。 | [全库路线](architecture-roadmap.md) A01 至 A10 已纳入[重做计划](rebuild-plan.md)，[服务盘点](rebuild-services.md)已覆盖 38 组。[图鉴与总调度](atlas-dispatch.md)完成单历史隔离联测。[双线与权限](atlas-histories.md)、[同义名称](terms.md)完成隔离联测。按 [A10](architecture-a10.md)接续原生历史与恢复。依赖拆分和关注草稿另行验证。见[分项](#core-04)。重构分支已接通[字段分发、查询与统一结算](workspace-operations.md)、[本地存档库](archive-shelf.md)、[资料宏](record-macros.md)、[自动触发](record-triggers.md)、[对象类型与能力](object-types.md)、[组合条件](combined-conditions.md)、[共享条件](shared-conditions.md)、[持续状态](ongoing-state.md)、[历法字段](calendar-fields.md)、[跨模块读取](shared-readings.md)、[公式、逐期结算与分支](effective-history.md)和[指令按宏取值](command-values.md)。未切换先行版、部署或联机。 |
 | PERF-03 | 分区写入、旧档基线以及宿主世界书物理整书写入需分层验证。 | 比较单行更新的读取字节、写入分区、回放和完整导出。旧 head 拒绝、回滚且无分叉副本。 |
 | CAT-01 | 标签作为条件字段、结果和规则上下文尚需跨入口对齐。 | 在世界书、角色、物品和媒体对同一未知、停用、过期标签给出一致判断。 |
 | CAT-02 | 世界书的使用对象与来源版本需核对历史候选。 | 覆盖预览、采用、撤销、角色用途、作用域与条件变更，同一来源仅注入一次。 |
@@ -75,6 +75,12 @@ CRAFT-01 至 05 共用[四段对照](craft-retest.md)和[第二次对照](craft-
 
 <a id="core-04"></a>
 ### CORE-04 分项与验收依据
+
+**CORE-04 · 2026-12-31 · [重构分支 8b3e2faa](https://github.com/Tisyaofgit/tisya-tavern/commit/8b3e2faaaf0df97ab49787793ca6a844c7431797)**　[指令按宏取值](command-values.md)已接入手动、自动、状态和逐期结算。纯写入来源不随模板自动发送。自然到期、同刻周期与普通指令分阶段取值，沿用同一笔提交与回执。已回读远端 16 个改动文件。正式构建、产物复核、38 组 688 脚本归属通过。50 份相邻测试 703 项、4 份宿主界面夹具 24 项，合计 727 项通过，无跳过。Chromium 158 在 320、390、1080 像素宽分别验证手动与自动路径。未跑全库、真实酒馆、外部模型或 Android 真机。
+
+**分项复验**　第一轮并行跑相邻回归与宿主夹具时，`shell-object-types` 在宏面板打开前等待「类型与能力已写入」超过 5 秒。上一版 116471b5 和当前版单项复跑均通过，原阈值未改，整组复跑通过。新增的来源校验测试起初将单条关联误当成列表，按既有主体定义改用关注人物列表后通过。浏览器临时构建最初缺模块 URL，补齐夹具地址后六条路线均通过。每条路线试读 17，保存保留 7，执行后请求为「已收 24」，三条自动路线冷重试不重复入账。
+
+**读写合并复验**　合成 128 个宏，其中 66 个名称共用同一来源，62 个有效值逐层加 1。128 条指令交替引用基础值和末级有效值，各重复选择一次。读取一批一个字段，将 128 个独立动作合入一个目标。基数 7、9、0 的结果依次为 4864、5120、3968。来源未知时拒绝执行。五期演资按同刻初值合计为 40，留底为 33，逐期和跳时一致。
 
 **CORE-04 · 2026-12-31 · [重构分支 116471b5](https://github.com/Tisyaofgit/tisya-tavern/commit/116471b5a5a7af3f1b537b96cb0e5e1a1e8c8f2d)**　[有效值、逐期判定和原生分支](effective-history.md)已接入。共用调度器按字段合并取材，公式与修正按依赖求值。需要判定或掷骰的边界按计量来源排队，先自然到期，再读取同刻初值。原生分支同时保存子档与切点配置，能在首次发送前完成接入。远端回读 22 个改动文件，正式构建、构建校验和 38 组 688 脚本归属通过。分组回归 52 份 642 项、原生历史与归档 10 份 160 项、宿主界面夹具 4 份 24 项、手机分支专项 3 项，共 829 项通过，无跳过。最终提交另复跑 5 份宏、条件及周期测试 174 项，均通过，已含在上述范围内。Chromium 158 在 320、390、1080 像素宽通过 51 个视图、15 次合成请求组装，首尾源码与内存构建摘要一致。未跑全库、真实酒馆、外部模型和 Android 真机。
 
