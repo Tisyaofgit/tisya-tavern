@@ -4,6 +4,28 @@
 
 [架构公约](https://github.com/Tisyaofgit/tisya-tavern/blob/docs/tisya-engineering-handbook/docs/engineering/architecture-contract.md) · [本轮复审、分工与下一次检查](https://github.com/Tisyaofgit/tisya-tavern/blob/docs/tisya-engineering-handbook/docs/engineering/foundation-review.md)
 
+## 先查母版，再核对工作区
+
+[母版与运行表差异](https://github.com/Tisyaofgit/tisya-tavern/blob/docs/tisya-engineering-handbook/docs/engineering/master-forms.md) · [业务表与依赖](https://github.com/Tisyaofgit/tisya-tavern/blob/docs/tisya-engineering-handbook/docs/engineering/table-map.md)
+
+在已装好依赖的重构分支执行。第一次取回独立母版分支即可，无须切换检出。工具只读 `586b1fcedc0a0d0b991403ef52528b8d67ffa156` 的五份原件与校验清单。升级母版时先复核版本和差异，再调整 `masterRevision`。
+
+```sh
+git fetch --no-tags origin refs/heads/templates/tisya-uncompiled
+node tools/architecture/master-forms.mjs --check
+node tools/architecture/master-forms.mjs --key '库.T_STATIC_FACILITIES.staff_slots'
+node tools/architecture/master-forms.mjs > ../master-forms.json
+node tools/architecture/table-map.mjs --table T_STATIC_FACILITIES
+node tools/architecture/table-map.mjs --guide > ../tables.md
+node tools/architecture/audit.mjs --check > ../architecture.json
+node tools/architecture/table-map.mjs --graph ../architecture.json --check
+node --test tests/table-map.test.js
+```
+
+- `master-forms.mjs` 先比母版与全表分册的模板、命名空间、稳定代码和路由，再用空白装配、按需声明、写卡台和原生来源对照。只有声明可以组成临时并集。不会读取个人存档、执行母版里的编译器或写入产品。标记为 `verified: false` 的键仍有母版定义，需要另查编辑器、临时上下文或其他消费者。
+- `table-map.mjs` 单独执行只核冷启动。输出每张表的业务域、原栏与增补、回包归属、派生、参数、双向依赖和内置简表。用 `--graph` 校验按需表与独立模块的维护文件是否仍可由产品入口静态到达。必须用当前干净提交的审计结果。工具之间不交换任何档案值。
+- `--check` 发生未解析静态目标、定义或写位错配、简表越界等错误时返回非零。已登记的段号措辞差异和 N04-A 候选差异单列待审。动态目标、未指定目标和命名空间不自动补表。审核并更新手册后再调整范围回归。
+
 ## 每轮如何查
 
 ```sh

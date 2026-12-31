@@ -3,7 +3,9 @@
 import {fail,immutableValue} from './common.mjs';
 
 export const placeSenses=Object.freeze(['visual_atmosphere','background_sound','smell','light']);
-export const foundationRoots=Object.freeze({place:'T_STATIC_PLACES',rumor:'T_DYN_RUMORS'});
+export const foundationRoots=Object.freeze({
+ place:'T_STATIC_PLACES',rumor:'T_DYN_RUMORS',org:'T_STATIC_ORGANIZATIONS',site:'T_STATIC_FACILITIES',asset:'T_STATIC_ITEMS_SKILLS'
+});
 const form=(name,table,columns)=>'@form '+name+' '+JSON.stringify({table,separator:'，',
  columns:columns.map(([key,expression='{x}'])=>({key,expression}))});
 const modules=[
@@ -28,6 +30,23 @@ const modules=[
  ]},
  {id:'tisya.rumors',label:'世界态势与流言',lines:[
   form('流言简报',foundationRoots.rumor,[['name'],['content'],['spread_scope','流传于{x}'],['confirmation_status']])
+ ]},
+ // Keep the original world bundle stable. Templates do not select their
+ // members, upgrades, inventory, prices, identified descriptions or rules.
+ {id:'tisya.workshop',label:'组织设施与物品技能',dependencies:['tisya.organizations','tisya.facilities','tisya.assets','tisya.base']},
+ {id:'tisya.organizations',label:'组织势力',lines:[
+  form('组织概览',foundationRoots.org,[
+   ['name'],['full_name','全称{x}'],['org_type'],['doctrine','主张{x}'],['duty','职责为{x}'],['activity_scope','活动于{x}'],['purpose','宗旨为{x}']
+  ])
+ ]},
+ {id:'tisya.facilities',label:'设施建筑模板',lines:[
+  form('设施概览',foundationRoots.site,[
+   ['name'],['base_function','用于{x}'],['space_requirement','所需空间为{x}'],['staff_slots','人员槽位{x}'],
+   ['maintenance_funds','维护资金{x}'],['maintenance_energy','维护能耗{x}'],['maintenance_staff','维护人手{x}']
+  ])
+ ]},
+ {id:'tisya.assets',label:'物品技能模板',lines:[
+  form('物品技能外观',foundationRoots.asset,[['name'],['shape'],['material','材质为{x}'],['unidentified_sensory_desc']])
  ]}
 ];
 export const foundationChoices=immutableValue(modules.slice(1).map(({id,label})=>({id,label})));

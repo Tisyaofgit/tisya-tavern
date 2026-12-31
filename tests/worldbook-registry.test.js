@@ -207,6 +207,20 @@ test('foundation dependencies are opt-in, recursive, reserved and independent of
  assert.throws(()=>compileWorldbooks([ext('town',{id:'tisya.places',range:'>=2.0.0'})]),{code:'WORKSHOP_DEPENDENCY_VERSION'});
  for(const id of ['tisya.world','tisya.places','tisya.resources','tisya.rumors','tisya.base'])
   assert.throws(()=>compileWorldbooks([ext(id)]),{code:'BOOK_CONFLICT'});
+ const trio=['tisya.organizations','tisya.facilities','tisya.assets'];
+ for(const id of ['tisya.workshop',...trio])assert.throws(()=>compileWorldbooks([ext(id)]),{code:'BOOK_CONFLICT'});
+ const combined=compileWorldbooks([ext('all','tisya.world','tisya.workshop'),ext('overlap',...trio)]);
+ assert.equal(combined.counts.builtins,9);
+ assert.equal(combined.counts.nativeForms,6);
+ assert.equal(combined.counts.entries,0);
+ assert.equal(combined.tables.size,0);
+ const expected=['T_STATIC_ORGANIZATIONS','T_STATIC_FACILITIES','T_STATIC_ITEMS_SKILLS'];
+ for(const [i,id] of trio.entries()){
+  const single=compileWorldbooks([ext('one',id)]);
+  assert.deepEqual([...single.views.keys()],[expected[i]]);
+  assert.deepEqual(single.views.get(expected[i]),combined.views.get(expected[i]));
+  assert.equal(graph.views.has(expected[i]),false);
+ }
  const printed='@form 地点速写 {"table":"T_STATIC_PLACES","columns":[{"key":"name","expression":"{x}"}]}';
  const spoof=book('tisya.places',pack('user.places')+'\n'+printed);
  spoof.builtin=true;

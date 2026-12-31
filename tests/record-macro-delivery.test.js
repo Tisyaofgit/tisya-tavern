@@ -3217,3 +3217,89 @@ test('a blank chat previews registered columns without claiming a save or writin
  await setBooks(host,[]);
  assert.equal(host.dispatchReport().bookTables.nativeForms,0);
 });
+
+const foundryBook=creationBook([
+ {content:`@tisya/1
+@define 铸铃街
+@package sample.bellfoundry {"version":"1.0.0","dependencies":[{"id":"tisya.workshop","range":">=1.0.0 <2.0.0"}]}
+@macro 钟社 {"table":"T_STATIC_ORGANIZATIONS","subject":"record","recordId":"guild","format":"组织概览","mode":"form"}
+@macro 炉房 {"table":"T_STATIC_FACILITIES","subject":"record","recordId":"furnace","format":"设施概览","mode":"form"}
+@macro 手铃 {"table":"T_STATIC_ITEMS_SKILLS","subject":"record","recordId":"bell","format":"物品技能外观","mode":"form"}`},
+ {content:wrow('@entry 钟社见闻','{{钟社}}')},
+ {content:wrow('@entry 炉房见闻','{{炉房}}')},
+ {content:wrow('@entry 手铃见闻','{{手铃}}')}
+]).book;
+
+test('workshop foundations edit original definitions and follow the selected story through delivery and remount',async t=>{
+ const org='T_STATIC_ORGANIZATIONS',site='T_STATIC_FACILITIES',asset='T_STATIC_ITEMS_SKILLS',tables=[org,site,asset];
+ const {transport,target,requests}=captureRequests(t),f=await fixture(transport,[...tables,'M_ACCESS_RULES']);
+ const {host,ctx}=f,api=host.bookTables;
+ ctx.loadWorldInfo=async()=>structuredClone(foundryBook);
+ await changeRows(host,[{tableId:org,recordId:'guild',values:{name:'归潮钟社'}}]);
+ await setBooks(host,['铸铃街']);
+ const view=await api.open(),before=await host.readDatabase();
+ assert.deepEqual(view.tables.filter(x=>x.native).map(x=>x.id).sort(),[...tables].sort());
+ const edits=[
+  {tableId:org,recordId:'guild',values:{duty:'修复沿岸旧钟'}},
+  {tableId:site,recordId:'furnace',values:{name:'熔炉间',base_function:'熔化旧钟片'},create:true},
+  {tableId:asset,recordId:'bell',values:{name:'手铃',material:'青铜'},create:true}
+ ];
+ for(const [tableId,recordId,key] of [[org,'guild','history'],[asset,'bell','usage'],[asset,'bell','identified_full_desc']]){
+  assert.ok(!view.tables.find(x=>x.id===tableId).fields.some(x=>x.key===key));
+  await assert.rejects(api.commit(portChange(view,[...edits,{tableId,recordId,values:{[key]:'OUT_OF_FORM'}}])),{code:'BOOK_ACCESS'});
+ }
+ assert.equal((await host.readDatabase()).revision,before.revision);
+ assert.equal((await api.read(site)).total,0);
+ const change=portChange(view,edits);
+ assert.equal((await api.commit(change)).revision,view.revision+1);
+ assert.equal((await api.commit(change)).replayed,true);
+ const db=await host.readDatabase();
+ for(const {tableId,recordId,values} of edits){
+  assert.deepEqual(db.state.schema[tableId],before.state.schema[tableId]);
+  assert.deepEqual(Object.keys(db.state.tables[tableId]),[recordId]);
+  for(const [k,v] of Object.entries(values))assert.equal(db.state.tables[tableId][recordId].values[k],v);
+ }
+ async function send(current){
+  await current.before('normal');
+  await current.entriesLoaded({globalLore:[],chatLore:[],personaLore:[],characterLore:[]});
+  const p=f.payload();await current.payloadReady(p);
+  await target.fetch('/api/backends/chat-completions/generate',{method:'POST',body:JSON.stringify(p)});
+  const sent=requests.at(-1);
+  assert.deepEqual(sent.messages,current.contextPreview().messages);
+  const messages=outbound(sent);
+  assert.equal(messages.length,1);
+  assert.doesNotMatch(messages[0].content,/OUT_OF_FORM|@macro|@package|tisya\.workshop/);
+  await current.event('GENERATION_STOPPED');
+  return messages[0].content;
+ }
+ const original=await send(host);
+ for(const word of ['归潮钟社','修复沿岸旧钟','熔炉间','熔化旧钟片','手铃','青铜'])assert.equal(original.split(word).length,2);
+ await changeRows(host,[{tableId:asset,recordId:'bell',values:{material:'黄铜'}}]);
+ assert.equal(await send(host),original.replace('青铜','黄铜'));
+ await changeRows(host,[{tableId:'M_ACCESS_RULES',recordId:'hide-material',values:{owner_table:asset,owner_row_uuid:'bell',
+  owner_field:'material',audience_kind:'public',permission:'read',decision:'deny',value_state:'known'}}]);
+ assert.equal((await api.read(asset,{query:'黄铜'})).total,0);
+ const redacted=await send(host);
+ assert.match(redacted,/手铃/);
+ assert.doesNotMatch(redacted,/黄铜|青铜/);
+ await setBooks(host,[]);
+ assert.equal((await api.open()).tables.length,0);
+ assert.equal((await host.readDatabase()).state.tables[asset].bell.values.material,'黄铜');
+ await changeRows(host,[{tableId:'M_ACCESS_RULES',recordId:'hide-material',remove:true}]);
+ await setBooks(host,['铸铃街']);
+ assert.equal((await api.read(asset)).rows[0].values.material,'黄铜');
+ const prior=await api.open();
+ ctx.chatId='other-foundry';ctx.chatMetadata={integrity:'second-foundry'};ctx.chat=[{is_user:true,mes:'看一眼手铃。'}];
+ const second=f.create();
+ await second.initialize();
+ await setBooks(second,['铸铃街']);
+ for(const id of tables)assert.equal((await second.bookTables.read(id)).total,0);
+ await assert.rejects(second.bookTables.commit(portChange(prior,edits)),{code:'BOOK_STALE'});
+ await second.bookTables.commit(portChange(await second.bookTables.open(),[
+  {tableId:asset,recordId:'bell',values:{name:'风铃',material:'瓷片'},create:true}
+ ]));
+ const other=await send(second);
+ assert.match(other,/风铃.*瓷片/);
+ assert.doesNotMatch(other,/归潮钟社|熔炉间|手铃|青铜|黄铜/);
+ assert.equal((await f.storage.get(f.story)).state.tables[asset].bell.values.material,'黄铜');
+});

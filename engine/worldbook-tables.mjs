@@ -1,7 +1,7 @@
 // Books own definitions. Matrix owns rows and the minimal storage contract
 // needed to replay them when the defining book is not mounted.
 import {decode,digest,fail,immutableValue,own} from './common.mjs';
-import {createNativeBookAccess} from './record-commands.mjs';
+import {createNativeBookAccess,nativeBookScalar} from './record-commands.mjs';
 import {readerFieldAllowed,readerTableAllowed} from './archive-reader.mjs';
 import {materialFieldAllowed} from './prompt-boundary.mjs';
 import {bindRecordFormat} from './record-formats.mjs';
@@ -158,7 +158,7 @@ export function resolveBookTables(state,program){
    const originals=sheet.fields.filter(f=>f.key===key);
    const spec=originals[0];
    if(originals.length!==1||spec.ref||spec.alias_of||!materialFieldAllowed(spec,sheet)||!readerFieldAllowed(key)||
-     !['NUMBER','ENUM','TEXT','LONG_TEXT'].includes(spec.type))incompatible();
+     !nativeBookScalar(spec.type))incompatible();
    const {type,label,minimum,maximum,required=false}=spec;
    const field={key,label,type,required,expression};
    if(type==='ENUM'){

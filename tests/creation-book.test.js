@@ -9,7 +9,7 @@ import {registerSheet,newDraft,confirmCore,selectForm,revise,review,archive,prob
 import {genesisForms,addGenesisBookForms} from '../engine/genesis-forms.mjs';
 import {builtinCreationBook,creationBook,creationPages,createCreationBooks} from '../engine/creation-book.mjs';
 import {compileWorldbooks} from '../engine/worldbook-runtime.mjs';
-import {planTableWrite,tablePage} from '../engine/worldbook-tables.mjs';
+import {assertNativeWrites,planTableWrite,tablePage} from '../engine/worldbook-tables.mjs';
 import {safeRuntimeInspection} from '../inspection-report.js';
 
 const secret='SECRET_AUTHOR_CANARY',tableId='DLC_LIGHTHOUSE';
@@ -74,7 +74,8 @@ test('foundation starters export a single editable dependency and never copy rec
  const {service,stored,calls}=setup(),names=new Set();
  const choices=service.presets.map(p=>p.id);
  assert.ok(Object.isFrozen(service.presets));
- for(const id of ['tisya.world','tisya.places','tisya.resources','tisya.rumors'])assert.ok(choices.includes(id));
+ for(const id of ['tisya.world','tisya.places','tisya.resources','tisya.rumors',
+  'tisya.workshop','tisya.organizations','tisya.facilities','tisya.assets'])assert.ok(choices.includes(id));
  for(const id of choices){
   const draft=service.preset(id),{name,book}=creationBook(draft);
   const prefix='@tisya/1\n@define 基础\n@package my.foundation.'+id.slice(6)+' ';
@@ -96,6 +97,46 @@ test('foundation starters export a single editable dependency and never copy rec
   assert.throws(()=>service.preset(id),{code:'GENESIS_BOOK_FORMAT'});
  assert.deepEqual(calls,[]);
  assert.equal(stored.size,0);
+});
+
+test('new foundation sheets retain manuscript row numbers and integer slots from creation to the live guard',async()=>{
+ const f=setup(),id='T_STATIC_FACILITIES';
+ const active=compileWorldbooks([source(creationBook(f.service.preset('tisya.workshop')).book)]);
+ const snap={contextKey:'synthetic',revision:1,state:{...state,tables:{},runtime:{}}};
+ const {tables:views}=tablePage(snap,active,'current');
+ const original=genesisForms(state).forms,{forms}=genesisForms(state,[],{},views);
+ assert.equal(forms.length,original.length);
+ for(const v of views){
+  const form=forms.find(x=>x.id===v.id);
+  assert.deepEqual(form.fields,original.find(x=>x.id===v.id).fields);
+  assert.deepEqual(form.bookBinding.keys,v.fields.map(f=>f.key));
+  assert.ok(v.fields.every(f=>form.fields.some(c=>c.key===f.key&&c.type===f.type)));
+ }
+ const d=manuscript(forms);
+ selectForm(d,id,1);
+ for(const [field,value] of [['name','熔炉间'],['staff_slots','0']]){
+  const key=id+'.'+field;
+  revise(d,key,value);review(d,key,'pass');
+ }
+ const edition=archive(d,[],true),index=edition.records.findIndex(r=>r.tableId===id);
+ f.db.read=async(tableId,options)=>tablePage(snap,active,'current',tableId,options);
+ f.db.commit=async request=>f.writes.push(request);
+ assert.equal(await f.service.write(edition,index,'forge',current,current),'written');
+ const expected={tableId:id,recordId:'forge',values:{name:'熔炉间',staff_slots:0},create:true};
+ assert.deepEqual(f.writes[0].changes,[expected]);
+ const plan=changes=>planTableWrite(active,changes,snap);
+ assert.deepEqual(plan([expected]),{schema:[],changes:[expected]});
+ const resolved=new Map(views.map(t=>[t.id,t]));
+ assertNativeWrites(snap,resolved,[expected]);
+ for(const n of [2.5,Number.MAX_SAFE_INTEGER+1,'2.5'])
+  assert.throws(()=>plan([{...expected,values:{staff_slots:n}}]),{code:'INTEGER_TYPE'});
+ const snapshot={...snap,state:{...snap.state,tables:{[id]:{forge:{
+  values:{name:'熔炉间',staff_slots:0},states:{name:'known',staff_slots:'known'},metadata:{staff_slots:{read_only:true}}
+ }}}}};
+ const [row]=tablePage(snapshot,active,'current',id).rows;
+ assert.equal(row.values.staff_slots,0);
+ assert.ok(row.readOnly.includes('staff_slots'));
+ assert.throws(()=>assertNativeWrites(snapshot,resolved,[{...expected,create:false}]),{code:'BOOK_ACCESS'});
 });
 
 test('one-click install validates before writing, verifies native data, replaces only the selected reference on upgrade',async()=>{

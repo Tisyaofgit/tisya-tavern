@@ -102,6 +102,9 @@ export function commandOptions(snapshot,table,recordId,{access}={}){
     return Object.freeze(select(snapshot,table,recordId,null,access).map(({option})=>option));
 }
 
+// Native views and their live authorization must agree on scalar types.
+export const nativeBookScalar=type=>['TEXT','LONG_TEXT','NUMBER','INTEGER','ENUM'].includes(type);
+
 // Bound to one dispatcher snapshot. The book selects columns, but only the
 // original Matrix declaration and the live row can grant access to them.
 export function createNativeBookAccess(snapshot){
@@ -129,7 +132,7 @@ export function createNativeBookAccess(snapshot){
         function column(key){
             const spec=fields.get(key),state=row.states?.[key];
             if(!spec||!validKey(key)||reserved.test(key)||!readerFieldAllowed(key)||
-                !['TEXT','LONG_TEXT','NUMBER','ENUM'].includes(spec.type)||spec.ref||
+                !nativeBookScalar(spec.type)||spec.ref||
                 spec.formula||spec.derivation||spec.derivation_ref||spec.derived||spec.merged_into||
                 spec.classification?.startsWith('derived')||
                 state==='derived'||own(row.formulas,key)||!access.fieldAllowed(table,id,key)||
