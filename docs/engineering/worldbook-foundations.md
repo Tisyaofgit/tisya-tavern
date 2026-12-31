@@ -1,8 +1,26 @@
 # 把图鉴原表接入玩法世界书
 
-2026-12-31 · CORE-04 · [重构分支 7a2546dc](https://github.com/Tisyaofgit/tisya-tavern/commit/7a2546dc1e4e16fa00cf1a10f230a11df6dfd906) · [类型与原子](worldbook-data.md) · [多册装配](worldbook-modules.md)
+2026-12-31 · CORE-04 · [第二批 b6acd428](https://github.com/Tisyaofgit/tisya-tavern/commit/b6acd428c3585c6d10e71d3e87067d344d96c274) · [首批 7a2546dc](https://github.com/Tisyaofgit/tisya-tavern/commit/7a2546dc1e4e16fa00cf1a10f230a11df6dfd906) · [类型与原子](worldbook-data.md) · [多册装配](worldbook-modules.md)
 
 **同一座渡口只存一次。** 如果图鉴里已经有渡口，就在玩法书中引用原记录。改了渡口的气味，原来的地点底档会读到新值。新增的“多少水位停渡”是这个玩法自己的规则，可以新建一张扩展表。两类表都由工作区总调度器读写。
+
+先看[母版和产品差异](master-forms.md)与[工作区表清单](table-map.md)。两套组合册可独立选用。图鉴保管实际记录。
+
+## 试用《铸铃街》
+
+在临时故事中下载 [bellfoundry.worldbook.json](bellfoundry.worldbook.json)，打开「写卡台 → 玩法世界书 → 载入纯玩法书」，点「装入当前故事」。再到「图鉴 → 玩法表单」建立下面三条记录。可以先填一条试读。样书的三段见闻各自取材，某条缺档不会拖累其他两条。
+
+| 原表 | 记录标识 | 试填内容 |
+| --- | --- | --- |
+| 组织势力 | `guild` | 名称填“归潮钟社”，职责填“修复沿岸旧钟” |
+| 设施建筑模板 | `furnace` | 名称填“熔炉间”，基础功能填“熔化旧钟片”。人员槽位可以填 0 |
+| 物品技能配方 | `bell` | 名称填“手铃”，材质填“青铜” |
+
+1. 发一句「我去看那只铃」，在请求预览中找“青铜”。样书演示基础简表的取材，每轮都会尝试读取，正式使用前可自行加触发条件。
+2. 在原图鉴里把材质改为“黄铜”。再看玩法表单和下一次预览，两处都应读到新值。撤下并重装，原记录依然在。
+3. 换一份独立空档，只在物品表用同一标识 `bell` 建“风铃”，材质填“瓷片”。本书只会给出风铃的外观。切回原故事，仍是黄铜手铃。
+
+外观简表会显示允许读取的名称。若谜底藏在真名中，先用合适的显示名或权限设置。用途、鉴定后的完整描述、配方、持有者与库存都没有选入这份简表。其他来源各按自己的可见性取材。
 
 ## 用《潮线》试一回
 
@@ -30,7 +48,7 @@
 
 ## 自己起稿
 
-在「写卡台 → 玩法世界书 → 内置基础书」选择一项，点「引用所选基础书起稿」。原生三册可以单独用，也可以一次引用组合册。起稿只生成版本和依赖声明。默认没有触发条目，不会把原档记录写进源码或直接塞进消息。编写新的包时请更改草稿中的 `my.foundation.*` 包名。
+在「写卡台 → 玩法世界书 → 内置基础书」选择一项，点「引用所选基础书起稿」。六张简表各有单册，也可以任选组合册。原有的地点资源与流言组合保持原范围。起稿只生成版本和依赖声明。默认没有触发条目，不会把原档记录写进源码或直接塞进消息。编写新的包时请更改草稿中的 `my.foundation.*` 包名。
 
 | 内置包，当前均为 1.0.0 | 装入后可以使用的简表 | 记录归属 |
 | --- | --- | --- |
@@ -38,6 +56,10 @@
 | `tisya.resources` | 环境读数，6 栏 | `T_DYN_GLOBAL_GAUGES` |
 | `tisya.rumors` | 流言简报，4 栏 | `T_DYN_RUMORS` |
 | `tisya.world` | 上述三册和下方通用原子 | 按需装配，同一册只加载一次 |
+| `tisya.organizations` | 组织概览，7 栏 | `T_STATIC_ORGANIZATIONS` |
+| `tisya.facilities` | 设施概览，7 栏 | `T_STATIC_FACILITIES` |
+| `tisya.assets` | 物品技能外观，4 栏 | `T_STATIC_ITEMS_SKILLS` |
+| `tisya.workshop` | 组织、设施、物品技能三册与通用原子 | 按需装配，共同依赖只装一次 |
 | `tisya.base` | [名称、说明、数量、数值、启用](worldbook-data.md#定义表和原子字段) | 通用字段定义，在依赖中引用 |
 
 举例说，若只要读水位，使用如下定义和条目。两段各放一个条目。更换记录标识即可指向别处的水尺。
@@ -65,6 +87,9 @@
 | 地点速写 | `name`、`macro_region`、`openness`、`visual_atmosphere`、`background_sound`、`smell`、`light`、`sight_blocking`、`effective_range`、`common_crowds`、`common_clothing`、`fixed_layout`、`facilities`、`facility_uses` |
 | 环境读数 | `name`、`value`、`minimum`、`maximum`、`resource_source`、`resource_sink` |
 | 流言简报 | `name`、`content`、`spread_scope`、`confirmation_status` |
+| 组织概览 | `name`、`full_name`、`org_type`、`doctrine`、`duty`、`activity_scope`、`purpose` |
+| 设施概览 | `name`、`base_function`、`space_requirement`、`staff_slots`、`maintenance_funds`、`maintenance_energy`、`maintenance_staff` |
+| 物品技能外观 | `name`、`shape`、`material`、`unidentified_sensory_desc` |
 
 ## 写入和撤权
 
@@ -81,8 +106,8 @@
 
 [工作区接口](worldbook-data.md#开发接入)仍使用 `bookTables.open/read/commit`。原生表项带 `native:true` 和 `format`，每条记录的 `readOnly` 列出当前不可修改的键。诊断中 `nativeForms` 是内置简表数，`builtins` 是实际引用的内置包数，`tables` 统计新增扩展表。诊断不保存书名、标识或栏值。
 
-本批覆盖地点、资源、流言三张原表的可读写简表。其他业务继续使用原有入口。以后逐组核对原表标识、字段授权、派生项、分支回放和原入口，再接入新册。
+两批覆盖地点、资源、流言、组织、设施和物品技能六张原表的 42 个栏位。其他业务继续使用原有入口。以后逐组核对原表标识、字段授权、派生项、分支回放和原入口，再接入新册。
 
 ## 验证范围
 
-用本页的 JSON 文件经过模拟宿主、临时 IndexedDB 和请求拦截验过 39/40、40/40、40/41 三次比较。水尺片段另测未填、零和负数。预览与模拟出站一致。也核对了没有访问权的记录、同前缀长标识、空栏二次编辑、旧页失效、混合写入失败、同操作重试、冷重开、卸下重装和分支回放。发布前的完整范围见[验收记录](backlog.md#core-04)。真实酒馆、外部模型和 Android 尚待复验。
+《铸铃街》以模拟请求核对了原档修改、写入失败回滚、操作重试、装卸、字段授权与同标识跨档。设施槽位另核整数、0 和只读保护。《潮线》经过模拟宿主、临时 IndexedDB 和请求拦截验过 39/40、40/40、40/41 三次比较。水尺片段另测未填、零和负数。预览与模拟出站一致。也核对了没有访问权的记录、同前缀长标识、空栏二次编辑、旧页失效、混合写入失败、同操作重试、冷重开、卸下重装和分支回放。发布前的完整范围见[验收记录](backlog.md#core-04)。真实酒馆、外部模型和 Android 尚待复验。
