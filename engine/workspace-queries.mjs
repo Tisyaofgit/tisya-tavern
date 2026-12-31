@@ -1,14 +1,14 @@
 import {oncePerKey,createServiceQueue} from './service-batch.mjs'
 import {serviceProvider,serviceIndex} from './service-registry.mjs'
-import {serviceData} from './service-tools.mjs'
+import {serviceData,createServiceScope,computeServiceTool} from './service-tools.mjs'
 import {workContract} from './parameter-registry.mjs'
 const {check,plain,name,list}=workContract
 
 // Bind once for a trusted display scope. Give each consumer only bind(owner).
 // A read borrows one verified Matrix selector, never a persistent second view.
 export function createWorkspaceQueries({
- select,current,permit,bindings={},tools={},signal,limit=4,capacity=128,retainAll=false,timeoutMs=10000
-},projectCell=null){
+ select,current,permit,bindings={},tools={},signal,limit=4,capacity=128,retainAll=false,timeoutMs=10000,flights
+},projectCell=null,scope=createServiceScope(capacity)){
  const definition=ok=>check(ok,'DISPATCH_DEFINITION')
  const stale='DISPATCH_STALE',failed='DISPATCH_FAILED'
  const fault=code=>Object.assign(Error(code),{code})
@@ -29,7 +29,7 @@ export function createWorkspaceQueries({
  const directory=serviceIndex(tools)
  for(const [key,spec]of Object.entries(tools))providers.set(key,directory?spec:serviceProvider(key,spec))
  let epoch=0,closed=false,fields=0
- const service=createServiceQueue({limit,capacity,retainAll,timeoutMs,
+ const service=createServiceQueue({limit,capacity,retainAll,timeoutMs,flights,directory,
   select:borrow=>select(snapshot=>borrow(resolver(snapshot)))})
  function live(){
   try{return !closed&&!signal?.aborted&&current()===true}catch{return false}
@@ -104,7 +104,7 @@ export function createWorkspaceQueries({
   check(valid(),stale)
   const {compute,validate}=providers.get(key)
   const value=await service.call(id,async cancel=>{
-   const computed=await compute(data,cancel)
+   const computed=await computeServiceTool(compute,data,cancel,scope)
    if(cancel.aborted)return
    const result=canonical(computed,failed)
    check(validate(result)===true,failed)
@@ -116,6 +116,7 @@ export function createWorkspaceQueries({
  function reset(){
   epoch++
   service.reset()
+  scope.clear()
  }
  function close(){
   closed=true
@@ -129,5 +130,5 @@ export function createWorkspaceQueries({
  }
  if(signal?.aborted)close()
  else signal?.addEventListener('abort',close,{once:true})
- return Object.freeze({bind,reset,close,report:()=>({...service.report(),fields})})
+ return Object.freeze({bind,reset,close,advance:service.advance,report:()=>({...service.report(),...scope.report(),fields})})
 }

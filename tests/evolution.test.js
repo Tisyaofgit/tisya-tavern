@@ -201,3 +201,26 @@ test('conflicting slots, unsafe output aliases, inaccessible sources and malform
  bad(gain,{id:'fake',owner:'WORLD',field:'tick',event:'later'})
  assert.equal(invoked,0)
 })
+
+test('256 independent clocks retain every cursor and effect while sharing 16 distinct operand frames',async()=>{
+ const state={now:16},reports=[]
+ const slots=Array.from({length:256},(_,i)=>{
+  const field='meter'+i,cursor='last'+i
+  state[field]=state[cursor]=0
+  return {id:'slot'+i,owner:'WORLD',field,clock:{at:'now',cursor},steps:[{op:'add',value:'1'}]}
+ })
+ const f=fixture(slots,state,{diagnose:row=>reports.push(row)})
+ const result=await f.run({intentRef:'catch-up'})
+ const [r]=reports
+ assert.deepEqual([r.graphs,r.evaluated,r.evaluationHits,r.started,r.fields,f.commits.length],[1,16,4080,256,512,1])
+ for(const {field,clock} of slots){
+  assert.equal(result.changes[field],16)
+  assert.equal(result.changes[clock.cursor],16)
+ }
+ f.state.now++
+ f.state.meter0=99
+ await f.run({intentRef:'next'})
+ assert.equal(f.state.meter0,100)
+ assert.equal(f.state.meter1,17)
+ assert.deepEqual([reports[1].evaluated,reports[1].evaluationHits],[2,254])
+})

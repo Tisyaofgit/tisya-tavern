@@ -140,3 +140,44 @@ test('canonical declarations reject executable properties and hidden keys before
  }
  assert.equal(reads,0)
 })
+
+test('the compiled formula survives data changes only within a live scope, absent inputs are cleared',async()=>{
+ const {pipeline,left}=service()
+ const add=(rate,extra)=>left.call('calculate',{base:'amount',steps:[{op:'add',macro:'rate'}],values:{amount:2,rate,extra}})
+ assert.equal(await add(1,'a'),3)
+ assert.equal(await add(2,'b'),4)
+ assert.equal(await add(null,'c'),null)
+ assert.equal(await add(1,'different, unreferenced'),3)
+ assert.equal(await add(0,'d'),2)
+ const stats=pipeline.report()
+ assert.deepEqual([stats.plans,stats.planHits,stats.graphs,stats.evaluated,stats.evaluationHits],[1,4,1,4,1])
+ pipeline.reset()
+ assert.equal(await add(1,'a'),3)
+ assert.equal(pipeline.report().graphs,2)
+ assert.equal(pipeline.report().evaluated,5)
+ pipeline.close()
+})
+
+test('advancing a wave keeps only bounded, pure results and always checks current permission',async()=>{
+ let allowed=true
+ const queue=createWorkspaceQueries({tools:createServiceTools(),select:()=>assert.fail(),
+  current:()=>true,permit:()=>allowed,capacity:2,retainAll:true})
+ const view=queue.bind('MAP')
+ const call=base=>view.call('calculate',{base})
+ assert.equal(await call(1),1)
+ assert.equal(await call(2),2)
+ await assert.rejects(call(3),{code:'DISPATCH_BUSY'})
+ queue.advance()
+ assert.equal(await call(1),1)
+ assert.equal(await call(3),3)
+ assert.equal(queue.report().retained,2)
+ assert.equal(queue.report().started,3)
+ assert.equal(queue.report().reused,1)
+ queue.advance()
+ allowed=false
+ await assert.rejects(call(1),{code:'DISPATCH_DENIED'})
+ allowed=true
+ assert.equal(await call(2),2)
+ assert.equal(queue.report().started,4)
+ queue.close()
+})

@@ -5,6 +5,8 @@ import {initializeState,materials} from '../engine/materials.mjs';
 import {Runtime} from '../engine/runtime.mjs';
 import {parseReply} from '../engine/reply.mjs';
 import {recallNarrativePassages} from '../engine/narrative-recall.mjs';
+import {prepareReviewHistory,prepareReviewHistoryAsync} from '../engine/review-history.mjs';
+import {sha256} from '../engine/common.mjs';
 import {createRecallRanker} from '../engine/recall-ranking.mjs';
 import {taskSlots,slotText} from '../tables/slots.js';
 import {historySendFixture} from './fixtures/history-send.mjs';
@@ -136,6 +138,45 @@ test('auxiliary slots preserve explicitly named external source and selected tem
  assert.match(slotText('evidence',slots.evidence),/档案 A/);
  assert.equal(slots.genesis,'所选引导');
  assert.equal(slots.source.template,undefined);
+});
+
+test('history coverage and recall share one evidence index per snapshot without sharing review grants',async()=>{
+ const e=new Runtime(initializeState(catalog,{branch_ref:'main'}));
+ const reply='<reply><body>1 旧渡口的暗号。\n\n2 不可见的私话。\n\n3 末班船起航。</body><cells/><archive/></reply>';
+ const key='main/old@1',selected='改写后的原文',source={...parseReply(reply,'old',1),branch:'main',host_message_sha256:sha256(reply)};
+ e.data.runtime.sources[key]=source;
+ e.data.runtime.archive_queue.push({status:'formal',source_key:key});
+ const archives=['01','02','03'].map((id,i)=>{
+  e.newRecord('T_DYN_EVENTS',{title:'交接',short_code:id,time_original_text:i?'雪夜':'白昼',lock_level:i===2?'L2':'L1'},id);
+  const metadata=e.record('T_DYN_EVENTS',id).metadata;
+  metadata.archive_source={source_key:key,entry_id:'old',revision:1,body_sha256:source.body_sha256,paragraphs:i===2?['P2']:['P3','P1','P3']};
+  return {id,text:'归档'+id,metadata};
+ });
+ const messages=[{uid:'old',role:'assistant',text:selected},{uid:'head',role:'assistant',text:'灯亮。'},{uid:'now',role:'user',text:'雪夜发生了什么？'}];
+ let scans=0,indexes=0,proofs=0;
+ const fragments=source.fragments;
+ Object.defineProperty(source,'fragments',{get(){indexes++;return fragments;}});
+ const edit={uid:'old',reply,get sourceHash(){proofs++;return sha256(selected);}};
+ const decisions=new Proxy({edit},{ownKeys(target){scans++;return Reflect.ownKeys(target);}});
+ const bundle={state:e.data,turn_review:{decisions}};
+ const read=fn=>fn(bundle,messages,'room',2,{archives:archives.slice(0,2)});
+ const result=read(prepareReviewHistory);
+ assert.deepEqual([scans,indexes],[1,1]);
+ assert.deepEqual(result.archiveUnits[0].coverage.map(link=>link.quote),['旧渡口的暗号。','末班船起航。']);
+ assert.deepEqual(result.recallTrace.picked.map(hit=>hit.number),[1,3]);
+ assert.match(result.memoryExcerpt,/e02\[雪夜\]/);
+ assert.doesNotMatch(result.memoryExcerpt,/不可见|e01|e03/);
+ assert.deepEqual(await read(prepareReviewHistoryAsync),result);
+ assert.deepEqual([scans,indexes],[2,2]);
+ assert.equal(proofs,4,'one coverage test and one recall proof per projection');
+ // The selected message alone establishes coverage. A different archived
+ // reply still needs its own matching review before it can be recalled.
+ decisions.edit={uid:'old',reply:selected,sourceHash:sha256(selected)};
+ decisions.inactive={...edit,active:false};
+ const changed=read(prepareReviewHistory);
+ assert.equal(changed.archiveUnits[0].coverage.length,2);
+ assert.equal(changed.memoryExcerpt,'');
+ assert.deepEqual([scans,indexes],[3,3]);
 });
 
 test('local vectors recover a reworded cue, still require formal, visible, byte-verified evidence',()=>{

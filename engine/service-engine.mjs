@@ -1,8 +1,8 @@
 import {serviceIndex,workForms} from './service-registry.mjs'
 import {Timeline} from './timeline.mjs'
 import {createWorkspaceQueries} from './workspace-queries.mjs'
-import {oncePerKey,createBatchWindow,pickFields as pick} from './service-batch.mjs'
-import {createServiceTools,serviceData} from './service-tools.mjs'
+import {appendIndex,createSerialQueue,createBatchWindow,pickFields as pick} from './service-batch.mjs'
+import {createServiceTools,serviceData,createServiceScope} from './service-tools.mjs'
 import {immutableValue} from './common.mjs'
 import {registerWorkParameters,workContract} from './parameter-registry.mjs'
 
@@ -25,7 +25,7 @@ function readyQueue(table,edges){
   left.set(t.id,deps.length)
   for(const id of deps){
    check(table.has(id),'WORK_MISSING')
-   oncePerKey(children,id,()=>[]).push(t)
+   appendIndex(children,id,t)
   }
  }
  return {
@@ -160,21 +160,21 @@ export function canonicalUses(tasks,directory){
  return tasks.map(t=>{
   if(!t?.uses)return t
   check(Array.isArray(t.uses))
+  if(t.uses.every(key=>name(key)&&directory.api.describe(key)?.id===key)&&new Set(t.uses).size===t.uses.length)return t
   const uses=t.uses.map(key=>directory.resolve(key))
   check(uses.every(Boolean),'WORK_TOOL')
   return {...t,uses:[...new Set(uses)]}
  })
 }
 
-export function createServiceEngine({parameters,tasks,open,limit=4,signal,diagnose=()=>{},tools,permit=()=>true,timeoutMs=10000}){
- check([open,diagnose,permit].every(f=>typeof f==='function')&&Number.isSafeInteger(limit)&&limit>0)
+export function createServiceEngine({parameters,tasks,open,limit=4,signal,diagnose=()=>{},tools,permit=()=>true,timeoutMs=10000,enqueue=createSerialQueue().enqueue}){
+ check([open,diagnose,permit,enqueue].every(f=>typeof f==='function')&&Number.isSafeInteger(limit)&&limit>0)
  const registry=registerWorkParameters(parameters)
  const providers=createServiceTools(tools)
  const directory=serviceIndex(providers)
  const graph=compile(canonicalUses(tasks,directory),registry)
  for(const key of graph.uses)check(Object.hasOwn(providers,key),'WORK_TOOL')
  const inflight=new Map()
- let tail=Promise.resolve()
  async function execute(request,authorized){
   const {intentRef,input,targets,merged}=request
   const {order,keys,writers,ready,outputFor}=graph.select(targets)
@@ -184,9 +184,17 @@ export function createServiceEngine({parameters,tasks,open,limit=4,signal,diagno
   const counts={started:0,skipped:0,unknown:0,peak:0,proposals:0,fields:0,records:0,
    waves:0,merged,calls:0,computed:0,shared:0,timeouts:0}
   function report(stage){
-   try{Promise.resolve(diagnose({stage,...counts})).catch(()=>{})}catch{/* diagnostics cannot decide persistence */}
+   if(service){
+    const stats=service.report()
+    counts.calls=stats.requests
+    counts.computed=stats.started
+    counts.shared=stats.joined+stats.reused
+    counts.timeouts=stats.timedOut
+   }
+   try{Promise.resolve(diagnose({stage,...counts,...scope.report()})).catch(()=>{})}catch{/* diagnostics cannot decide persistence */}
   }
-  let stage='open',stop
+  const scope=createServiceScope()
+  let stage='open',stop,service
   try{
    guard()
    const cancelled=new Promise((_,reject)=>{
@@ -238,7 +246,7 @@ export function createServiceEngine({parameters,tasks,open,limit=4,signal,diagno
     while(queue.size)wave.push(queue.take())
     counts.waves++
     const staged=new Map()
-    let index=0,active=0,service,live=true
+    let index=0,active=0,live=true
     async function worker(){
      while(live&&index<wave.length){
       const t=wave[index++]
@@ -260,12 +268,16 @@ export function createServiceEngine({parameters,tasks,open,limit=4,signal,diagno
        check(live&&running&&t.uses.includes(key),'WORK_TOOL')
        guard(t)
        service??=createWorkspaceQueries({
-        select:()=>{throw Error('WORK_TOOL')},current:()=>live&&!jobSignal.aborted,
+        select:()=>{throw Error('WORK_TOOL')},current:()=>!jobSignal.aborted,
         permit,tools:providers,limit:Math.min(128,limit),capacity:4096,retainAll:true,timeoutMs,signal:jobSignal
-       })
+       },null,scope)
        return service.bind(t.owner).call(key,data)
       }
-      const context=Object.freeze({input,values,upstream,signal:jobSignal,call})
+      function evaluate(plan,frame){
+       check(live&&running&&!jobSignal.aborted,'WORK_CANCELLED')
+       return scope.evaluate(plan,frame)
+      }
+      const context=Object.freeze({input,values,upstream,signal:jobSignal,call,evaluate})
       counts.started++
       counts.peak=Math.max(counts.peak,++active)
       try{
@@ -280,14 +292,7 @@ export function createServiceEngine({parameters,tasks,open,limit=4,signal,diagno
      guard()
     }finally{
      live=false
-     if(service){
-      const stats=service.report()
-      counts.calls+=stats.requests
-      counts.computed+=stats.started
-      counts.shared+=stats.joined+stats.reused
-      counts.timeouts+=stats.timedOut
-      service.close()
-     }
+     service?.advance()
     }
     batch.verifyRelease?.()
     for(const t of wave){
@@ -332,6 +337,8 @@ export function createServiceEngine({parameters,tasks,open,limit=4,signal,diagno
    report(stage+'-failed')
    throw error
   }finally{
+   if(service)service.close()
+   else scope.clear()
    if(stop)jobSignal.removeEventListener('abort',stop)
   }
  }
@@ -366,9 +373,7 @@ export function createServiceEngine({parameters,tasks,open,limit=4,signal,diagno
   else if(batch.targets)for(const id of targets)batch.targets.add(id)
   if(!old){
    Object.assign(batch,{key,input:args,intentRef})
-   const promise=tail.then(()=>execute(batch,authorized))
-   tail=promise.then(()=>{},()=>{})
-   batch.promise=promise
+   batch.promise=enqueue(()=>execute(batch,authorized))
    inflight.set(intentRef,batch)
   }
   try{

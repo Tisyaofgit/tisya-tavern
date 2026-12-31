@@ -15,6 +15,25 @@ test('parameter registry validates every canonical definition and projects the o
  const state=initializeState(catalog());assert.equal(state.definition_meta.parameter_definitions.length,keys.length);assert.equal(state.schema.T_SYS_MEDIA_ASSETS.fields.some(field=>field.key==='scene_description'),true);
 });
 
+test('initialization validates one final catalog without changing table order or healing a dangling binding',()=>{
+ const source=extendMatrixCatalog(catalog()),definitions=source.parameter_definitions;
+ let scans=0;
+ Object.defineProperty(definitions,Symbol.iterator,{value:function*(){
+  scans++;
+  yield* Array.prototype.values.call(this);
+ }});
+ const state=initializeState(source);
+ assert.equal(scans,1);
+ assert.deepEqual(Object.keys(state.schema),source.tables.map(t=>t.id));
+ assert.deepEqual(Object.values(state.schema),source.tables);
+ assert.deepEqual(state.definition_meta.parameter_bindings,source.parameter_bindings);
+ const table_id='T_CHAR_DOSSIER',key='character_tag_ids';
+ const broken=registerCatalogParameters(source,[{table_id,field:{key,type:'LONG_TEXT'}}]);
+ const table=broken.tables.find(t=>t.id===table_id);
+ table.fields=table.fields.filter(f=>f.key!==key);
+ assert.throws(()=>initializeState(broken),{code:'MISSING_PARAMETER_FIELD'});
+});
+
 test('parameter registry fails closed on duplicate keys, bindings, coordinates and broken schema references',()=>{
  const base=extendMatrixCatalog(catalog());
  for(const [name,mutate,pattern]of [

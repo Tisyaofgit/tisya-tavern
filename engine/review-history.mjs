@@ -6,7 +6,8 @@ import {historyArchives} from './materials.mjs';
 import {Runtime} from './runtime.mjs';
 import {historyMessages} from './review-workflow.mjs';
 import {projectHistoryLayers,versionEvidence,selectedMessages} from './history-layers.mjs';
-import {recallNarrativePassages} from './narrative-recall.mjs';
+import {createHistoryEvidence} from './narrative-recall.mjs';
+import {oncePerKey} from './service-batch.mjs';
 import {hasToolMetadata} from '../config/tool-history.js';
 import {appendDeliveryMaterial} from '../communication.js';
 
@@ -60,16 +61,12 @@ export async function prepareReviewHistoryAsync(bundle,input,scope,count,{global
 }
 function assembleHistory(bundle,messages,scope,count,recall,archives,headView,hashValue,rows=historyMessages(messages,scope),globalState){
  const map=new Map(rows.map(m=>[m.id,m])),proofs=new Map();
- const decisions=Object.values(bundle.turn_review?.decisions??{});
+ const evidence=createHistoryEvidence(bundle.turn_review?.decisions);
  function proofFor(m){
-  let proof=proofs.get(m);
-  if(!proof){
-   let hash;
-   const matchesHash=expected=>expected===(hash??=sha256(m.text));
-   proof={version:hashValue(versionEvidence(m)),matchesHash,exact:decisions.some(d=>d.uid===m.id&&d.active!==false&&(d.reply===m.text||matchesHash(d.sourceHash)))};
-   proofs.set(m,proof);
-  }
-  return proof;
+  return oncePerKey(proofs,m,()=>{
+   const matchesHash=expected=>expected===evidence.hash(m.text);
+   return {version:hashValue(versionEvidence(m)),matchesHash,exact:evidence.decisionsFor(m.id).some(d=>d.reply===m.text||matchesHash(d.sourceHash))};
+  });
  }
  const units=archives.map(({id,text,metadata})=>{
   const h=metadata.history_field,a=metadata.archive_source,m=map.get(h?.source.messageId??a?.entry_id);
@@ -80,14 +77,14 @@ function assembleHistory(bundle,messages,scope,count,recall,archives,headView,ha
    const {version,exact,matchesHash}=proofFor(m);
    unit.source={messageId:m.id,version};
    const same=saved.reply_raw===m.text||matchesHash(saved.host_message_sha256);
-   if(same||exact){const quotes=(saved.fragments??[]).filter(f=>(a.paragraphs??[]).includes(f.paragraph_id)).map(f=>f.chunk_text??f.text??f.content??f.raw_block);unit.coverage=quotes.map(quote=>({messageId:m.id,version,quote,block:'body',reviewed:true}));}
+   if(same||exact){const quotes=evidence.fragments(saved,a.paragraphs).map(f=>f.chunk_text??f.text??f.content??f.raw_block);unit.coverage=quotes.map(quote=>({messageId:m.id,version,quote,block:'body',reviewed:true}));}
   }}
   return unit;
  });
  const result=projectHistoryLayers({messages:rows,archives:units,scope,historyCount:count,headView},hashValue);
  const headAudit=result.audit.find(x=>x.id===headView?.id&&x.code);
  const recallTrace={enabled:recall,candidates:0,picked:[]};
- const memoryExcerpt=recall?recallNarrativePassages(bundle.state,bundle.state.runtime.scope??{},result,rows,bundle.turn_review?.decisions,{globalState,trace:recallTrace}):'';
+ const memoryExcerpt=recall?evidence.recall(bundle.state,bundle.state.runtime.scope??{},result,rows,{globalState,trace:recallTrace}):'';
  if(memoryExcerpt)result.layers.historyRecord=appendXmlSection(result.layers.historyRecord,'history_record',memoryExcerpt,{escaped:true});
  return {...result,headSignature:headView?.signature,headCode:headAudit?.code??null,headIssue:headAudit?.issue??null,memoryExcerpt,recallTrace,text:Object.values(result.layers).filter(Boolean).join('\n\n'),messages,signature:hashValue(messages)};
 }

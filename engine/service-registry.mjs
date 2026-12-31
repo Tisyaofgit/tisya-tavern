@@ -21,6 +21,7 @@ export const serviceFields=immutableValue([
  ['names','查询名','text[]'],['mode','模式','enum'],['domain','作用域','key'],['history','历史范围','key'],
  ['at','定位点','number | key'],['within','限定范围','key'],['catalog','表结构','catalog'],
  ['registrations','登记项','registration[]'],['keys','查询键','key[]'],['slots','槽位','slot[]'],
+ ['trigger','触发来源','trigger'],['clocks','推进时钟','key[]'],
  ['event','事件','text'],['clock','时钟','clock'],['cursor','结算游标','key'],['every','步长','integer'],
  ['limit','单次上限','integer'],['level','等级字段','key'],['thresholds','门槛','threshold[]'],
  ['active','当前激活','key'],['acquired','已经获得','key'],['priority','优先级','integer',['优先度']],
@@ -37,15 +38,18 @@ export function serviceForm(id,label,required,optional=[]){
  return immutableValue({id,label,fields,required})
 }
 export const orderFields=Object.freeze(['priority','speed','match','order'])
+export const slotOptions=Object.freeze(['event','clock','needs','steps','when','min','max','level','thresholds',...orderFields])
 const taskOptions=['needs','reads','writes','initial','gives','when','settles','required','uses',...orderFields]
 export const workForms=Object.freeze({
  parameter:serviceForm('work.parameter','公共参数',['id','label','type'],['aliases']),
  binding:serviceForm('work.binding','参数引用与归属',['ref','owner'],['readers','writers']),
- module:serviceForm('work.module','模块',['id','tasks'],['params','tools']),
+ module:serviceForm('work.module','模块',['id'],['params','tools','tasks','slots']),
+ slot:serviceForm('work.slot','模块演化槽',['id','field'],['each',...slotOptions]),
  iteration:serviceForm('work.iteration','模块任务',['id','run'],['each',...taskOptions]),
  task:serviceForm('work.task','服务任务',['id','owner','run'],
   taskOptions),
- request:serviceForm('work.request','执行申请',['intentRef'],['input','targets']),
+ request:serviceForm('work.request','执行申请',['intentRef'],['input','targets','trigger']),
+ trigger:serviceForm('work.trigger','演化触发',[],['event','clocks']),
  formula:serviceForm('work.formula','公式',['base'],['steps']),
  step:serviceForm('work.step','算式步骤',['op'],['value','macro','when']),
  logic:serviceForm('work.logic','组合判断',[],['all','any']),
@@ -60,7 +64,8 @@ function vocabulary(rows){
   check(name(id)&&Array.isArray(aliases)&&aliases.every(a=>typeof a==='string'))
   return {id,label,aliases:[id,...aliases]}
  })})
- return key=>index.resolve(key).id??null
+ const ids=new Set(rows.map(row=>row.id))
+ return key=>ids.has(key)?key:index.resolve(key).id??null
 }
 const builtinField=vocabulary(serviceFields)
 export function normalizeFields(form,source,resolve=builtinField){

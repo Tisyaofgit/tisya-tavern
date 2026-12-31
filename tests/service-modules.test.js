@@ -4,6 +4,9 @@ import {createServiceTools} from '../engine/service-tools.mjs'
 import {serviceIndex} from '../engine/service-registry.mjs'
 import {compileServiceModules} from '../engine/service-modules.mjs'
 import {createServiceEngine} from '../engine/service-engine.mjs'
+import {compileEvolution} from '../engine/evolution.mjs'
+import {compileTerms} from '../engine/parameter-registry.mjs'
+import {fixture as matrixFixture} from './workspace-fixture.mjs'
 
 const directory=serviceIndex(createServiceTools())
 const compile=modules=>compileServiceModules(modules,directory)
@@ -171,6 +174,99 @@ test('invalid definitions reject oversize input, ambiguous names and undeclared 
  let accessed=0
  assert.throws(()=>compile([module([{...row,get run(){accessed++;return noop}}])]))
  assert.equal(accessed,0)
+})
+
+test('module slots pair clocks and thresholds by item, then join tasks across scopes in one transaction',async()=>{
+ const pair=suffix=>({east:'east'+suffix,west:'west'+suffix})
+ const bindings={power:pair('Qty'),mark:pair('Mark'),rank:pair('Rank'),online:pair('On'),seen:pair('Seen'),
+  t:'time',gain:'rate',capacity:'cap',floor:'zero'}
+ const slot={标识:'charge',循环目标:each,绑定字段:'power',前置任务:['advance'],
+  时钟:{定位点:'t',结算游标:'mark',步长:2},等级字段:'rank',门槛:[{定位点:6,当前激活:'online',已经获得:'seen'}],
+  条件:{全部成立:[{参数引用:'power',比较符:'lt',比较值引用:'capacity'}]},
+  运算步骤:[{运算符:'add',参数引用:'gain',条件:{参数引用:'t',比较符:'gte',字面量:'2'}}],
+  下限:{参数引用:'floor'},上限:{基值:'capacity',运算步骤:[{运算符:'subtract',参数引用:'gain'}]}}
+ const rows={标识:'MAP',模块参数:bindings,槽位:[slot]}
+ const check={id:'VIEW',tasks:[{id:'report',each,needs:['MAP.charge'],run:({upstream})=>{
+  assert.deepEqual(upstream,{'MAP.charge':null});return {}
+ }}]}
+ const compileRows=()=>compileServiceModules([check,rows],directory,['advance','finish'])
+ const p=compileRows()
+ assert.deepEqual(p.groups.get('MAP.charge'),['MAP.charge.east','MAP.charge.west'])
+ assert.deepEqual(p.tasks[1].needs,['MAP.charge.west'])
+ assert.deepEqual(p.resolveNeeds(['VIEW.report','VIEW.report.east']),['VIEW.report.east','VIEW.report.west'])
+ assert.deepEqual(p.slots[1].thresholds,[{at:6,active:'westOn',acquired:'westSeen'}])
+ assert.ok([p.slots,p.slots[0],p.slots[0].clock,p.slots[0].steps[0].when].every(Object.isFrozen))
+ slot.循环目标=['east','west']
+ assert.equal(p.signature,compileRows().signature)
+ slot.绑定字段='mark'
+ const state={time:0,rate:3,cap:10,zero:0,eastQty:2,westQty:1,eastMark:0,westMark:2,
+  eastRank:0,westRank:0,eastOn:false,westOn:false,eastSeen:false,westSeen:false}
+ const parameters=Object.fromEntries(Object.entries(state).map(([k,v])=>[k,{owner:'MAP',check:x=>typeof x===typeof v}]))
+ const advance={id:'advance',owner:'MAP',writes:['time'],run:()=>({changes:{time:4}})}
+ const finish={id:'finish',owner:'MAP',needs:p.resolveNeeds(['VIEW.report']),run:()=>({})}
+ let commits=0,report
+ const run=createServiceEngine({tasks:[finish,...p.tasks,...compileEvolution({slots:p.slots}).tasks,advance],parameters,
+  diagnose:r=>report=r,open:()=>({values:state,commit:({changes})=>{commits++;return changes}})})
+ const result=await run({intentRef:'day1',targets:['finish']})
+ assert.deepEqual(result,{time:4,eastQty:7,westQty:4,eastMark:4,westMark:4,eastRank:1,eastOn:true,eastSeen:true})
+ assert.deepEqual([report.started,report.waves,commits],[6,4,1])
+})
+
+test('Matrix joins standalone tasks and a module slot group using localized terms in a single commit',async()=>{
+ const {host,storage,owner}=await matrixFixture()
+ const start=await storage.stat(owner)
+ const permit=()=>true,current=()=>true
+ const terms=compileTerms({permit,current,entries:[{id:'east',label:'东侧储备'},{id:'west',label:'西侧储备'}]})
+ const quantity={owner:'MAP',check:Number.isSafeInteger}
+ const cell=field=>({tableId:'T',recordId:'a',field})
+ let visits=0
+ const program=host.openServices({id:'cells',version:'1',permit,current,terms,
+  parameters:{east:quantity,west:quantity},bindings:{east:cell('left'),west:cell('right')},
+  tasks:[
+   {id:'seed',owner:'MAP',reads:['东侧储备'],writes:['东侧储备'],run:({values})=>{
+    visits++
+    return {changes:{东侧储备:values.东侧储备+1}}
+   }},
+   {id:'finish',owner:'MAP',needs:['MAP.grow'],reads:['东侧储备','西侧储备'],run:({values})=>{
+    visits++
+    assert.deepEqual(values,{东侧储备:14,西侧储备:13})
+    return {}
+   }}
+  ],
+  modules:[{标识:'MAP',模块参数:{stock:{east:'东侧储备',west:'西侧储备'}},槽位:[
+   {标识:'grow',循环目标:each,前置任务:['seed'],绑定字段:'stock',事件:'rain',运算步骤:[{运算符:'add',字面量:'3'}]}
+  ]}]
+ })
+ const event={intentRef:'rain:1',input:{event:'rain'}}
+ const [one,two]=await Promise.all(['finish','MAP.grow'].map(id=>program.run({...event,targets:[id]})))
+ assert.deepEqual(one,two)
+ assert.equal(one.status,'committed')
+ assert.equal(visits,2)
+ assert.equal((await storage.stat(owner)).revision,start.revision+1)
+ const {left,right}=(await host.readDatabase()).state.tables.T.a.values
+ assert.deepEqual([left,right],[14,13])
+ program.close()
+})
+
+test('slot shorthand rejects ambiguous owners, unmapped names, duplicate targets, shared cursors and graph cycles',()=>{
+ const slot={id:'charge',field:'power',each,event:'rate',steps:[{op:'add',macro:'rate'}]}
+ const make=(patch={},overrides={},external=[])=>compileServiceModules([
+  {id:'MAP',params,slots:[{...slot,...patch}],...overrides}
+ ],directory,external)
+ const p=make({needs:['before']},{tasks:[{id:'before',each,run:()=>({})}]})
+ assert.deepEqual(p.slots[0].needs,['MAP.before.east'])
+ assert.equal(p.slots[0].event,'rate')
+ assert.throws(()=>p.resolveNeeds(['unknown']),{code:'WORK_MISSING'})
+ for(const patch of [{owner:'OTHER'},{所属模块:'OTHER'},{field:'eastQty'},
+  {when:{macro:'power',compare:'lt',valueMacro:'eastQty'}},{each:['north']},{each:[]},
+  {max:{base:'unknown'}},{needs:['missing']},{thresholds:[{at:2,active:'other'}]}])assert.throws(()=>make(patch))
+ assert.throws(()=>make({field:'rate'}),{code:'WORK_DUPLICATE_BINDING'})
+ assert.throws(()=>make({},{slots:[{id:'a',field:'power',each,clock:{at:'now',cursor:'rate'}}],
+  params:{...params,now:'tick'}}),{code:'WORK_DUPLICATE_BINDING'})
+ for(const id of ['MAP.charge','MAP.charge.east'])assert.throws(()=>make({}, {},[id]))
+ assert.throws(()=>make({needs:['before']},{tasks:[{id:'before',each,run:()=>({})}]},['before']))
+ const cycle=make({needs:['after']},{tasks:[{id:'after',needs:['charge'],run:()=>({})}]})
+ assert.throws(()=>fixture({tasks:[...cycle.tasks,...compileEvolution({slots:cycle.slots}).tasks]}),{code:'WORK_CYCLE'})
 })
 
 test('32 callers over 2048 targets share one read, one pure computation and one write without merging distinct cells',async()=>{

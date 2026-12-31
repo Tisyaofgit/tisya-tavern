@@ -1,6 +1,6 @@
 // Service plans bind names only. The caller supplies an authorized snapshot
 // on every evaluation. No Matrix path, reader or last result lives here.
-import {oncePerKey} from './service-batch.mjs'
+import {oncePerKey,createPlanCache} from './service-batch.mjs'
 import {own,stable,normalizeIdentityName,immutableValue} from './common.mjs'
 import {workContract,compileTerms,prepareCatalogParameters,createParameterRegistry} from './parameter-registry.mjs'
 import {effectiveIndex} from './record-effective.mjs'
@@ -50,6 +50,44 @@ function snapshot(value){
 
 export const serviceData=Object.freeze({exact,list,snapshot})
 
+// Kernels hold only a validated rule and numbered input slots. Neither
+// a definition nor its executable retains a world, a grant or a reading.
+const kernels=new WeakMap()
+function prepare(cache,shape,build){
+ return cache?cache.get(JSON.stringify(shape),build):build()
+}
+
+// A single intent or read queue owns its projections. A resetting queue
+// drops all graphs and results together, including explicitly absent values.
+export function createServiceScope(capacity=4096){
+ const plans=createPlanCache(),results=createPlanCache(Math.max(1,capacity))
+ let graphs=new WeakMap(),built=0,uncached=0
+ function evaluate(plan,values){
+  const kernel=kernels.get(plan)
+  valid(!!kernel)
+  const {start,read}=kernel
+  let graph=graphs.get(start)
+  if(!graph){
+   graph={id:++built,apply:start()}
+   if(capacity)graphs.set(start,graph)
+  }
+  const frame=read(values)
+  const key=capacity&&JSON.stringify([...frame.values()])
+  if(!capacity||key.length>4096){
+   uncached++
+   return graph.apply(frame)
+  }
+  return results.get(graph.id+'|'+key,()=>graph.apply(frame))
+ }
+ function clear(){plans.clear();results.clear();graphs=new WeakMap()}
+ function report(){
+  const {built:computed,hits}=results.report()
+  const compiled=plans.report()
+  return {plans:compiled.built,planHits:compiled.hits,graphs:built,evaluated:computed+uncached,evaluationHits:hits}
+ }
+ return Object.freeze({plans,evaluate,clear,report})
+}
+
 // Work parameter names can contain dots and exceed the macro name limit.
 // Allocate local names rather than interpreting any caller key as a path.
 function operands(){
@@ -65,21 +103,26 @@ function operands(){
   return next
  }
  const macros=()=>Array.from(refs.values(),name=>({name,mode:'value',subject:'record'}))
- function bind(read){
-  return Object.freeze({refs:Object.freeze([...refs.keys()]),evaluate(values){
+ function bind(start,base){
+  function read(values){
    valid(plain(values))
    const frame=new Map()
    for(const [key,id] of refs){
     const value=Object.getOwnPropertyDescriptor(values,key)?.value
-    if(Number.isFinite(value)||typeof value==='boolean'||typeof value==='string'&&value.trim())frame.set(id,value)
+    const known=Number.isFinite(value)||typeof value==='boolean'||typeof value==='string'&&value.trim()
+    frame.set(id,known?value:undefined)
    }
-   return read(frame)
-  }})
+   if(Number.isFinite(base))frame.set('literal',base)
+   return frame
+  }
+  const plan=Object.freeze({refs:Object.freeze([...refs.keys()]),evaluate:values=>start()(read(values))})
+  kernels.set(plan,{start,read})
+  return plan
  }
  return {ref,leaf,macros,bind}
 }
 
-export function compileServiceCalculation(spec){
+export function compileServiceCalculation(spec,cache){
  exact(spec,workForms.formula.fields)
  const {base,steps=[]}=spec,{ref,leaf,macros,bind}=operands()
  list(steps,64)
@@ -92,17 +135,19 @@ export function compileServiceCalculation(spec){
   if(own(row,'when'))step.when=leaf(row.when)
   return step
  })
- const rows=macros()
- if(fixed)rows.push({name:root,mode:'value',subject:'record'})
- const formula=effectiveIndex([...rows,{name:'out',mode:'effective',base:root,steps:modifiers}])
- return bind(frame=>{
-  if(fixed)frame.set(root,base)
-  formula.apply(['out'],frame,{})
-  return frame.get('out')??null
+ const start=prepare(cache,['calculate',root,modifiers],()=>{
+  const rows=macros()
+  if(fixed)rows.push({name:root,mode:'value',subject:'record'})
+  const formula=effectiveIndex([...rows,{name:'out',mode:'effective',base:root,steps:modifiers}])
+  return ()=>{
+   const apply=formula.projector(['out'])
+   return frame=>{apply(frame);return frame.get('out')??null}
+  }
  })
+ return bind(start,base)
 }
 
-export function compileServiceMatch(when){
+export function compileServiceMatch(when,cache){
  const {leaf,macros,bind}=operands()
  let remaining=conditionLimits.nodes
  function tree(row){
@@ -116,28 +161,34 @@ export function compileServiceMatch(when){
  }
  const node=tree(when)
  const root=own(node,'macro')?{all:[node]}:node
- validateRule({when:root},macros())
- return bind(frame=>matchCondition(root,frame))
+ return bind(prepare(cache,['match',root],()=>{
+  validateRule({when:root},macros())
+  return ()=>frame=>matchCondition(root,frame)
+ }))
 }
 
-function calculate(input){
+function calculate(input,signal,scope){
  const {values={},...spec}=input
- return compileServiceCalculation(spec).evaluate(values)
+ const plan=compileServiceCalculation(spec,scope?.plans)
+ return scope?scope.evaluate(plan,values):plan.evaluate(values)
 }
-function match(input){
- return compileServiceMatch(input.when).evaluate(input.values)
+function match(input,signal,scope){
+ const plan=compileServiceMatch(input.when,scope?.plans)
+ return scope?scope.evaluate(plan,input.values):plan.evaluate(input.values)
 }
 
 // Only supplied projections are eligible. Search uses the same numeric
 // engine and precedence as a single score, including unknown versus zero.
-function metric(input){
+function metric(input,scope){
  const vector=own(input,'profile')
  valid(vector!==own(input,'comparison'))
- const space=createDimensions(input.dimensions)
- return vector?space.compile(input.profile):space.compare(input.comparison)
+ return prepare(scope?.plans,['metric',input.dimensions,vector,vector?input.profile:input.comparison],()=>{
+  const space=createDimensions(input.dimensions)
+  return vector?space.compile(input.profile):space.compare(input.comparison)
+ })
 }
-function score(input){
- const plan=metric(input)
+function score(input,signal,scope){
+ const plan=metric(input,scope)
  valid(!!plan.mode||!own(input,'reference'))
  return plan.score(input.current,input.reference)
 }
@@ -145,8 +196,8 @@ function indexRow(index,key,row){
  const first=oncePerKey(index,key,()=>row)
  valid(first===row||stable(first)===stable(row))
 }
-function search(input){
- const plan=metric(input),byKey=new Map()
+function search(input,signal,scope){
+ const plan=metric(input,scope),byKey=new Map()
  const {candidates}=input
  list(candidates,4096)
  for(const row of candidates){
@@ -231,6 +282,11 @@ const definitions=[
 ].map(([id,label,aliases,required,optional,result,compute,validate,source])=>({
  id,label,aliases,form:serviceForm(id,label,required,optional),result,entry:id,source,provider:provider(compute,validate)
 }))
+// Never expose the scope, caches or other callers' grants to extensions.
+const prepared=new Set([calculate,match,score,search])
+export function computeServiceTool(compute,data,signal,scope){
+ return prepared.has(compute)?compute(data,signal,scope):compute(data,signal)
+}
 const standard=registerServices(definitions)
 export function createServiceTools(extra,shared=[]){
  return extra===undefined&&Array.isArray(shared)&&!shared.length?standard:registerServices(definitions,extra,shared)

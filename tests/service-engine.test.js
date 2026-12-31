@@ -58,7 +58,7 @@ test('one occurrence merges requested dependencies, respects barriers and shares
  a.changes.stock=7
  assert.deepEqual(b,{changes:{stock:3}})
  assert.deepEqual(order,['also','slow','write','after'])
- assert.deepEqual([opens,commits,calls,report.waves,report.started,report.shared,report.merged],[1,1,2,2,4,1,1])
+ assert.deepEqual([opens,commits,calls,report.waves,report.started,report.shared,report.merged],[1,1,1,2,4,2,1])
 })
 
 test('read-only targets have no implicit spending, a late failure rolls back every earlier wave',async()=>{
@@ -185,11 +185,13 @@ test('diagnostics expose only counters, including timeout and revocation with no
  await assert.rejects(program.run(req),{code:'WORK_ACCESS'})
  assert.equal(inspect(host).stage,'error')
  assert.deepEqual(await storage.stat(owner),before)
- const synthetic={...host.dispatchReport().work,stage:secret,steps:secret,calls:-1,comment:secret}
+ const synthetic={...host.dispatchReport().work,stage:secret,steps:secret,calls:-1,graphs:secret,evaluationHits:-2,comment:secret}
  const filtered=safeDataInspection({dispatch:{work:synthetic}})
  assert.equal(filtered.services.stage,'unavailable')
  assert.equal(filtered.services.steps,0)
  assert.equal(filtered.services.calls,0)
+ assert.equal(filtered.services.graphs,0)
+ assert.equal(filtered.services.evaluationHits,0)
  assert.ok(!JSON.stringify(filtered).includes(secret))
 })
 
@@ -239,4 +241,186 @@ test('deferred consumers see the whole preceding wave even if an independent wri
  ],open:()=>({values:{n:10,m:0},commit:({changes})=>changes})})
  assert.deepEqual(await run(req),{n:42,m:84})
  assert.deepEqual(seen,[10])
+})
+
+test('separate handles replay one occurrence after admission and reject a different version',async()=>{
+ const {host,storage,owner}=await fixture()
+ const before=await storage.stat(owner)
+ let calls=0
+ const config={...work,parameters:{n:qty},bindings:{n:cell('left')},tasks:[
+  testTask('charge',{reads:['n'],writes:['n'],run:async({values})=>{
+   calls++;await wait();return {changes:{n:values.n+1}}
+  }})
+ ]}
+ const first=host.openServices(config),again=host.openServices({...config})
+ const changed=host.openServices({...config,version:'2'})
+ const [a,b]=await Promise.all([first.run(req),again.run(req),
+  assert.rejects(changed.run(req),{code:'OPERATION_CONFLICT'})])
+ assert.deepEqual([a.status,b.status],['committed','replay'])
+ assert.equal(a.revision,b.revision)
+ first.close()
+ assert.equal((await again.run(req)).status,'replay')
+ assert.equal(calls,1)
+ assert.equal((await storage.stat(owner)).revision,before.revision+1)
+ assert.equal((await host.readDatabase()).state.tables.T.a.values.left,11)
+ again.close();changed.close()
+})
+
+test('independent service groups write different fields of one save without losing either update',async()=>{
+ const {host,storage,owner}=await fixture()
+ const before=await storage.stat(owner)
+ const open=(id,field,step)=>host.openServices({...work,id,parameters:{n:qty},bindings:{n:cell(field)},tasks:[
+  testTask('increase',{reads:['n'],writes:['n'],run:async({values})=>{
+   await wait();return {changes:{n:values.n+step}}
+  }})
+ ]})
+ const west=open('west','left',2),east=open('east','right',3)
+ const results=await Promise.all([west.run(req),east.run(req)])
+ assert.deepEqual(results.map(r=>r.status),['committed','committed'])
+ assert.equal((await storage.stat(owner)).revision,before.revision+2)
+ const {left,right}=(await host.readDatabase()).state.tables.T.a.values
+ assert.deepEqual([left,right],[12,13])
+ west.close();east.close()
+})
+
+test('revocation discards the first proposal without poisoning a queued caller or granting it replay access',async()=>{
+ const {host,storage,owner}=await fixture()
+ const before=await storage.stat(owner)
+ let allowed=true
+ const config={...work,parameters:{n:qty},bindings:{n:cell('left')}}
+ const denied=host.openServices({...config,permit:()=>allowed,tasks:[
+  testTask('set',{writes:['n'],run:()=>{allowed=false;return {changes:{n:99}}}})
+ ]})
+ const next=host.openServices({...config,tasks:[testTask('set',{writes:['n'],run:()=>({changes:{n:11}})})]})
+ const [,ok]=await Promise.all([assert.rejects(denied.run(req),{code:'WORK_ACCESS'}),next.run(req)])
+ assert.equal(ok.status,'committed')
+ await assert.rejects(denied.run(req),{code:'WORK_ACCESS'})
+ assert.equal((await storage.stat(owner)).revision,before.revision+1)
+ assert.equal((await host.readDatabase()).state.tables.T.a.values.left,11)
+ denied.close();next.close()
+})
+
+test('two host query queues sharing a registry coalesce only overlapping pure calls',async()=>{
+ const {host}=await fixture()
+ let calls=0
+ const registry=host.registerServices({tools:{double:{pure:true,aliases:['翻倍'],fields:['base'],required:['base'],
+  async compute({base}){calls++;await wait();return {value:base*2}},validate:v=>Number.isFinite(v.value)}}})
+ const open=()=>host.openQueries({current,permit,registry})
+ const a=open(),b=open()
+ const [x,y]=await Promise.all([a.bind('MAP').call('翻倍',{基值:4}),b.bind('VIEW').call('double',{base:4})])
+ assert.deepEqual([calls,a.report().started+b.report().started,a.report().joined+b.report().joined],[1,1,1])
+ x.value=0
+ assert.equal(y.value,8)
+ const later=open()
+ assert.deepEqual(await later.bind('VIEW').call('double',{base:4}),{value:8})
+ assert.equal(calls,2)
+ a.close();b.close();later.close()
+})
+
+test('32 dependent tasks bind the same term once and recheck live grants without rescanning all aliases per wave',async()=>{
+ const {host}=await fixture()
+ let selects=0,checks=0,visited=0,active=true
+ const index=compileTerms({current:()=>active,permit,entries:[{id:'n',label:'储备'}]})
+ const terms={
+  select(...args){selects++;return index.select(...args)},
+  requireId(...args){checks++;return index.requireId(...args)}
+ }
+ const tasks=Array.from({length:32},(_,i)=>testTask('read'+i,{
+  needs:i?['read'+(i-1)]:[],reads:['储备'],
+  run:({values})=>{assert.deepEqual(values,{储备:10});visited++;return {}}
+ }))
+ const program=host.openServices({...work,terms,parameters:{n:qty},bindings:{n:cell('left')},tasks})
+ await program.run(req)
+ assert.deepEqual([visited,selects],[32,1])
+ assert.ok(checks>=tasks.length&&checks<=4*tasks.length+16,'unexpected term validation count: '+checks)
+ active=false
+ await assert.rejects(program.run(req),{code:'TERM_UNAVAILABLE'})
+ assert.equal(visited,32)
+ program.close()
+})
+
+test('a trigger selects only its indexed sources, admits dependencies and rejoins the normal receipt',async()=>{
+ const {host,owner,storage}=await fixture(plant)
+ const before=await storage.stat(owner)
+ const config=machinery()
+ const unused={id:'unloaded',owner:'WORLD',field:'absent',event:'trade',steps:[]}
+ const group=host.openServices({...config,
+  permit:(owner,key)=>key!=='absent',
+  parameters:{...config.parameters,absent:qty},
+  bindings:{...config.bindings,absent:cell('not-a-field')},
+  evolution:{slots:[{...charge,needs:['advance']},use,reserve,unused]}})
+ const storm={...req,trigger:{event:'storm',clocks:['tick','tick']}}
+ const [a,b]=await Promise.all([group.run(storm),group.run({...req,input:{event:'storm'},targets:['reserve']})])
+ assert.deepEqual(a,b)
+ assert.equal(a.status,'committed')
+ const after=await read(host)
+ assert.deepEqual([after.energy,after.level,after.reserve,after.tick,after.last],[10,1,1,7,6])
+ assert.equal((await group.run({...req,input:{event:'storm'},targets:['reserve']})).status,'replay')
+ assert.equal((await group.run({intentRef:'missing',trigger:{event:'not in this book'}})).status,'skipped')
+ await assert.rejects(group.run({intentRef:'trade',trigger:{event:'trade'}}),{code:'WORK_ACCESS'})
+ for(const patch of [{trigger:{}},{trigger:{event:' '}},{input:{event:'trade'}},{targets:['use']}]){
+  await assert.rejects(group.run({...storm,...patch}),{code:'WORK_REQUEST'})
+ }
+ assert.equal((await storage.stat(owner)).revision,before.revision+1)
+ const tick=await group.run({事件标识:'later',触发来源:{推进时钟:['tick']}})
+ assert.equal(tick.status,'committed')
+ const more=await read(host)
+ assert.deepEqual([more.tick,more.last,more.energy,more.reserve],[14,14,20,1])
+ group.close()
+})
+
+test('identical step shapes share one projector and effective operands, never cursor, address, or receipt',async()=>{
+ const {host,owner,storage}=await fixture()
+ const before=await storage.stat(owner)
+ const registry=host.registerServices({parameters:[{id:'stock',type:'integer',label:'库存'}]})
+ const stock={owner:'MAP',ref:'stock'}
+ const group=host.openServices({...work,registry,parameters:{eastQty:stock,westQty:stock},
+  bindings:{eastQty:cell('left'),westQty:cell('right')},modules:[{
+   id:'MAP',params:{qty:{east:'eastQty',west:'westQty'}},
+   slots:[{id:'grow',each:['east','west','east'],event:'delivery',field:'qty',
+    when:{macro:'qty',compare:'gte',value:'0'},steps:[{op:'add',value:'2'}]}]
+  }]})
+ const event={intentRef:'ship',trigger:{event:'delivery'}}
+ const result=await group.run(event)
+ assert.equal(result.status,'committed')
+ const {graphs,evaluated,evaluationHits,steps,applied}=inspect(host)
+ assert.deepEqual([graphs,evaluated,evaluationHits,steps,applied],[2,2,2,2,2])
+ assert.equal((await group.run({...req,intentRef:'ship',targets:['MAP.grow'],input:{event:'delivery'}})).status,'replay')
+ await group.run({intentRef:'ship2',input:{event:'delivery'},targets:['MAP.grow.west']})
+ const {left,right}=(await host.readDatabase()).state.tables.T.a.values
+ assert.deepEqual([left,right],[12,14])
+ assert.deepEqual([inspect(host).evaluated,(await storage.stat(owner)).revision-before.revision],[4,2])
+ group.close()
+})
+
+test('ordinary work and module work read the last committed revision and share no write result',async()=>{
+ const {host,storage,owner}=await fixture()
+ const before=await storage.stat(owner),seen=[]
+ const config={...work,parameters:{n:qty},bindings:{n:cell('left')},tasks:[
+  testTask('move',{reads:['n'],writes:['n'],run:async({values})=>{
+   seen.push(values.n)
+   await wait()
+   return {changes:{n:values.n+1}}
+  }})
+ ]}
+ const first=host.openWork(config),second=host.openServices({...config,id:'later'})
+ await Promise.all([first.run(req),second.run(req)])
+ assert.deepEqual(seen,[10,11])
+ assert.equal((await storage.stat(owner)).revision,before.revision+2)
+ assert.equal((await host.readDatabase()).state.tables.T.a.values.left,12)
+ first.close();second.close()
+})
+
+test('built-in readers share an in-flight calculation, followed by a separate access check',async()=>{
+ const {host}=await fixture()
+ const make=()=>host.openQueries({current,permit,services:true})
+ const a=make(),b=make()
+ const values=await Promise.all([a.bind('A').call('计算',{基值:0}),b.bind('B').call('calculate',{base:0})])
+ assert.deepEqual(values,[0,0])
+ assert.equal(a.report().started+b.report().started,1)
+ assert.equal(a.report().joined+b.report().joined,1)
+ const inspection=safeDataInspection({dispatch:host.dispatchReport()})
+ assert.equal(inspection.queries.graphs,1)
+ assert.equal(inspection.queries.evaluated,1)
+ a.close();b.close()
 })

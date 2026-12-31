@@ -25,7 +25,6 @@ import {extendPreferenceCatalog} from './preference-editor.mjs';
 import {extendMediaCatalog} from './media-form-contract.mjs';
 import {extendTagCatalog} from './tag-catalog.mjs';
 import {extendAtlasIndexCatalog} from '../tables/atlas-index-catalog.mjs';
-import {createParameterRegistry} from './parameter-registry.mjs';
 import {extendMainProposalCatalog,MAIN_PROPOSAL_TABLE_IDS,pendingMainProposalText} from './main-proposals.mjs';
 import {PHONE_FORM_TEMPLATES,PHONE_APP_NAMES} from './form-template-routing.mjs';
 const routes={'世界与规则':'world_context','类型与物品':'asset_context','地点与交通':'location_context','组织与制度':'faction_context','场景与环境':'current_state','状态与成长':'current_state','持有与交易':'current_state','关系与约定':'current_state','人物原点':'focus_entities','人物细节':'focus_entities','认知与情报':'knowledge_material','历史与记忆':'memory_archive','任务与调度':'pending_tasks','生产与设施':'current_state','冲突与检定':'current_state','创世与跨世界':'cardflow','规则与执行':'cell_prompts','宿主与投影':'display_material','运行与归档':'offstage_state'};
@@ -50,11 +49,25 @@ export function materialFormTables(e,blocks,context={}){
  return [...selected].filter(id=>e.data.schema[id]&&mainFormTable(id,e.data.schema[id]));
 }
 export function extendMatrixCatalog(catalog){
- return extendMainProposalCatalog(extendAtlasIndexCatalog(extendTagCatalog(extendMediaCatalog(extendPreferenceCatalog(extendFieldHistoryCatalog(extendSemanticCatalog(extendOffstageCatalog(extendAttitudeCatalog(extendPhoneFormCatalog(catalog))))))))));
+ const base=extendPreferenceCatalog(extendFieldHistoryCatalog(extendSemanticCatalog(extendOffstageCatalog(extendAttitudeCatalog(extendPhoneFormCatalog(catalog))))));
+ const complete=extendMainProposalCatalog(extendAtlasIndexCatalog(extendTagCatalog(base)));
+ // These three extensions only append unbound fields/tables. Never let one
+ // repair a dangling input binding. Let the registry report its original
+ // error on the invalid input, before the missing coordinate was supplied.
+ if(complete!==base&&Array.isArray(base.parameter_bindings)){
+  const added=new Map();
+  complete.tables.forEach((table,i)=>{
+   const count=base.tables[i]?.fields.length??0;
+   if(count<table.fields.length)added.set(table.id,new Set(table.fields.slice(count).map(f=>f.key)));
+  });
+  if(base.parameter_bindings.some(b=>added.get(b?.table_id)?.has(b.field_key)))extendMediaCatalog(base);
+ }
+ // Media registration validates both the already complete and newly
+ // extended catalogs. Run it last, once, with the final schema.
+ return extendMediaCatalog(complete);
 }
 export function initializeState(catalog,scope={}){
  catalog=extendMatrixCatalog(catalog);
- createParameterRegistry(catalog);
  const schema=Object.fromEntries(catalog.tables.map(t=>[t.id,clone(t)]));
  return {format:'tisya.matrix-state.v1',schema,tables:Object.fromEntries(Object.keys(schema).map(id=>[id,{}])),definition_meta:{derivations:clone(catalog.derivations??[]),relations:clone(catalog.relations??[]),parameter_definitions:clone(catalog.parameter_definitions??[]),parameter_bindings:clone(catalog.parameter_bindings??[])},runtime:{scope:clone(scope)}};
 }

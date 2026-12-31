@@ -5,6 +5,7 @@ import {matrixRecordIndex,matrixRecordVisible} from './prompt-boundary.mjs';
 import {characterSubject} from './character-knowledge.mjs';
 import {materialKnown as known} from './narrative-material.mjs';
 import {eventCodes} from './record-identity.mjs';
+import {oncePerKey,appendIndex} from './service-batch.mjs';
 
 const recallGuide='若本轮问起旧事，先在下文找到那个人当时的原话。正文第一次回答这个问题时，让知情人用自己的口气说清谁当时怎么说，原话中指向答案的物件和缘由一起保留。等这句话落地，再让旁人反驳、改口或开玩笑。原文没给的答案就留疑，别拿新细节补成旧证词。遵守各自的知情范围。';
 const eventTable='T_DYN_EVENTS';
@@ -19,19 +20,48 @@ function triggerText(state,eventId,row){
  });
 }
 
-export function recallNarrativePassages(state,scope,history,messages,decisions=[],{globalState,trace}={}){
+// One immutable history projection. Coverage and recall share evidence,
+// never their different tests for accepting an edited message.
+export function createHistoryEvidence(decisions){
+ const hashes=new Map(),sources=new Map();
+ let byMessage;
+ const hash=text=>oncePerKey(hashes,text,()=>sha256(text));
+ function decisionsFor(id){
+  if(!byMessage){
+   byMessage=new Map();
+   for(const d of Object.values(decisions??{}))if(d.active!==false)appendIndex(byMessage,d.uid,d);
+  }
+  return byMessage.get(id)??[];
+ }
+ function fragments(source,ids){
+  if(!ids?.length)return [];
+  const {rows,positions}=oncePerKey(sources,source,()=>{
+   const rows=source.fragments??[],positions=new Map();
+   rows.forEach((f,i)=>appendIndex(positions,f.paragraph_id,i));
+   return {rows,positions};
+  });
+  // Evidence may list a paragraph twice or out of order. Preserve every
+  // matching source row once, in source order, as the original filter did.
+  if(!Array.isArray(ids))return rows.filter(f=>ids.includes(f.paragraph_id));
+  return [...new Set(ids)].flatMap(id=>positions.get(id)??[]).sort((a,b)=>a-b).map(i=>rows[i]);
+ }
+ const lookup={hash,decisionsFor,fragments};
+ return {...lookup,recall:(state,scope,history,messages,options)=>recall(state,scope,history,messages,lookup,options)};
+}
+
+export function recallNarrativePassages(state,scope,history,messages,decisions,options){
+ return createHistoryEvidence(decisions).recall(state,scope,history,messages,options);
+}
+function recall(state,scope,history,messages,lookup,{globalState,trace}={}){
  const command=history.recentSituation.currentUser?.text;
  if(!command||characterSubject(scope))return '';
  const excluded=new Set([...history.window.sourceIds,history.recentSituation.assistant?.id]);
  const selected=new Map(messages.filter(m=>m.role==='assistant'&&!m.hidden&&!excluded.has(m.id)).map(m=>[m.id,m]));
  const normalized=command.normalize('NFKC').toLowerCase(),codes=eventCodes(state);
  const formal=new Set((state.runtime.archive_queue??[]).filter(batch=>batch.status==='formal').map(batch=>batch.source_key));
- const candidates=new Map(),hashes=new Map(),meta=matrixRecordIndex(state);
+ const candidates=new Map(),proofs=new Map(),passages=new Map(),meta=matrixRecordIndex(state);
+ const {hash,decisionsFor,fragments}=lookup;
  let rank;
- function hash(text){
-  if(!hashes.has(text))hashes.set(text,sha256(text));
-  return hashes.get(text);
- }
  for(const [id,row]of Object.entries(state.tables[eventTable]??{})){
   if(!matrixRecordVisible(state,eventTable,id,scope,meta)||['L2','L3'].includes(value(row,'lock_level')))continue;
   const evidence=row.metadata?.archive_source,source=state.runtime.sources?.[evidence?.source_key],message=selected.get(evidence?.entry_id);
@@ -39,20 +69,18 @@ export function recallNarrativePassages(state,scope,history,messages,decisions=[
      source.entry_id!==message.id||source.revision!==evidence.revision||source.body_sha256!==evidence.body_sha256)continue;
   // Exact stored bytes already establish the match. Only a divergent
   // candidate needs the decision proof or the host-message digest.
-  if(source.reply_raw!==message.text){
+  if(source.reply_raw!==message.text&&!oncePerKey(proofs,source,()=>{
    const messageHash=hash(message.text);
-   const reviewed=Object.values(decisions??{}).some(decision=>decision.active!==false&&decision.uid===message.id&&decision.sourceHash===messageHash&&
-   typeof decision.reply==='string'&&(decision.reply===source.reply_raw||hash(decision.reply)===source.host_message_sha256));
-   if(source.host_message_sha256!==messageHash&&!reviewed)continue;
-  }
+   return source.host_message_sha256===messageHash||decisionsFor(message.id).some(decision=>decision.sourceHash===messageHash&&
+    typeof decision.reply==='string'&&(decision.reply===source.reply_raw||hash(decision.reply)===source.host_message_sha256));
+  }))continue;
   const storyTime=state.tables.M_WORLD_TIME?.[value(row,'story_time')]?.values??{},range=state.tables.M_TIME_RANGES?.[value(row,'time_span')]?.values??{};
   const timeText=value(row,'time_original_text')??storyTime.original_text??'',domain=value(row,'timeline_domain')??'',code=codes.get(id)??'';
   const triggers=triggerText(state,id,row);
   const timelineText=[domain,timeText,value(row,'spine_digest'),...triggers].filter(Boolean).join('\n').normalize('NFKC').toLowerCase();
   const triggered=triggers.some(text=>normalized.includes(text.trim().normalize('NFKC').toLowerCase()))||[domain,timeText].some(text=>text&&normalized.includes(String(text).normalize('NFKC').toLowerCase()));
-  const fragments=(source.fragments??[]).filter(f=>evidence.paragraphs?.includes(f.paragraph_id));
-  for(const fragment of fragments){
-   const raw=fragment.raw_block,searchable=raw.normalize('NFKC').toLowerCase();
+  for(const fragment of fragments(source,evidence.paragraphs)){
+   const raw=fragment.raw_block,searchable=oncePerKey(passages,raw,()=>raw.normalize('NFKC').toLowerCase());
    rank??=createRecallRanker(state,scope,meta,normalized,globalState);
    const score=rank(searchable+'\n'+timelineText,triggered);
    if(!score)continue;

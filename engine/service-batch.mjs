@@ -1,6 +1,49 @@
 import {workContract} from './parameter-registry.mjs'
 const {check}=workContract
 
+// Serialize admissions by owner. Only completion is shared: another
+// caller must run its own guards, snapshot and receipt lookup.
+export function createSerialQueue(){
+ const tails=new Map()
+ const idle=Promise.resolve()
+ let pending=0
+ function barrier(key){return tails.get(key)??idle}
+ function enqueue(operation,key){
+  const job=barrier(key).then(operation)
+  ++pending
+  function finish(){
+   --pending
+   if(tails.get(key)===tail)tails.delete(key)
+  }
+  const tail=job.then(finish,finish)
+  tails.set(key,tail)
+  return job
+ }
+ return Object.freeze({enqueue,barrier,pending:()=>pending})
+}
+
+// Bounded reuse of pure compiled definitions. Discarding a plan must
+// only cost a recompile. Never cache an exception or a pending operation.
+export function createPlanCache(capacity=256){
+ check(Number.isSafeInteger(capacity)&&capacity>0,'DISPATCH_DEFINITION')
+ const cache=new Map()
+ let hits=0,built=0
+ function get(key,make){
+  if(cache.has(key)){
+   const value=cache.get(key)
+   cache.delete(key);cache.set(key,value)
+   hits++
+   return value
+  }
+  const result=make()
+  if(cache.size===capacity)cache.delete(cache.keys().next().value)
+  cache.set(key,result)
+  built++
+  return result
+ }
+ return Object.freeze({get,clear:()=>cache.clear(),report:()=>({built,hits})})
+}
+
 // A frozen selection from either a key list or a local-to-formal map.
 export function pickFields(keys,get){
  const entry=keys instanceof Map?([local,key])=>[local,get(key)]:key=>[key,get(key)]
@@ -12,6 +55,12 @@ export function pickFields(keys,get){
 export function oncePerKey(map,key,make){
  if(!map.has(key))map.set(key,make())
  return map.get(key)
+}
+
+// Preserve registration order. Only the owner knows whether two rows
+// represent the same occurrence and should be collapsed before indexing.
+export function appendIndex(index,key,row){
+ oncePerKey(index,key,()=>[]).push(row)
 }
 
 // Share the exact in-flight promise. Pure sources may retain successes
@@ -80,14 +129,63 @@ export function createBatchReader({capture,prepare,identify,load,limit,overflow,
  }
 }
 
+// A host can opt several read-only queues into the same in-flight scope.
+// Only exact registered directories meet here. Waiters, deadlines, limits
+// and completed results stay in the individual queues.
+const flightScopes=new WeakMap()
+export function createToolFlights(){
+ const scope=Object.freeze({})
+ flightScopes.set(scope,new WeakMap())
+ return scope
+}
+function bindFlights(scope,directory){
+ if(scope===undefined)return null
+ const directories=flightScopes.get(scope)
+ check(directories,'DISPATCH_DEFINITION')
+ if(!directory)return null
+ const pool=oncePerKey(directories,directory,()=>({pending:new Map(),epoch:0}))
+ let floor=0
+ function acquire(job,receive){
+  const previous=pool.pending.get(job.key)
+  const join=previous&&previous.epoch>=floor
+  const flight=join?previous:{epoch:pool.epoch,listeners:new Set(),controller:new AbortController()}
+  if(!join)pool.pending.set(job.key,flight)
+  function forget(){
+   if(pool.pending.get(job.key)===flight)pool.pending.delete(job.key)
+  }
+  // The last departing queue cancels the provider. An earlier departure
+  // (including a timeout) has no authority over another queue's result.
+  function leave(){
+   flight.listeners.delete(deliver)
+   if(!flight.listeners.size){forget();flight.controller.abort()}
+  }
+  function deliver(code,value){
+   job.controller.signal.removeEventListener('abort',leave)
+   receive(code,value)
+  }
+  flight.listeners.add(deliver)
+  job.controller.signal.addEventListener('abort',leave,{once:true})
+  if(join)return null
+  return {signal:flight.controller.signal,complete(code,value){
+   forget()
+   for(const listener of flight.listeners)listener(code,value)
+   flight.listeners.clear()
+  }}
+ }
+ // A reset caller must not rejoin work kept alive by a different queue.
+ return {acquire,reset(){floor=++pool.epoch}}
+}
+
 // A single trusted scope may combine field reads and pure computations.
 // Reads share one synchronous resolver. Computations join by canonical
 // input and provider identity. Each consumer keeps its own live grant.
-export function createServiceQueue({select,limit,capacity,retainAll=false,timeoutMs}){
+export function createServiceQueue({select,limit,capacity,retainAll=false,timeoutMs,flights,directory}){
+ const shared=bindFlights(flights,directory)
  const stale='DISPATCH_STALE',failed='DISPATCH_FAILED',timeout='DISPATCH_TIMEOUT'
  const fault=code=>Object.assign(Error(code),{code})
  const stats={reads:0,batches:0,requests:0,started:0,joined:0,reused:0,failed:0,timedOut:0,cancelled:0}
  const pending=new Set(),queue=new Set(),jobs=new Map(),ready=new Map()
+ const pinned=retainAll?new Set():null
  let running=0,waiting=0,epoch=0,scheduled=false
  const collect=createBatchWindow(()=>create(null),job=>pending.has(job)&&!job.sealed)
  function create(key){
@@ -127,12 +225,13 @@ export function createServiceQueue({select,limit,capacity,retainAll=false,timeou
   for(const w of job.waiters)if(!w.valid())w.end(stale)
   if(!job.waiters.size||job.epoch!==epoch)code=stale
   if(code){
+   pinned?.delete(job.key)
    if(code===timeout)stats.timedOut++
    else if(code===stale)stats.cancelled++
    else stats.failed++
    job.controller.abort()
   }else if(job.key&&capacity){
-   if(!retainAll&&ready.size===capacity)ready.delete(ready.keys().next().value)
+   if(ready.size===capacity)ready.delete(ready.keys().next().value)
    ready.set(job.key,value)
   }
   for(const w of job.waiters){
@@ -171,10 +270,14 @@ export function createServiceQueue({select,limit,capacity,retainAll=false,timeou
   return result
  }
  async function execute(job){
+  const complete=(code,value)=>finish(job,code,value)
+  const owner=shared?shared.acquire(job,complete):{signal:job.controller.signal,complete}
+  if(!owner){stats.joined++;return}
+  stats.started++
   try{
-   const value=await job.compute(job.controller.signal)
-   if(pending.has(job))finish(job,null,value)
-  }catch{finish(job,failed)}
+   const value=await job.compute(owner.signal)
+   owner.complete(null,value)
+  }catch{owner.complete(failed)}
  }
  function schedule(){
   if(scheduled||!queue.size||running>=limit)return
@@ -188,13 +291,18 @@ export function createServiceQueue({select,limit,capacity,retainAll=false,timeou
    queue.delete(job)
    for(const w of job.waiters)if(!w.valid())w.end(stale)
    if(!job.waiters.size){finish(job,stale);continue}
-   job.running=true;running++;stats.started++
+   job.running=true;running++
    void execute(job)
   }
  }
  async function call(id,compute,valid,signal){
   stats.requests++
   let result
+  if(pinned&&!pinned.has(id)){
+   check(pinned.size<capacity,'DISPATCH_BUSY')
+   if(!ready.has(id))check(waiting<1024,'DISPATCH_BUSY')
+   pinned.add(id)
+  }
   if(ready.has(id)){
    result=ready.get(id)
    ready.delete(id);ready.set(id,result);stats.reused++
@@ -202,9 +310,6 @@ export function createServiceQueue({select,limit,capacity,retainAll=false,timeou
   }else{
    check(waiting<1024,'DISPATCH_BUSY')
    const job=oncePerKey(jobs,id,()=>{
-    // In a finite work round, admit each distinct call only if its
-    // result can survive until the end. Hits and joins need no new slot.
-    check(!retainAll||jobs.size+ready.size<capacity,'DISPATCH_BUSY')
     const entry=create(id)
     entry.compute=compute
     queue.add(entry)
@@ -217,9 +322,15 @@ export function createServiceQueue({select,limit,capacity,retainAll=false,timeou
   check(valid(),stale)
   return structuredClone(result)
  }
- function reset(){
-  epoch++;ready.clear()
+ // End a wave without forgetting its pure results. LRU promotion
+ // keeps the current wave pinned while older calls make room for it.
+ function advance(){
   for(const job of [...pending])finish(job,stale)
+  pinned?.clear()
  }
- return Object.freeze({read,call,reset,report:()=>({...stats,active:pending.size,retained:ready.size})})
+ function reset(){
+  shared?.reset()
+  epoch++;ready.clear();advance()
+ }
+ return Object.freeze({read,call,advance,reset,report:()=>({...stats,active:pending.size,retained:ready.size})})
 }

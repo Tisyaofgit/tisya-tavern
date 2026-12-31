@@ -15,7 +15,7 @@ import {xmlTokens} from './reader-core.js';
 import {sheetHeading,matrixInputLine} from './tables/foundation/engine.js';
 import {EXTENSION_BLOCK_SCHEMA,EXTENSION_ITEM_SCHEMA} from './extension-presentation.mjs';
 import {createTagRegistry} from './engine/tag-system.mjs';
-import {preferenceTextRows,preferenceTextChanges,copyStyleItems} from './engine/preference-editor.mjs';
+import {preferenceTextRows,preferenceTextChanges,copyStyleItems,styleTag} from './engine/preference-editor.mjs';
 
 const targetModes=new Set(['segments','extension','banned']);
 const forbid=(ok,code,message)=>{if(!ok)throw Object.assign(Error(message),{code});};
@@ -27,11 +27,26 @@ export function revisionBans(input){
  }
  return [...terms.values()];
 }
-export function styleOptions(){return [...createTagRegistry().tags.values()].filter(t=>t.category==='style').map(t=>({id:t.id,label:t.label}));}
+// A tag can describe both an object and a prose preference. Resolve
+// the user facet through the same registry as saved style profiles.
+let builtin
+function styles(){
+ if(!builtin){
+  const registry=createTagRegistry(),options=[]
+  for(const key of registry.tags.keys()){
+   const tag=styleTag(registry,key)
+   if(tag)options.push(Object.freeze({id:tag.id,label:tag.label}))
+  }
+  builtin={registry,options:Object.freeze(options)}
+ }
+ return builtin
+}
+export function styleOptions(){return styles().options;}
 const banPrefix='本篇写作避开以下词句，改用符合当前场景的具体表达。';
-export function savedRevisionBans(state){
+export function savedRevisionBans(state){return bansFromRows(Object.values(preferenceTextRows(state)));}
+function bansFromRows(rows){
  const list=[];
- for(const row of Object.values(preferenceTextRows(state))){
+ for(const row of rows){
   if(!row.enabled||row.legacy||row.kind!=='user'||row.owner_type!=='user'||row.scope_type!=='story'||row.subject_ref||row.applicable_context||row.exceptions||!row.text.startsWith(banPrefix))continue;
   try{const words=JSON.parse(row.text.slice(banPrefix.length));if(Array.isArray(words)&&words.every(w=>typeof w==='string'))list.push(...words);}catch{/* Free-form edits still go through normal preferences. */}
  }
@@ -39,10 +54,10 @@ export function savedRevisionBans(state){
 }
 export function revisionPreferenceChanges(state,request){
  if(!request.remember||!request.targets)return [];
- const old=preferenceTextRows(state),rows={...old},known=new Set(savedRevisionBans(state).map(normalizeWord)),words=request.ban.filter(w=>!known.has(normalizeWord(w)));
+ const old=preferenceTextRows(state),rows={...old},known=new Set(bansFromRows(Object.values(old)).map(normalizeWord)),words=request.ban.filter(w=>!known.has(normalizeWord(w)));
  const items=styleOptions().filter(t=>request.style.includes(t.label)).map(t=>({tag_id:t.id,name:t.label,strength:'喜爱'}));
  if(words.length)items.push({name:'本篇禁用词句',text:banPrefix+JSON.stringify(words).replace(/[<>{}]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'))});
- copyStyleItems(rows,items);
+ copyStyleItems(rows,items,styles().registry);
  return preferenceTextChanges(old,rows);
 }
 const hasBan=(text,ban)=>{const folded=normalizeWord(text);return ban.some(w=>folded.includes(normalizeWord(w)));};
@@ -297,9 +312,9 @@ export function createRevisionController({getContext,assertIdle,hydrate,swipe,de
 export function revisionInspection(database){
  if(!database?.state?.tables)return {status:'unavailable'};
  try{
-  const rows=Object.values(preferenceTextRows(database.state)),styles=new Set(styleOptions().map(t=>t.id));
+  const rows=Object.values(preferenceTextRows(database.state)),{registry}=styles();
   const active=rows.filter(r=>r.enabled&&!r.legacy&&r.scope_type==='story'&&r.owner_type==='user');
-  const banned=savedRevisionBans(database.state).length,tags=active.filter(r=>styles.has(r.tag_id)).length;
+  const banned=bansFromRows(rows).length,tags=new Set(active.filter(r=>r.tag_id).map(r=>styleTag(registry,r.tag_id)?.id).filter(Boolean)).size;
   const remembered=Object.values(database.state.runtime?.receipts??{}).filter(r=>r?.result?.source?.kind==='revision-style'&&r.status==='COMMITTED').length;
   return {status:banned||tags||remembered?'available':'empty',banned,tags,remembered,error:null};
  }catch{return {status:'error',error:'REVISION_PREFERENCE_INVALID'};}

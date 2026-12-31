@@ -4,7 +4,7 @@
 
 先按名称检索已有实现，再查所属模块的用例和调用边界。箭头指向声明名与来源。`()` 表示能静态识别的函数，`class` 表示类，其他名称保留为绑定。返回对象上的方法和动态注册项须沿工厂入口查看。
 
-索引覆盖 702 份已跟踪应用源码，其中 695 份提供具名或默认导出。共 3134 个导出入口，含 2535 个可识别的函数入口。转导出会占用一个入口。生成文件、第三方脚本、预览、工具和测试不列入。
+索引覆盖 702 份已跟踪应用源码，其中 695 份提供具名或默认导出。共 3146 个导出入口，含 2546 个可识别的函数入口。转导出会占用一个入口。生成文件、第三方脚本、预览、工具和测试不列入。
 
 ```sh
 node tools/architecture/api-index.mjs --name createServiceEngine
@@ -27,12 +27,12 @@ node tools/architecture/api-index.mjs --write
 - [engine/host.mjs](../engine/host.mjs)　`createMatrixHost()`、`yieldReplyFrame()`
 - [engine/lifecycle.mjs](../engine/lifecycle.mjs)　`createDefinitionSlot()`、`createWorkspaceChanges()`、`createWorkspaceDispatcher()`、`finishMatrixGeneration()`、`mergeWorkspaceChanges()`、`watchWorkspaceChanges()`
 - [engine/workspace-queries.mjs](../engine/workspace-queries.mjs)　`createWorkspaceQueries()`
-- [engine/service-batch.mjs](../engine/service-batch.mjs)　`createBatchReader()`、`createBatchWindow()`、`createJobShare()`、`createServiceQueue()`、`oncePerKey()`、`pickFields()`
-- [engine/service-registry.mjs](../engine/service-registry.mjs)　`normalizeFields()`、`normalizeLogic()`、`normalizeOperations()`、`orderFields`、`registerServices()`、`serviceFields`、`serviceForm()`、`serviceIndex()`、`serviceProvider()`、`workForms`
+- [engine/service-batch.mjs](../engine/service-batch.mjs)　`appendIndex()`、`createBatchReader()`、`createBatchWindow()`、`createJobShare()`、`createPlanCache()`、`createSerialQueue()`、`createServiceQueue()`、`createToolFlights()`、`oncePerKey()`、`pickFields()`
+- [engine/service-registry.mjs](../engine/service-registry.mjs)　`normalizeFields()`、`normalizeLogic()`、`normalizeOperations()`、`orderFields`、`registerServices()`、`serviceFields`、`serviceForm()`、`serviceIndex()`、`serviceProvider()`、`slotOptions`、`workForms`
 - [engine/service-modules.mjs](../engine/service-modules.mjs)　`compileServiceModules()`
-- [engine/service-tools.mjs](../engine/service-tools.mjs)　`compileServiceCalculation()`、`compileServiceMatch()`、`createServiceTools()`、`serviceData`
+- [engine/service-tools.mjs](../engine/service-tools.mjs)　`compileServiceCalculation()`、`compileServiceMatch()`、`computeServiceTool()`、`createServiceScope()`、`createServiceTools()`、`serviceData`
 - [engine/service-engine.mjs](../engine/service-engine.mjs)　`canonicalUses()`、`createServiceEngine()`
-- [engine/evolution.mjs](../engine/evolution.mjs)　`compileEvolution()`、`evolutionForms`
+- [engine/evolution.mjs](../engine/evolution.mjs)　`compileEvolution()`、`compileEvolutionSlots()`、`evolutionDeclarations()`、`evolutionForms`、`normalizeEvolutionSlot()`
 - [engine/workspace-program.mjs](../engine/workspace-program.mjs)　`bindDurationWorkspace()`、`createWorkspaceProgram()` ← `createServiceEngine` BASE [engine/service-engine.mjs](../engine/service-engine.mjs)
 - [engine/native-plugin.mjs](../engine/native-plugin.mjs)　`NATIVE_PLUGIN_FORMAT`、`NATIVE_PLUGIN_PERMISSIONS`、`createNativePluginHost()`、`parseNativePlugin()`、`preflightNativePlugin()`、`safeProgramSummary()`
 - [engine/controller.mjs](../engine/controller.mjs)　`class Controller`、`NS`、`PROMPT_KEY`、`captureMessages()`、`chatKey()`、`ensureMessages()`、`indexedStorage()`、`makeUid()`、`signature()`
@@ -347,7 +347,7 @@ node tools/architecture/api-index.mjs --write
 - [engine/preference-assistant-ui.mjs](../engine/preference-assistant-ui.mjs)　`renderPreferenceAssistant()`
 - [engine/preference-assistant.mjs](../engine/preference-assistant.mjs)　`createPreferenceAssistant()`
 - [engine/preference-audit.mjs](../engine/preference-audit.mjs)　`mountPreferenceAudit()`、`readPreferenceAudit()`
-- [engine/preference-editor.mjs](../engine/preference-editor.mjs)　`PREFERENCE_TEXT_TABLE`、`PREFERENCE_TEXT_VERSION`、`STYLE_PROFILE_VERSION`、`collectStyleProfile()`、`copyStyleItems()`、`extendPreferenceCatalog()`、`planningPreferenceDirections()`、`preferenceFormValues()`、`preferenceTextChanges()`、`preferenceTextFields`、`preferenceTextRows()`、`previewPreferenceText()`、`styleProfileChange()`、`styleProfileList()`
+- [engine/preference-editor.mjs](../engine/preference-editor.mjs)　`PREFERENCE_TEXT_TABLE`、`PREFERENCE_TEXT_VERSION`、`STYLE_PROFILE_VERSION`、`collectStyleProfile()`、`copyStyleItems()`、`extendPreferenceCatalog()`、`planningPreferenceDirections()`、`preferenceFormValues()`、`preferenceTextChanges()`、`preferenceTextFields`、`preferenceTextRows()`、`previewPreferenceText()`、`styleProfileChange()`、`styleProfileList()`、`styleTag()`
 - [engine/preference-identity.mjs](../engine/preference-identity.mjs)　`PREFERENCE_GROUPS`、`USER_PREFERENCE_GROUP`、`normalizeSinglePreferenceChoiceArrays()`、`preferenceGroup()`、`preferenceTextKey()`
 - [engine/preference-packages.mjs](../engine/preference-packages.mjs)　`PREFERENCE_PACKAGE_FORMAT`、`applyPreferenceImport()`、`makePreferencePackage()`、`packageEntries()`、`planPreferenceImport()`、`validatePreferencePackage()`
 - [engine/preference-styles.mjs](../engine/preference-styles.mjs)　`preferenceStyles`
@@ -516,7 +516,7 @@ node tools/architecture/api-index.mjs --write
 - [engine/review-history.mjs](../engine/review-history.mjs)　`applyReviewHistory()`、`collectReviewHistoryArchives()`、`ensureReviewHistoryPayload()`、`historyHeadCurrent()`、`prepareReviewHistory()`、`prepareReviewHistoryAsync()`
 - [engine/message-identity.mjs](../engine/message-identity.mjs)　`acceptedMessageSource()`、`messageSignature()`
 - [engine/chat-transcript.mjs](../engine/chat-transcript.mjs)　`indexChatTranscripts()`、`renderChatTranscript()`、`transcriptMessage()`
-- [engine/narrative-recall.mjs](../engine/narrative-recall.mjs)　`recallNarrativePassages()`
+- [engine/narrative-recall.mjs](../engine/narrative-recall.mjs)　`createHistoryEvidence()`、`recallNarrativePassages()`
 - [engine/recall-ranking.mjs](../engine/recall-ranking.mjs)　`createRecallRanker()`
 - [tables/history-batch-ui.js](../tables/history-batch-ui.js)　`mountHistoryBatch()`
 - [tables/history-batch.js](../tables/history-batch.js)　`createHistoryBatch()`

@@ -1,4 +1,4 @@
-import {createJobShare} from './service-batch.mjs';
+import {createJobShare,createSerialQueue} from './service-batch.mjs';
 
 // Finish candidate ownership before unrelated communication persistence yields.
 // The native swipe promise may resolve before its async end listeners do.
@@ -154,13 +154,11 @@ export function createWorkspaceDispatcher({capture,onError=()=>{},
     }
     // Writes carry their own ownership guards. Keep the queue across a visit
     // change so a later read cannot overtake an already-started transaction.
-    let barrier=Promise.resolve(),writing=0,candidate=null;
+    const transactions=createSerialQueue();
+    let candidate=null;
     function enqueue(operation){
-        writing++;counts.writes++;
-        const job=barrier.then(operation);
-        const finish=()=>{writing--;};
-        barrier=job.then(finish,finish);
-        return job;
+        counts.writes++;
+        return transactions.enqueue(operation);
     }
     // Native completion and duplicate clicks can arrive during the same
     // write. Share the entire operation, including follow-up work outside
@@ -227,9 +225,9 @@ export function createWorkspaceDispatcher({capture,onError=()=>{},
     }
     function report(){
         const pending=[...ready.values()].filter(row=>!row.done).length;
-        return {...counts,writing,pending,queued:renders.size,visits:visit,blocked:failures.size};
+        return {...counts,writing:transactions.pending(),pending,queued:renders.size,visits:visit,blocked:failures.size};
     }
-    return Object.freeze({register,restore,reader,render,openContext,enqueue,settle,barrier:()=>barrier,writing:()=>writing,
+    return Object.freeze({register,restore,reader,render,openContext,enqueue,settle,barrier:transactions.barrier,writing:transactions.pending,
         preassemble,takePreparation,cancelPreparation,clear,report});
 }
 

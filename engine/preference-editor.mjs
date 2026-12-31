@@ -111,7 +111,7 @@ export function previewPreferenceText(source,config,slots,rows,group){
 // own version and never participate in text compilation or tag projection.
 export const STYLE_PROFILE_VERSION='tisya.style-profile/1';
 const styleGroups=new Set(['S01','S05','S06','S07','S08-Dial','S08-Look','S08-Mind','S08-MindVoice','S08-Disc','S09-Blocks','P01','P07','LIT']);
-function styleTag(registry,key){
+export function styleTag(registry,key){
  if(registry.space.isDerived?.(key))return null;
  const tag=tagForOwner(registry.tags.get(registry.space.resolveTag(key)),'user');
  return tag?.category==='style'?tag:null;

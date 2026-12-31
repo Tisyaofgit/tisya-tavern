@@ -1,3 +1,4 @@
+import {appendIndex} from './service-batch.mjs'
 import {Timeline,phase,timePoint} from './timeline.mjs'
 import {affinity,decide} from './condition-engine.mjs'
 
@@ -34,10 +35,7 @@ export function runTriggers(rows,flow,ctx,source,minutes,finish,run,canRun,notes
  let fired=0,skipped=0,retried=0,cancelled=0
  for(const [order,[rule,t]] of rows.entries()){
   catalogue.set(rule,{t,order})
-  for(const k of new Set(t.on)){
-   if(!index.has(k))index.set(k,[])
-   index.get(k).push(rule)
-  }
+  for(const k of new Set(t.on))appendIndex(index,k,rule)
  }
  function push(job){
   const {t,order}=catalogue.get(job.rule)

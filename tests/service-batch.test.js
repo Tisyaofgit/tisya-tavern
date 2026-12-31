@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createBatchWindow,createBatchReader,oncePerKey} from '../engine/service-batch.mjs'
+import {createBatchWindow,createBatchReader,oncePerKey,createToolFlights} from '../engine/service-batch.mjs'
+import {createServiceTools} from '../engine/service-tools.mjs'
 import {createWorkspaceDispatcher} from '../engine/lifecycle.mjs'
 import {createWorkspaceQueries} from '../engine/workspace-queries.mjs'
 import {createBookWorkspace} from '../engine/worldbook-workspace.mjs'
@@ -173,4 +174,108 @@ test('delivery joins by identity only while pending, source retention never exte
  await assert.rejects(old,{code:'PREPARATION_STALE'})
  assert.equal(runs,5)
  assert.throws(()=>ctx.dispatch(payload,send),{code:'PREPARATION_STALE'})
+})
+
+const query=(flights,tools,options={})=>createWorkspaceQueries({
+ current:()=>true,permit:()=>true,select:()=>assert.fail(),flights,tools,...options
+})
+const directory=compute=>createServiceTools({plus:{
+ pure:true,compute,validate:()=>true,aliases:['补充'],fields:['base'],required:['base']
+}})
+const tick=()=>new Promise(resolve=>setImmediate(resolve))
+
+test('a registered tool joins by formal input across queues, never by display name or completed value',async()=>{
+ const flights=createToolFlights()
+ let runs=0
+ const compute=({base})=>{runs++;return base}
+ const tools=directory(compute),a=query(flights,tools),b=query(flights,tools)
+ const left=a.bind('A'),right=b.bind('B')
+ for(const value of [null,0,false,{x:1}]){
+  const [x,y]=await Promise.all([left.call('补充',{基值:value}),right.call('plus',{base:value})])
+  assert.deepEqual(x,value)
+  assert.deepEqual(y,value)
+  if(x){x.x=9;assert.equal(y.x,1)}
+ }
+ assert.deepEqual([runs,a.report().started,b.report().started,b.report().joined],[4,4,0,4])
+ assert.equal(await left.call('plus',{base:null}),null)
+ assert.equal(await query(flights,tools).bind('C').call('plus',{base:null}),null)
+ assert.equal(runs,5)
+ const other=query(flights,directory(compute)),outside=query(createToolFlights(),tools)
+ await Promise.all([a,b,other,outside].map(q=>q.bind('view').call('plus',{base:42})))
+ assert.equal(runs,8)
+ const raw={plus:{pure:true,compute,validate:()=>true}}
+ await Promise.all([query(flights,raw),query(flights,raw)].map(q=>q.bind('view').call('plus',{base:42})))
+ assert.equal(runs,10)
+})
+
+test('reset starts fresh work while a peer finishes the old flight, and late release cannot erase its successor',async()=>{
+ const flights=createToolFlights(),old=Promise.withResolvers(),next=Promise.withResolvers(),signals=[]
+ const tools=directory((_,signal)=>{
+  signals.push(signal)
+  return signals.length===1?old.promise:next.promise
+ })
+ const a=query(flights,tools),b=query(flights,tools)
+ const request=q=>q.bind('panel').call('plus',{base:1})
+ const lost=request(a),kept=request(b)
+ await tick()
+ a.reset()
+ await assert.rejects(lost,{code:'DISPATCH_STALE'})
+ assert.equal(signals[0].aborted,false)
+ const fresh=request(a)
+ await tick()
+ old.resolve(1)
+ assert.equal(await kept,1)
+ const also=request(query(flights,tools))
+ await tick()
+ assert.equal(signals.length,2)
+ next.resolve(2)
+ assert.deepEqual(await Promise.all([fresh,also,request(a),request(b)]),[2,2,2,1])
+})
+
+test('cross-queue sharing keeps deadlines, grants and concurrency local',async()=>{
+ const flights=createToolFlights(),gate=Promise.withResolvers(),seen=[]
+ const tools=directory(({base},signal)=>{
+  seen.push(signal)
+  return base===0?gate.promise:base
+ })
+ let allowed=true
+ const a=query(flights,tools,{timeoutMs:30}),b=query(flights,tools,{limit:1}),c=query(flights,tools,{permit:()=>allowed})
+ const slow=a.bind('A').call('plus',{base:0})
+ const held=b.bind('B').call('plus',{base:0}),queued=b.bind('B').call('plus',{base:1})
+ const revoked=c.bind('C').call('plus',{base:0})
+ await assert.rejects(slow,{code:'DISPATCH_TIMEOUT'})
+ assert.equal(seen.length,1)
+ assert.equal(seen[0].aborted,false)
+ allowed=false
+ await assert.rejects(c.bind('C').call('plus',{base:0}),{code:'DISPATCH_DENIED'})
+ gate.resolve(8)
+ await assert.rejects(revoked,{code:'DISPATCH_STALE'})
+ assert.deepEqual(await Promise.all([held,queued]),[8,1])
+ assert.deepEqual([a.report().timedOut,b.report().joined,b.report().started,c.report().retained],[1,1,1,0])
+})
+
+test('last departure aborts a flight, failures are sanitized and retries never inherit stale work',async()=>{
+ const flights=createToolFlights(),first=Promise.withResolvers(),signals=[]
+ const tools=directory((_,signal)=>{
+  signals.push(signal)
+  if(signals.length===1)return first.promise
+  if(signals.length===2)throw Error('private-canary')
+  return 3
+ })
+ const a=query(flights,tools),b=query(flights,tools),abort=new AbortController()
+ const pending=a.bind('A').call('plus',{base:1}),cancel=b.bind('B').call('plus',{base:1},{signal:abort.signal})
+ await tick()
+ a.close()
+ await assert.rejects(pending,{code:'DISPATCH_STALE'})
+ assert.equal(signals[0].aborted,false)
+ abort.abort()
+ await assert.rejects(cancel,{code:'DISPATCH_STALE'})
+ assert.equal(signals[0].aborted,true)
+ const pair=()=>[b,query(flights,tools)].map(q=>q.bind('view').call('plus',{base:1}))
+ await Promise.all(pair().map(job=>assert.rejects(job,{message:'DISPATCH_FAILED'})))
+ assert.deepEqual(await Promise.all(pair()),[3,3])
+ first.resolve(1)
+ await tick()
+ assert.equal(signals.length,3)
+ assert.equal(await b.bind('B').call('plus',{base:1}),3)
 })

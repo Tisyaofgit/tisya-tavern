@@ -165,3 +165,19 @@ test('same-batch directed pair is named before attitude references in either gro
   assert.equal(relations(next).length,1);assert.equal(next.rows('T_DYN_RELATIONS_PACTS')[id].values.attitude_tag,'信任');assert.equal(Object.keys(next.rows('T_DYN_RELATION_AXES')).length,2);
  }
 });
+
+test('single identity labels never enumerate the event table and respect an explicit code projection',async()=>{
+ const {eventCodes,recordIdentityLabel}=await import('../engine/record-identity.mjs')
+ let scans=0
+ const events=new Proxy({one:{values:{short_code:' E17 '}},two:{values:{short_code:''}}},{
+  ownKeys(rows){scans++;return Reflect.ownKeys(rows)}
+ })
+ const state={tables:{T_DYN_EVENTS:events,T_SYS_ENTITIES:{p:{values:{name:'灯'}}}}}
+ for(let i=0;i<100;i++)assert.equal(recordIdentityLabel(state,'T_SYS_ENTITIES','p'),'灯')
+ assert.equal(recordIdentityLabel(state,'T_DYN_EVENTS','one'),'E17')
+ assert.equal(recordIdentityLabel(state,'T_DYN_EVENTS','one',{codes:new Map()}),undefined)
+ assert.equal(recordIdentityLabel(state,'T_DYN_EVENTS','two'),undefined)
+ assert.equal(scans,0)
+ assert.deepEqual([...eventCodes(state)],[['one','E17']])
+ assert.equal(scans,1)
+})

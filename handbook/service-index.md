@@ -28,10 +28,12 @@
 | --- | --- | --- |
 | <a name="form-work.parameter"></a>`work.parameter` | 公共参数 | [`id`](#field-id)＊、[`label`](#field-label)＊、[`type`](#field-type)＊、[`aliases`](#field-aliases) |
 | <a name="form-work.binding"></a>`work.binding` | 参数引用与归属 | [`ref`](#field-ref)＊、[`owner`](#field-owner)＊、[`readers`](#field-readers)、[`writers`](#field-writers) |
-| <a name="form-work.module"></a>`work.module` | 模块 | [`id`](#field-id)＊、[`tasks`](#field-tasks)＊、[`params`](#field-params)、[`tools`](#field-tools) |
+| <a name="form-work.module"></a>`work.module` | 模块 | [`id`](#field-id)＊、[`params`](#field-params)、[`tools`](#field-tools)、[`tasks`](#field-tasks)、[`slots`](#field-slots) |
+| <a name="form-work.slot"></a>`work.slot` | 模块演化槽 | [`id`](#field-id)＊、[`field`](#field-field)＊、[`each`](#field-each)、[`event`](#field-event)、[`clock`](#field-clock)、[`needs`](#field-needs)、[`steps`](#field-steps)、[`when`](#field-when)、[`min`](#field-min)、[`max`](#field-max)、[`level`](#field-level)、[`thresholds`](#field-thresholds)、[`priority`](#field-priority)、[`speed`](#field-speed)、[`match`](#field-match)、[`order`](#field-order) |
 | <a name="form-work.iteration"></a>`work.iteration` | 模块任务 | [`id`](#field-id)＊、[`run`](#field-run)＊、[`each`](#field-each)、[`needs`](#field-needs)、[`reads`](#field-reads)、[`writes`](#field-writes)、[`initial`](#field-initial)、[`gives`](#field-gives)、[`when`](#field-when)、[`settles`](#field-settles)、[`required`](#field-required)、[`uses`](#field-uses)、[`priority`](#field-priority)、[`speed`](#field-speed)、[`match`](#field-match)、[`order`](#field-order) |
 | <a name="form-work.task"></a>`work.task` | 服务任务 | [`id`](#field-id)＊、[`owner`](#field-owner)＊、[`run`](#field-run)＊、[`needs`](#field-needs)、[`reads`](#field-reads)、[`writes`](#field-writes)、[`initial`](#field-initial)、[`gives`](#field-gives)、[`when`](#field-when)、[`settles`](#field-settles)、[`required`](#field-required)、[`uses`](#field-uses)、[`priority`](#field-priority)、[`speed`](#field-speed)、[`match`](#field-match)、[`order`](#field-order) |
-| <a name="form-work.request"></a>`work.request` | 执行申请 | [`intentRef`](#field-intentRef)＊、[`input`](#field-input)、[`targets`](#field-targets) |
+| <a name="form-work.request"></a>`work.request` | 执行申请 | [`intentRef`](#field-intentRef)＊、[`input`](#field-input)、[`targets`](#field-targets)、[`trigger`](#field-trigger) |
+| <a name="form-work.trigger"></a>`work.trigger` | 演化触发 | [`event`](#field-event)、[`clocks`](#field-clocks) |
 | <a name="form-work.formula"></a>`work.formula` | 公式 | [`base`](#field-base)＊、[`steps`](#field-steps) |
 | <a name="form-work.step"></a>`work.step` | 算式步骤 | [`op`](#field-op)＊、[`value`](#field-value)、[`macro`](#field-macro)、[`when`](#field-when) |
 | <a name="form-work.logic"></a>`work.logic` | 组合判断 | [`all`](#field-all)、[`any`](#field-any) |
@@ -52,7 +54,7 @@
 
 ## 参数原子
 
-共 72 个服务参数键。类型列用于选取输入控件，字面量、引用和公式沿用各自的类型检查。
+共 74 个服务参数键。类型列用于选取输入控件，字面量、引用和公式沿用各自的类型检查。
 
 | 正式键 | 显示名与别名 | 类型 | 被哪些表单使用 |
 | --- | --- | --- | --- |
@@ -65,20 +67,20 @@
 | <a name="field-params"></a>`params` | 模块参数 | `record` | [`work.module`](#form-work.module) |
 | <a name="field-tools"></a>`tools` | 模块工具 | `record` | [`work.module`](#form-work.module) |
 | <a name="field-tasks"></a>`tasks` | 任务清单 | `task[]` | [`work.module`](#form-work.module) |
-| <a name="field-each"></a>`each` | 循环目标 | `key[]` | [`work.iteration`](#form-work.iteration) |
-| <a name="field-id"></a>`id` | 标识 | `key` | [`work.parameter`](#form-work.parameter)、[`work.module`](#form-work.module)、[`work.iteration`](#form-work.iteration)、[`work.task`](#form-work.task)、[`evolution.slot`](#form-evolution.slot) |
+| <a name="field-each"></a>`each` | 循环目标 | `key[]` | [`work.slot`](#form-work.slot)、[`work.iteration`](#form-work.iteration) |
+| <a name="field-id"></a>`id` | 标识 | `key` | [`work.parameter`](#form-work.parameter)、[`work.module`](#form-work.module)、[`work.slot`](#form-work.slot)、[`work.iteration`](#form-work.iteration)、[`work.task`](#form-work.task)、[`evolution.slot`](#form-evolution.slot) |
 | <a name="field-owner"></a>`owner` | 所属模块 | `key` | [`work.binding`](#form-work.binding)、[`work.task`](#form-work.task)、[`evolution.slot`](#form-evolution.slot) |
-| <a name="field-field"></a>`field` | 绑定字段 | `key` | [`evolution.slot`](#form-evolution.slot) |
+| <a name="field-field"></a>`field` | 绑定字段 | `key` | [`work.slot`](#form-work.slot)、[`evolution.slot`](#form-evolution.slot) |
 | <a name="field-key"></a>`key` | 参数键 | `key` | [`work.candidate`](#form-work.candidate) |
 | <a name="field-base"></a>`base` | 基值（基础值） | `number \| key` | [`work.formula`](#form-work.formula)、[`calculate`](#form-calculate) |
-| <a name="field-steps"></a>`steps` | 运算步骤 | `step[]` | [`work.formula`](#form-work.formula)、[`evolution.slot`](#form-evolution.slot)、[`calculate`](#form-calculate) |
+| <a name="field-steps"></a>`steps` | 运算步骤 | `step[]` | [`work.slot`](#form-work.slot)、[`work.formula`](#form-work.formula)、[`evolution.slot`](#form-evolution.slot)、[`calculate`](#form-calculate) |
 | <a name="field-values"></a>`values` | 输入值 | `record` | [`calculate`](#form-calculate)、[`match`](#form-match) |
 | <a name="field-op"></a>`op` | 运算符 | `enum` | [`work.step`](#form-work.step) |
 | <a name="field-value"></a>`value` | 字面量 | `scalar` | [`work.step`](#form-work.step)、[`work.condition`](#form-work.condition) |
 | <a name="field-macro"></a>`macro` | 参数引用 | `key` | [`work.step`](#form-work.step)、[`work.condition`](#form-work.condition)、[`evolution.bound`](#form-evolution.bound) |
 | <a name="field-valueMacro"></a>`valueMacro` | 比较值引用 | `key` | [`work.condition`](#form-work.condition) |
 | <a name="field-compare"></a>`compare` | 比较符 | `enum` | [`work.condition`](#form-work.condition) |
-| <a name="field-when"></a>`when` | 条件 | `condition` | [`work.iteration`](#form-work.iteration)、[`work.task`](#form-work.task)、[`work.step`](#form-work.step)、[`evolution.slot`](#form-evolution.slot)、[`match`](#form-match) |
+| <a name="field-when"></a>`when` | 条件 | `condition` | [`work.slot`](#form-work.slot)、[`work.iteration`](#form-work.iteration)、[`work.task`](#form-work.task)、[`work.step`](#form-work.step)、[`evolution.slot`](#form-evolution.slot)、[`match`](#form-match) |
 | <a name="field-all"></a>`all` | 全部成立 | `condition[]` | [`work.logic`](#form-work.logic) |
 | <a name="field-any"></a>`any` | 任一成立 | `condition[]` | [`work.logic`](#form-work.logic) |
 | <a name="field-dimensions"></a>`dimensions` | 维度 | `dimension[]` | [`score`](#form-score)、[`search`](#form-search) |
@@ -87,9 +89,9 @@
 | <a name="field-current"></a>`current` | 当前向量 | `record` | [`work.candidate`](#form-work.candidate)、[`score`](#form-score) |
 | <a name="field-reference"></a>`reference` | 参照向量 | `record` | [`work.candidate`](#form-work.candidate)、[`score`](#form-score) |
 | <a name="field-candidates"></a>`candidates` | 候选 | `candidate[]` | [`search`](#form-search) |
-| <a name="field-min"></a>`min` | 下限（最小值） | `number \| bound` | [`evolution.slot`](#form-evolution.slot)、[`search`](#form-search) |
-| <a name="field-max"></a>`max` | 上限（最大值） | `number \| bound` | [`evolution.slot`](#form-evolution.slot)、[`search`](#form-search) |
-| <a name="field-order"></a>`order` | 排序 | `order` | [`work.iteration`](#form-work.iteration)、[`work.task`](#form-work.task)、[`evolution.slot`](#form-evolution.slot)、[`search`](#form-search) |
+| <a name="field-min"></a>`min` | 下限（最小值） | `number \| bound` | [`work.slot`](#form-work.slot)、[`evolution.slot`](#form-evolution.slot)、[`search`](#form-search) |
+| <a name="field-max"></a>`max` | 上限（最大值） | `number \| bound` | [`work.slot`](#form-work.slot)、[`evolution.slot`](#form-evolution.slot)、[`search`](#form-search) |
+| <a name="field-order"></a>`order` | 排序 | `order` | [`work.slot`](#form-work.slot)、[`work.iteration`](#form-work.iteration)、[`work.task`](#form-work.task)、[`evolution.slot`](#form-evolution.slot)、[`search`](#form-search) |
 | <a name="field-topK"></a>`topK` | 返回条数 | `integer` | [`search`](#form-search) |
 | <a name="field-text"></a>`text` | 原文 | `text` | [`locate`](#form-locate) |
 | <a name="field-needle"></a>`needle` | 检索词 | `text` | [`locate`](#form-locate) |
@@ -103,20 +105,22 @@
 | <a name="field-catalog"></a>`catalog` | 表结构 | `catalog` | [`parameters`](#form-parameters) |
 | <a name="field-registrations"></a>`registrations` | 登记项 | `registration[]` | [`parameters`](#form-parameters) |
 | <a name="field-keys"></a>`keys` | 查询键 | `key[]` | [`parameters`](#form-parameters) |
-| <a name="field-slots"></a>`slots` | 槽位 | `slot[]` | [`evolution.root`](#form-evolution.root) |
-| <a name="field-event"></a>`event` | 事件 | `text` | [`evolution.slot`](#form-evolution.slot) |
-| <a name="field-clock"></a>`clock` | 时钟 | `clock` | [`evolution.slot`](#form-evolution.slot) |
+| <a name="field-slots"></a>`slots` | 槽位 | `slot[]` | [`work.module`](#form-work.module)、[`evolution.root`](#form-evolution.root) |
+| <a name="field-trigger"></a>`trigger` | 触发来源 | `trigger` | [`work.request`](#form-work.request) |
+| <a name="field-clocks"></a>`clocks` | 推进时钟 | `key[]` | [`work.trigger`](#form-work.trigger) |
+| <a name="field-event"></a>`event` | 事件 | `text` | [`work.slot`](#form-work.slot)、[`work.trigger`](#form-work.trigger)、[`evolution.slot`](#form-evolution.slot) |
+| <a name="field-clock"></a>`clock` | 时钟 | `clock` | [`work.slot`](#form-work.slot)、[`evolution.slot`](#form-evolution.slot) |
 | <a name="field-cursor"></a>`cursor` | 结算游标 | `key` | [`evolution.clock`](#form-evolution.clock) |
 | <a name="field-every"></a>`every` | 步长 | `integer` | [`evolution.clock`](#form-evolution.clock) |
 | <a name="field-limit"></a>`limit` | 单次上限 | `integer` | [`evolution.clock`](#form-evolution.clock) |
-| <a name="field-level"></a>`level` | 等级字段 | `key` | [`evolution.slot`](#form-evolution.slot) |
-| <a name="field-thresholds"></a>`thresholds` | 门槛 | `threshold[]` | [`evolution.slot`](#form-evolution.slot) |
+| <a name="field-level"></a>`level` | 等级字段 | `key` | [`work.slot`](#form-work.slot)、[`evolution.slot`](#form-evolution.slot) |
+| <a name="field-thresholds"></a>`thresholds` | 门槛 | `threshold[]` | [`work.slot`](#form-work.slot)、[`evolution.slot`](#form-evolution.slot) |
 | <a name="field-active"></a>`active` | 当前激活 | `key` | [`evolution.threshold`](#form-evolution.threshold) |
 | <a name="field-acquired"></a>`acquired` | 已经获得 | `key` | [`evolution.threshold`](#form-evolution.threshold) |
-| <a name="field-priority"></a>`priority` | 优先级（优先度） | `integer` | [`work.iteration`](#form-work.iteration)、[`work.task`](#form-work.task)、[`evolution.slot`](#form-evolution.slot) |
-| <a name="field-speed"></a>`speed` | 速度 | `integer` | [`work.iteration`](#form-work.iteration)、[`work.task`](#form-work.task)、[`evolution.slot`](#form-evolution.slot) |
-| <a name="field-match"></a>`match` | 匹配权重 | `number` | [`work.iteration`](#form-work.iteration)、[`work.task`](#form-work.task)、[`evolution.slot`](#form-evolution.slot) |
-| <a name="field-needs"></a>`needs` | 前置任务 | `key[]` | [`work.iteration`](#form-work.iteration)、[`work.task`](#form-work.task)、[`evolution.slot`](#form-evolution.slot) |
+| <a name="field-priority"></a>`priority` | 优先级（优先度） | `integer` | [`work.slot`](#form-work.slot)、[`work.iteration`](#form-work.iteration)、[`work.task`](#form-work.task)、[`evolution.slot`](#form-evolution.slot) |
+| <a name="field-speed"></a>`speed` | 速度 | `integer` | [`work.slot`](#form-work.slot)、[`work.iteration`](#form-work.iteration)、[`work.task`](#form-work.task)、[`evolution.slot`](#form-evolution.slot) |
+| <a name="field-match"></a>`match` | 匹配权重 | `number` | [`work.slot`](#form-work.slot)、[`work.iteration`](#form-work.iteration)、[`work.task`](#form-work.task)、[`evolution.slot`](#form-evolution.slot) |
+| <a name="field-needs"></a>`needs` | 前置任务 | `key[]` | [`work.slot`](#form-work.slot)、[`work.iteration`](#form-work.iteration)、[`work.task`](#form-work.task)、[`evolution.slot`](#form-evolution.slot) |
 | <a name="field-reads"></a>`reads` | 读取字段 | `key[]` | [`work.iteration`](#form-work.iteration)、[`work.task`](#form-work.task) |
 | <a name="field-writes"></a>`writes` | 写入字段 | `key[]` | [`work.iteration`](#form-work.iteration)、[`work.task`](#form-work.task) |
 | <a name="field-initial"></a>`initial` | 初始快照 | `key[]` | [`work.iteration`](#form-work.iteration)、[`work.task`](#form-work.task) |

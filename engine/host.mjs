@@ -11,11 +11,11 @@ import {workContract} from './parameter-registry.mjs';
 import {createWorkspaceQueries} from './workspace-queries.mjs';
 import {bindDurationWorkspace} from './workspace-program.mjs';
 import {createServiceEngine,canonicalUses} from './service-engine.mjs';
-import {compileEvolution,evolutionForms} from './evolution.mjs';
+import {compileEvolutionSlots,evolutionDeclarations,evolutionForms} from './evolution.mjs';
 import {serviceIndex,workForms,normalizeFields} from './service-registry.mjs';
-import {createServiceTools} from './service-tools.mjs';
+import {createServiceTools,serviceData} from './service-tools.mjs';
 import {compileServiceModules} from './service-modules.mjs';
-import {oncePerKey} from './service-batch.mjs';
+import {oncePerKey,createToolFlights,createSerialQueue} from './service-batch.mjs';
 import {createWorkspaceDispatcher,createWorkspaceChanges,watchWorkspaceChanges} from './lifecycle.mjs';
 import {createMatrixFields} from './factor-registry.mjs';
 import {createInfluenceReader} from './influence-projection.mjs';
@@ -1965,6 +1965,8 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
  function clearFields(){
   for(const view of fields)view.close();
   for(const close of programs)close();
+  serviceLanes=createSerialQueue();
+  defaultFlights=createToolFlights();
   observed=null;changeFeed.reset();
  }
  // Bindings, selectors and access checks are trusted host functions. The
@@ -2140,18 +2142,23 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
  // belongs to the occurrence, never to the current balance or last writer.
  const programs=new Set(),durations=new Set(),queries=new Set(),termCounts={resolved:0,failed:0,merged:0},drawStats={drawn:0,reused:0,pending:0,failed:0};
  const workStats={runs:0,replays:0,rejected:0,committed:0,unknown:0,peak:0,started:0,skipped:0,proposals:0,fields:0,records:0,
-  waves:0,merged:0,calls:0,computed:0,shared:0,timeouts:0,steps:0,applied:0,acquired:0,entered:0,left:0};
+  waves:0,merged:0,calls:0,computed:0,shared:0,graphs:0,evaluated:0,evaluationHits:0,timeouts:0,steps:0,applied:0,acquired:0,entered:0,left:0};
  let serviceStage='empty',servicePending=0;
  // A vocabulary is already restricted to its owner's domain, point in
  // history, and purpose. Labels never become database coordinates.
- function namesFor(terms,names,mode,within=null){
+ function namesFor(terms,names,mode,within=null,source=null){
   try{
    workContract.check(Array.isArray(names)&&new Set(names).size===names.length,'TERM_REQUEST');
-   for(const name of names)workContract.check(typeof name==='string'&&name.trim()&&!Object.hasOwn(Object.prototype,name),'TERM_REQUEST');
+   for(const name of names)workContract.check(workContract.reference(name),'TERM_REQUEST');
    if(!names.length)return {keys:new Map(),unique:[],verify(){},display:()=>Object.freeze({})};
-   const {ids:unique,positions}=terms.select(names,{within,action:mode});
-   const keys=new Map(names.map((name,i)=>[name,unique[positions[i]]]));
-   termCounts.resolved+=keys.size;termCounts.merged+=keys.size-unique.length;
+   let keys;
+   if(source)keys=new Map(names.map(name=>[name,source.keys.get(name)]));
+   else{
+    const {ids,positions}=terms.select(names,{within,action:mode});
+    keys=new Map(names.map((name,i)=>[name,ids[positions[i]]]));
+    termCounts.resolved+=keys.size;termCounts.merged+=keys.size-ids.length;
+   }
+   const unique=[...new Set(keys.values())];
    const verify=()=>{
     for(const [name,id]of keys)workContract.check(terms.requireId(name,within,mode)===id,'TERM_STALE');
    };
@@ -2180,10 +2187,11 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
  // A directory is a visit-scoped handle to definitions only. Every
  // consumer still has its own guards, permission map and query lifetime.
  const directories=new WeakMap();
+ let serviceLanes=createSerialQueue(),defaultFlights=createToolFlights();
  function registerDirectory({tools,parameters=[]}={}){
   const providers=createServiceTools(tools,parameters);
   const registry=Object.freeze({...serviceIndex(providers).api,forms:serviceRegistry.forms});
-  directories.set(registry,{providers,live:controller.captureVisit()});
+  directories.set(registry,{providers,live:controller.captureVisit(),flights:createToolFlights()});
   return registry;
  }
  function toolsFor({registry,tools}){
@@ -2193,7 +2201,8 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
   return entry.providers;
  }
  function openQueries(options){
-  const settings=options.services===true||options.registry!==undefined?{...options,tools:toolsFor(options)}:options;
+  const settings=options.services===true||options.registry!==undefined?{...options,tools:toolsFor(options),
+   flights:directories.get(options.registry)?.flights??defaultFlights}:options;
   return bindQueries(settings,bindingSelector(options.bindings));
  }
  // Use the normal query queue with a private selector over the already
@@ -2228,32 +2237,45 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
   workContract.check(Array.isArray(tasks)&&Array.isArray(modules));
   const tools=toolsFor(config),directory=serviceIndex(tools);
   const {bound,refs}=directory.bindParameters(config.parameters);
-  const plan=evolution===undefined?null:compileEvolution(evolution);
-  const expanded=modules.length?compileServiceModules(modules,directory):null;
+  const standalone=tasks.map(t=>normalizeFields(workForms.task,t));
+  const slots=evolution===undefined?[]:evolutionDeclarations(evolution);
+  const expanded=modules.length?compileServiceModules(modules,directory,[...standalone,...slots].map(t=>t.id)):null;
   const groups=expanded?.groups;
-  const standalone=[...tasks.map(t=>normalizeFields(workForms.task,t)),...(plan?.tasks??[])];
-  if(groups)workContract.check(!standalone.some(t=>groups.has(t.id)));
+  if(expanded){
+   for(const t of [...standalone,...slots])if(Object.hasOwn(t,'needs'))t.needs=expanded.resolveNeeds(t.needs);
+   slots.push(...expanded.slots);
+  }
+  const plan=slots.length?compileEvolutionSlots(slots,config.terms?workContract.reference:workContract.name):null;
+  standalone.push(...(plan?.tasks??[]));
   const signature=expanded||refs.length?digest([plan?.signature??null,expanded?.signature??null,refs]):plan?.signature??null;
   return bindNamedWork({...config,tools,parameters:bound,tasks:[...standalone,...(expanded?.tasks??[])]},
-   {tasks:plan?.tasks??[],groups,signature});
+   {tasks:plan?.tasks??[],groups,signature,route:plan?.route});
  }
  function openWork(config){return bindNamedWork(config);}
  function bindNamedWork(config,services){
   const {terms,within=null}=config;
   if(!terms)return bindProgram(config,null,null,null,null,null,services);
-  const validators=[],slotSet=new Set(services?.tasks),slotNames=new Map();
+  // Resolve the union once per action. A task sees only its declared
+  // slice. Every authorization boundary still checks the live vocabulary.
+  const modes={reads:'read',initial:'read',writes:'write',settles:'write'};
+  const sources={read:new Set(),write:new Set()};
+  for(const task of config.tasks)for(const [role,mode] of Object.entries(modes))if(task[role]){
+   workContract.check(Array.isArray(task[role]),'TERM_REQUEST');
+   for(const name of task[role])sources[mode].add(name);
+  }
+  for(const mode of Object.keys(sources))sources[mode]=namesFor(terms,[...sources[mode]],mode,within);
+  const slotSet=new Set(services?.tasks),slotNames=new Map();
   const tasks=config.tasks.map(t=>{
    const fields={};
-   for(const key of ['reads','writes','initial','settles']){
+   for(const [key,mode] of Object.entries(modes)){
     if(!t[key])continue;
-    const mapped=fields[key]=namesFor(terms,t[key],key==='reads'||key==='initial'?'read':'write',within);
+    const mapped=fields[key]=namesFor(terms,t[key],mode,within,sources[mode]);
     if(key==='writes'||key==='settles')workContract.check(mapped.unique.length===t[key].length,'WORK_DUPLICATE_BINDING');
     if(slotSet.has(t))for(const [alias,key] of mapped.keys){
      // Two logical clocks cannot be folded into the same cursor or value.
      workContract.check(!slotNames.has(key)||slotNames.get(key)===alias,'WORK_DUPLICATE_BINDING');
      slotNames.set(key,alias);
     }
-    validators.push(mapped.verify);
    }
    function input(args){
     for(const map of Object.values(fields))map.verify();
@@ -2276,7 +2298,7 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
   });
   // Revalidate all names at the authorization barriers, never per pair of
   // tasks. Inside the graph, priority and dependencies use canonical keys.
-  return bindProgram({...config,tasks},null,()=>{for(const verify of validators)verify();},null,null,null,services);
+  return bindProgram({...config,tasks},null,()=>{sources.read.verify();sources.write.verify();},null,null,null,services);
  }
  function bindProgram({id,version,parameters,bindings,tasks,current,permit,limit=4,signal,tools,timeoutMs},boundary,verifyTerms,verifyCommand,automatic,typeChanges,services){
   const owner=archiveContext(),live=controller.captureVisit(),abort=new AbortController();
@@ -2331,7 +2353,7 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
    if(row.stage==='replay')workStats.replays++;
    if(row.stage==='committed')workStats.committed++;
    workStats.peak=Math.max(workStats.peak,row.peak);
-   for(const key of ['started','skipped','unknown','proposals','fields','records','waves','merged','calls','computed','shared','timeouts'])workStats[key]+=row[key];
+   for(const key of ['started','skipped','unknown','proposals','fields','records','waves','merged','calls','computed','shared','graphs','evaluated','evaluationHits','timeouts'])workStats[key]+=row[key];
   }
   async function open({intentRef,input,keys,admitted}){
    const claims=[...new Map(admitted.flatMap(k=>grants.get(k)).map(g=>[JSON.stringify(g),g])).values()];
@@ -2440,7 +2462,11 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
    }
    return {values,commit,verifyRelease:authorize};
   }
-  const execute=createServiceEngine({parameters,tasks,limit,signal:cancelled,open,diagnose,tools,timeoutMs,permit});
+  // Public proposals against the same save must start after the last
+  // receipt. Internal commands keep their original admission boundary.
+  const lanes=serviceLanes;
+  const enqueue=boundary||verifyCommand||automatic||typeChanges?undefined:job=>lanes.enqueue(job,owner);
+  const execute=createServiceEngine({parameters,tasks,limit,signal:cancelled,open,diagnose,tools,timeoutMs,permit,enqueue});
   function close(){programs.delete(close);abort.abort();}
   programs.add(close);
   async function run(request){
@@ -2449,7 +2475,16 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
     guard();verifyTerms?.();
     check(services||request.targets===undefined,'WORK_REQUEST');
     const args=services?normalizeFields(workForms.request,request):request;
-    if(services?.groups&&args.targets!==undefined){
+    if(services&&Object.hasOwn(args,'trigger')){
+     check(services.route&&!Object.hasOwn(args,'targets')&&
+      typeof args.intentRef==='string'&&args.intentRef.trim()&&!Object.hasOwn(Object.prototype,args.intentRef),'WORK_REQUEST');
+     const input=args.input===undefined?{}:serviceData.snapshot(args.input);
+     check(plain(input)&&!Object.hasOwn(input,'event'),'WORK_REQUEST');
+     const {targets,event}=services.route(args.trigger);
+     if(!targets.length){serviceStage='available';return {status:'skipped'};}
+     args.targets=targets;
+     if(event!==undefined)args.input={...input,event};
+    }else if(services?.groups&&args.targets!==undefined){
      check(Array.isArray(args.targets)&&args.targets.length<=8192,'WORK_REQUEST');
      const selected=new Set();
      for(const ref of new Set(args.targets))for(const id of services.groups.get(ref)??[ref])selected.add(id);

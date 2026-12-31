@@ -226,7 +226,7 @@ export function safeDataInspection({conditionReferences,mediaConditions,objectTy
   for(const [key,prefix,fields] of [
    ['duration','DURATION_INDEX',['services','checks','errors','restores','accepted','sourceReads','scheduledChanges','cancelled','peeks','scheduled','batches','committed','replayed','blocked','limited','failures']],
    ['terms','TERM_LOOKUP',['resolved','failed','merged']],
-   ['queries','WORKSPACE_QUERY',['services','reads','batches','fields','requests','started','joined','reused','failed','timedOut','cancelled','active','retained']]
+   ['queries','WORKSPACE_QUERY',['services','reads','batches','fields','requests','started','joined','reused','failed','timedOut','cancelled','active','retained','plans','planHits','graphs','evaluated','evaluationHits']]
   ]){
    const row=dispatch[key];
    if(!object(row))continue;
@@ -273,7 +273,7 @@ export function safeDataInspection({conditionReferences,mediaConditions,objectTy
      error:'SERVICE_REJECTED',timeout:'SERVICE_TIMEOUT',unavailable:'SERVICE_UNAVAILABLE'};
     const stage=typeof work.stage==='string'&&Object.hasOwn(states,work.stage)?work.stage:'unavailable';
     report.services={stage,code:states[stage]};
-    for(const k of ['waves','merged','calls','computed','shared','timeouts','steps','applied','acquired','entered','left'])
+    for(const k of ['waves','merged','calls','computed','shared','graphs','evaluated','evaluationHits','timeouts','steps','applied','acquired','entered','left'])
      report.services[k]=count(work[k]);
    }
    report.settlement={stage:work.runs?'available':'empty',code:work.rejected?'WORK_REJECTED':work.unknown?'WORK_EVIDENCE_MISSING':'WORK_OK'};

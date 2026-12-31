@@ -132,3 +132,12 @@ test('普通重骰保留截断候选，局部重写和重骰所得新候选仍�
   assert.equal(f.archives.length,Number(result===full));assert.ok(!f.requests.some(Boolean));
  }
 });
+
+test('a shared character and user tag has one canonical style option across repeated revision calls',async()=>{
+ const {styleOptions}=await import('../revision.js');
+ const a=styleOptions(),b=styleOptions();
+ assert.equal(a,b);
+ assert.deepEqual(a.filter(t=>t.label==='克制'),[{id:'persona.restrained',label:'克制'}]);
+ assert.equal(new Set(a.map(t=>t.id)).size,a.length);
+ assert.ok(Object.isFrozen(a)&&a.every(Object.isFrozen));
+});

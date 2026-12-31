@@ -220,7 +220,8 @@ const plain=x=>!!x&&typeof x==='object'&&Object.getPrototypeOf(x)===Object.proto
 const name=x=>typeof x==='string'&&/^[a-zA-Z][a-zA-Z0-9_.-]*$/.test(x)&&!Object.hasOwn(Object.prototype,x)
 const list=xs=>Array.isArray(xs)&&[...xs].every(name)&&new Set(xs).size===xs.length
 
-export const workContract=Object.freeze({check,plain,name,list})
+const reference=key=>typeof key==='string'&&!!key.trim()&&!Object.hasOwn(Object.prototype,key)&&key!=='prototype'
+export const workContract=Object.freeze({check,plain,name,list,reference})
 export function registerWorkParameters(definitions){
  check(plain(definitions))
  const specs=new Map()

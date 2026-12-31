@@ -45,7 +45,7 @@ try {
 }
 ```
 
-计算只用调用方已经获准的数据。`parameters` 可以预检一组参数映射，持久化仍走已有定义事务。`search` 从所给的候选投影筛选，`locate` 返回文本位置。世界书的 `@locate` 有自己的图形读数语法。工具遇到未知、零、假值时保留区别。已注册的计算只在同一有效访问和版本中复用。写入、撤权、切档或新的一批任务都需要重新核验。
+计算只用调用方已经获准的数据。`parameters` 可以预检一组参数映射，持久化仍走已有定义事务。`search` 从所给的候选投影筛选，`locate` 返回文本位置。世界书的 `@locate` 有自己的图形读数语法。工具遇到未知、零、假值时保留区别。已注册的计算只在同一有效访问和版本中复用。写入、撤权、切档或新的一批任务都需要重新核验。同一事件内输入相同的纯结果可跨批复用。
 
 ## 模块开头列一次，批量处理许多目标
 
@@ -96,6 +96,70 @@ try {
 - **循环和汇总。** `each` 使用稳定目标键。同组重复键只展一次。模块、任务和目标标识都用不含点号的工作键。`needs:['supply']` 在同一模块内引用上游任务，跨模块用 `MAP.supply`。带 `each` 的下游按同一目标键等上游，不带 `each` 的下游等整组。可用 `uses` 将模块引入的工具进一步限定给某个任务。
 - **避免混用两类登记。** 数据库目录里的 `atom` 约定字段契约。例子是 `[{atom:'inventory.amount',field:{key:'quantity',type:'INTEGER'}},{table_id:'A',ref:'inventory.amount'},{table_id:'B',ref:'inventory.amount'}]`。传给 `prepareCatalogParameters` 可同时取得候选目录和登记表。也可先用 `parameters` 纯工具预检。首次声明要有绑定，后续按 `ref` 增加引用。`atomFor` 查定义，`references` 反查正式键。这些操作不创建记录、授予写权或改旧档。
 
+## 同一条规则带多个演化槽
+
+同一座仓库有东、西两个库位，补货规则相同。上面的示例展示自定义处理函数。这次只写规则，交给[演化编译器](../engine/evolution.mjs)。从一份新的合成记录 `T/a` 开始，两边各有 10 份。`current` 和 `permit` 由宿主提供。
+
+```js
+const matrix = window.Tisya.matrix
+const registry = matrix.registerServices({
+  parameters: [{id:'stock',label:'库存',type:'integer'}]
+})
+const stock = {owner:'MAP',ref:'stock'}
+const depot = matrix.openServices({
+  id:'delivery', version:'1', registry, current, permit,
+  parameters:{eastQty:stock,westQty:stock},
+  bindings:{
+    eastQty:{tableId:'T',recordId:'a',field:'left'},
+    westQty:{tableId:'T',recordId:'a',field:'right'}
+  },
+  modules:[{
+    id:'MAP',
+    params:{qty:{east:'eastQty',west:'westQty'}},
+    slots:[{
+      id:'grow', each:['east','west','east'], field:'qty', event:'delivery',
+      when:{macro:'qty',compare:'gte',value:'0'},
+      steps:[{op:'add',value:'2'}], max:20
+    }]
+  }]
+})
+try {
+  await depot.run({intentRef:'ship1',trigger:{event:'delivery'}})
+  // 东、西各 12。一次条件判断、一次加法，两份独立变化。
+  await depot.run({intentRef:'ship1',targets:['MAP.grow'],input:{event:'delivery'}})
+  // 同一动作的同一批目标，取回执。
+  await depot.run({intentRef:'ship2',targets:['MAP.grow.west'],input:{event:'delivery'}})
+  // 东 12，西 14。
+} finally {
+  depot.close()
+}
+```
+
+模块内的 `slots` 和 `tasks` 共用 `params`、`each`、`needs` 及同一组名。模块槽由所属模块认领。每个目标单独绑定当前值、进度游标、等级和解锁标记，读取的时钟、速率与上限可以共用。顶层任务可依赖整个 `MAP.grow`，按项任务会等同名目标。普通任务也可作为槽的前置。显式依赖保证前置任务已执行，某一步是否达标仍应从字段和条件判断。
+
+| 申请写法 | 哪些任务会入选 |
+| --- | --- |
+| `trigger:{event:'delivery'}` | 只选订阅该事件的槽及前置项。事件自动进入 `input.event` |
+| `trigger:{clocks:['tick']}` | 登记时引用 `tick` 的槽及前置项。使用实际读回的时点和游标计算到期步数 |
+| `trigger:{event:'storm',clocks:['tick']}` | 两种来源的并集。不会执行无关交易、扣减或旁支任务 |
+| `targets:['MAP.grow.west']` | 只申请指定目标及前置项。调用方自行传入事件输入 |
+| 两者都省略 | 延续原有整组执行方式 |
+
+`trigger` 与 `targets`、手填 `input.event` 互斥。按声明中的事件名或时钟引用定位，未命中返回 `skipped`。同一事件的自动触发和手动目标使用相同输入、相同依赖集合即可取同一回执。宿主通过 `run` 派发已确认的事件或时间变化，查看页面不会推动时钟。
+
+## 一次工作里哪些东西可以共享
+
+| 范围 | 可共享 | 各自保留 |
+| --- | --- | --- |
+| 同次访问的同一工具目录 | 只读队列正在计算的相同纯调用 | 权限、超时、取消、结果副本和本地缓存。最后一方退出才取消计算 |
+| 一次执行的多批任务 | 相同输入的纯工具结果、按实际引用取值的公式和条件 | 每一批重新核权，变化的输入重新求值，所有目标独立写回 |
+| 同一存档的公开工作 | 依次进入执行，前一项提交或失败后再读最新状态 | 不同事件各有一笔回执。相同动作重新核权后回放，版本或输入冲突则拒绝 |
+| 一次历史装配与召回 | 已索引的消息裁决、来源段落、文本摘要和规范化片段 | 各入口独立判断可见性、原文一致性、事件触发和评分 |
+
+诊断中 `graphs` 统计实际建立的求值器，`evaluated` 统计实际求值，`evaluationHits` 统计复用，`steps` 和 `applied` 统计业务步数。两次不同的入库不能因结果相同就少记一次。测试中 256 个槽各追赶 16 步，初值、步长和加法相同，4,096 个业务步骤只需 16 次公式求值。改变其中一项的初值后，下一次推进出现两种结果。可复跑[演化](../tests/evolution.test.js)、[调度](../tests/service-engine.test.js)和[批量声明](../tests/service-modules.test.js)。
+
+同一服务组内允许并行。跨组的前后关系放进同一组声明依赖，避免任务等待同档下一笔提交。调用方应把提交、抽签与发送留给获准的执行入口。工具必须完全由显式输入确定，不能从闭包偷读变化中的偏好、时间或权限。求值器和临时结果有容量上限，淘汰只导致重算。跨批保留的结果会为本批新值腾出位置。
+
 ## 一次完整的执行
 
 下面重现[合成电网测试](../tests/service-engine.test.js)。已有一条 `POWER/grid` 记录，初值由表创建者一次性填写。`tick` 和 `last` 为 0，`energy` 为 4，`rate` 为 3，`cap` 为 20，`level` 与 `reserve` 为 0，`available` 和 `learned` 均为 false。表与时钟单位可替换。调用前由宿主提供 `current`、`permit`，结束使用后调用 `group.close()`。
@@ -139,7 +203,7 @@ await Promise.all([
 ])
 ```
 
-1. 同一服务组、同一事件标识和相同输入的两个同步申请合并。`reserve` 声明的前置项 `charge` 一并加入。`use` 没被申请。省略 `targets` 会申请本组所有任务。
+1. 同一服务组、同一事件标识和相同输入的两个同步申请合并。`reserve` 声明的前置项 `charge` 一并加入。`use` 没被申请。同时省略 `targets` 和 `trigger` 会申请本组所有任务。
 2. 第一批把时钟从 0 推进到 7。第二批依次经过 2、4、6。时点 2 的条件为假，后两次各加 3。游标停在 6，余下的一个时间单位留到以后。能量达到 10，等级变成 1，当前可用与已取得均为真。
 3. 第三批读到新等级，储备加 1。全部批次共用一份事务内的临时结果。最后按原版本核验，把差异和回执一次写入 Matrix。任何批次失败都会撤销本次尚未提交的变化。
 4. 重开后用同一 `intentRef`、输入和等价任务集合重试，只取回执。再用 `use:1`、`use:2` 两个独立事件各申请一次 `targets:['use']`，并传 `input:{event:'use'}`。能量回落到 6，等级 0，当前可用为假，已取得为真。
