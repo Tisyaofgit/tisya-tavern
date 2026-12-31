@@ -31,3 +31,45 @@ test('empty and assembled states never imply a provider receipt',()=>{
  const window=new Window(),ui=mountContextInspector(window.document,window.document.body,{host:{preview:()=>null,snapshots:()=>[]}});assert.match(ui.root.shadowRoot.textContent,/尚无 Matrix 主请求记录/);ui.dispose();
  assert.match(contextSnapshotNote(rows[0]),/尚未在宿主发送入口读回/);assert.doesNotMatch(contextSnapshotNote(rows[0]),/供应商接收回执。$/);window.happyDOM.abort();
 });
+
+test('the inspector reads a selected request on demand and exports its latest wire version, never a substitute',async t=>{
+ const win=new Window(),reads=[],copies=[],exports=[];
+ let history=rows.map((row,i)=>({...structuredClone(row),requestNumber:i+1})),privateReads=0;
+ const host={
+  index:()=>history.map(({requestNumber,at,dispatch,messages})=>({requestNumber,at,dispatch,messageCount:messages.length})),
+  snapshot:n=>{reads.push(n);return structuredClone(history.find(row=>row.requestNumber===n)??null);},
+  snapshots:()=>assert.fail('asked for all messages'),preview:()=>assert.fail('asked for redundant preview'),
+  privateInfo:()=>({status:'complete',bytes:100,http:200}),
+  privateResponse:()=>{privateReads++;return {status:'complete',bytes:100,http:200,body:new Blob(['PRIVATE_WIRE'])};}
+ };
+ const ui=mountContextInspector(win.document,win.document.body,{host,contextIO:{
+  copy:async text=>copies.push(text),export:async text=>{exports.push(text);return {mode:'browser'};}
+ }});
+ t.after(()=>{ui.dispose();win.close();});
+ const root=ui.root.shadowRoot,button=name=>[...root.querySelectorAll('button')].find(b=>b.textContent===name);
+ assert.deepEqual(reads,[2]);assert.equal(privateReads,0);
+ const picker=root.querySelector('select');picker.value='1';picker.onchange();
+ assert.deepEqual(reads,[2,1]);assert.equal(privateReads,0);
+ history[0].messages[0].content='FINAL_WIRE';history[0].dispatch.stage='tisya-host-fetch';history[0].parameters.model='final';
+ await button('复制当前记录').onclick();await button('导出当前记录').onclick();
+ assert.deepEqual(reads,[2,1,1,1]);assert.equal(privateReads,0);
+ assert.equal(copies[0],exports[0]);assert.equal(JSON.parse(copies[0]).snapshot.dispatch.stage,'tisya-host-fetch');
+ assert.equal(JSON.parse(copies[0]).snapshot.parameters.model,'final');
+ assert.match(exports[0],/FINAL_WIRE/);assert.doesNotMatch(exports[0],/PRIVATE_WIRE/);
+ await button('查看完整响应（私人）').onclick();assert.equal(privateReads,1);
+ assert.match(root.textContent,/PRIVATE_WIRE/);
+ history.shift();await button('导出当前记录').onclick();
+ assert.equal(exports.length,1);assert.doesNotMatch(root.textContent,/PRIVATE_WIRE/);
+ history=[];await button('复制当前记录').onclick();assert.equal(copies.length,1);
+ assert.match(root.textContent,/尚无 Matrix 主请求记录/);
+});
+
+test('late clipboard failure cannot put the previous selection into the current manual copy area',async t=>{
+ let reject;
+ const f=fixture({copy:()=>new Promise((_,fail)=>{reject=fail;})});t.after(()=>f.close());
+ const pending=f.button('复制当前记录').onclick();
+ const picker=f.dom.querySelector('select');picker.value=rows[0].at;picker.onchange();
+ reject(Error('denied'));await pending;
+ const manual=f.dom.querySelector('textarea');assert.equal(manual.hidden,true);assert.equal(manual.value,'');
+ assert.deepEqual(f.errors,[]);
+});

@@ -3,7 +3,7 @@
 import {typeRegistry} from './object-registry.mjs'
 import {recordSubjects,singleSubject,subjectProjection} from './record-subjects.mjs'
 import {readerAccess,readerAuxiliary,readerFieldAllowed,readerTableAllowed,readerTitleKeys} from './archive-reader.mjs'
-import {matrixFieldVisible,matrixRecordVisible,modelFieldAllowed,modelTableAllowed} from './prompt-boundary.mjs'
+import {matrixFieldVisible,matrixRecordVisible,materialFieldAllowed,modelTableAllowed} from './prompt-boundary.mjs'
 import {currentSceneId,materialKnown,narrativeRoster} from './narrative-material.mjs'
 import {narrativeFieldValue,narrativeValue} from './narrative-values.mjs'
 import {offstageMaterialFields} from './offstage-life.mjs'
@@ -48,7 +48,7 @@ export function createRecordSource(snapshot,settings={}){
   if(pointer)return true
   if(field.classification==='derived_projection'&&key!=='remaining'&&
    (table===entity?key!=='name':row.states[key]==='derived'))return false
-  if(!modelFieldAllowed(field,schema[table])||!readerFieldAllowed(key,field.ref)||hidden.has(key))return false
+  if(!materialFieldAllowed(field,schema[table])||!readerFieldAllowed(key,field.ref)||hidden.has(key))return false
   if(table===clue)return key==='name'||key==='shown_content'||
    key==='revealed_content'&&['部分揭示','已兑现'].includes(value(entry,'stage',true))
   return true

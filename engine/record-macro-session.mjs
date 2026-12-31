@@ -345,7 +345,7 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
   const {config,formats}=definitions;
   return monitor(current,async valid=>{
    if(snapshot.state.runtime?.scope?.owner_ref!==account())stale();
-   const compiled=compileRecordRoutes(config,formats);
+   const compiled=definitions.compiled??compileRecordRoutes(config,formats);
    const {text,...counts}=await renderRecordRoutes(compiled,{snapshot,queries,projectConditions,current:valid,playerBinding,rolls:decision?.rolls});
    const stats={...counts,calendarFields:config.calendarFields?.length??0,macros:config.macros.length,commands:config.commands.length,...decision?.stats,empty:!text&&!decision?.stats.fired&&!decision?.stats.pulses&&!decision?.stats.pauses&&!decision?.stats.resumes};
    // Pre-settlement conditions and post-settlement prose use distinct snapshots.

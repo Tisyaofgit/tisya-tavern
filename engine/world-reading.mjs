@@ -1,4 +1,4 @@
-import {contextSnapshotNote} from '../config/context-inspector.js'
+import {contextSnapshotNote,contextEntries,contextEntry} from '../config/context-inspector.js'
 import {tagNames} from './narrative-material.mjs'
 import {channels,listing,tiers} from './reading-profile.mjs'
 import {depthNames} from './dossier-routing.mjs'
@@ -52,7 +52,7 @@ export function mountReading(container,{service,current}){
   for(const b of nav.children)b.setAttribute('aria-pressed',String(b.dataset.type===what))
   if(what==='book')return preview(v)
   let records
-  try{records=service?.snapshots?.()?.slice().reverse()||[]}catch{return fail('CONTEXT_READ')}
+  try{records=contextEntries(service).slice().reverse()}catch{return fail('CONTEXT_READ')}
   if(!records.length){
    panel.append(el('p','当前聊天还没有主回复快照。这里不会发起生成。可以查看本地对象试排。'));return
   }
@@ -60,7 +60,10 @@ export function mountReading(container,{service,current}){
   const view=el('div')
   picker.onchange=()=>{
    if(!live(v))return
-   const r=records[Number(picker.value)],parts=readSections(r.messages)
+   let r
+   try{r=contextEntry(service,records[Number(picker.value)])}catch{return fail('CONTEXT_READ')}
+   if(!r)return fail('CONTEXT_READ')
+   const parts=readSections(r.messages)
    stat={...stat,stage:'available',messages:r.messages.length,sections:parts.length,observed:r.dispatch?.stage==='tisya-host-fetch'}
    view.replaceChildren(el('p',contextSnapshotNote(r)))
    if(what==='layers'){
@@ -71,7 +74,7 @@ export function mountReading(container,{service,current}){
     view.append(detail('工具与生成参数',JSON.stringify({tools:r.tools,parameters:r.parameters},null,2)))
    }
   }
-  picker.onchange();panel.append(picker,view)
+  panel.append(picker,view);picker.onchange()
  }
  function fail(code){
   stat={...stat,stage:code==='CONTEXT_TIMEOUT'?'timeout':'error',code}

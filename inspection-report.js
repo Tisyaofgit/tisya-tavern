@@ -235,6 +235,14 @@ export function safeDataInspection({conditionReferences,mediaConditions,objectTy
    report[key]={stage,code:prefix+'_'+stage.toUpperCase()};
    for(const k of fields)report[key][k]=count(row[k]);
   }
+  if(object(dispatch.context)){
+   const c=dispatch.context;
+   const stage=c.writing?'collecting':c.contexts||c.captures?'available':'empty';
+   report.contextAssembly={stage,code:'CONTEXT_ASSEMBLY_'+stage.toUpperCase()};
+   for(const key of ['contexts','checks','joined','reads','shared','writes','writing','captures','reused','scopeRejected',
+    'sourceRejected','gateCommits','gateConflicts','extensionBorrows','macroPlans','macroPlanHits','promptPlanHits','promptCompiles','bookReads','templateMerges'])
+    report.contextAssembly[key]=count(c[key]);
+  }
   if(object(dispatch.formulaDraws)){
    const draws=dispatch.formulaDraws;
    report.formulaDraws={stage:draws.failed?'error':draws.drawn||draws.reused||draws.pending?'available':'empty',
@@ -573,7 +581,7 @@ export function safeRuntimeInspection({scene:sceneGuide,replyHealth,contextReadi
   if(object(history))report.nativeGeneration.history={
    identitySaves:count(history.identitySaves),identitySaveFailures:count(history.identitySaveFailures),archiveReuses:count(history.archiveReuses),preassemblyReady:count(history.preassemblyReady),preassemblyHits:count(history.preassemblyHits),preassemblyMisses:count(history.preassemblyMisses),preassemblyErrors:count(history.preassemblyErrors),
    deskBatches:count(history.deskBatches),deskPrepared:count(history.deskPrepared),deskWriteReuses:count(history.deskWriteReuses),phonePresence:count(history.phonePresence),phoneWriteReuses:count(history.phoneWriteReuses),mailNoReply:count(history.mailNoReply),
-   sharedHeadReads:count(history.sharedHeadReads),...(count(history.deliveryReuses)?{deliveryReuses:count(history.deliveryReuses)}:{}),mediaHeadHits:count(history.mediaHeadHits),replyBreaks:count(history.replyBreaks),uiYields:count(history.uiYields),recallCandidates:count(history.recallCandidates),recallPicked:count(history.recallPicked),recallAxes:count(history.recallAxes),recallPreferences:count(history.recallPreferences),asyncHistory:count(history.asyncHistory),exactHistoryChecks:count(history.exactHistoryChecks),appendedTurnReads:count(history.appendedTurnReads),emptyTurnReads:count(history.emptyTurnReads),bodyUnreadable:count(history.bodyUnreadable),lastBodyCode:['OK','BODY_UNREADABLE','BODY_JOINED','BODY_UNTRIMMED','BODY_CLOSED','HEAD_UNVERIFIED','TAIL_UNVERIFIED','EMPTY'].includes(history.lastBodyCode)?history.lastBodyCode:null,
+   sharedHeadReads:count(history.sharedHeadReads),...(count(history.materialReprojects)?{materialReprojects:count(history.materialReprojects)}:{}),...(count(history.deliveryReuses)?{deliveryReuses:count(history.deliveryReuses)}:{}),mediaHeadHits:count(history.mediaHeadHits),replyBreaks:count(history.replyBreaks),uiYields:count(history.uiYields),recallCandidates:count(history.recallCandidates),recallPicked:count(history.recallPicked),recallAxes:count(history.recallAxes),recallPreferences:count(history.recallPreferences),asyncHistory:count(history.asyncHistory),exactHistoryChecks:count(history.exactHistoryChecks),appendedTurnReads:count(history.appendedTurnReads),emptyTurnReads:count(history.emptyTurnReads),bodyUnreadable:count(history.bodyUnreadable),lastBodyCode:['OK','BODY_UNREADABLE','BODY_JOINED','BODY_UNTRIMMED','BODY_CLOSED','HEAD_UNVERIFIED','TAIL_UNVERIFIED','EMPTY'].includes(history.lastBodyCode)?history.lastBodyCode:null,
    ...(history.lastBodyCode==='BODY_UNREADABLE'&&history.lastBodyIssue?{lastBodyIssue:safeHistoryIssue(history.lastBodyIssue)}:{})
   };
  }

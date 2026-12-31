@@ -171,3 +171,21 @@ test('a registered high motive is a plan until the resident has an opportunity',
  assert.equal(next.town.people[0].diary.length,1)
  assert.throws(()=>advance(next,'drive',[[0,0,0,101]]))
 })
+
+test('world reading loads just the selected entry and drops stale selections without revealing the previous body',async t=>{
+ const win=new Window(),parent=win.document.body,reads=[]
+ let visible=true
+ const service={
+  index:()=>[1,2].map(requestNumber=>({requestNumber,at:'2026-01-01T00:00:00Z',dispatch:{stage:'assembled'}})),
+  snapshots:()=>assert.fail('full history read'),
+  snapshot:id=>{reads.push(id);return visible?{messages:[{role:'system',content:'<WorldContext>PRIVATE_'+id+'</WorldContext>'}]}:null}
+ }
+ const page=mountReading(parent,{service,current:()=>true})
+ t.after(async()=>{page.dispose();await win.happyDOM.close()})
+ assert.deepEqual(reads,[2]);assert.equal(page.diagnostic().sections,1)
+ const picker=parent.querySelector('select');picker.value='1';picker.onchange()
+ const detail=parent.querySelector('details');detail.open=true;detail.ontoggle()
+ assert.match(parent.textContent,/PRIVATE_1/);assert.deepEqual(reads,[2,1])
+ visible=false;picker.value='0';picker.onchange()
+ assert.equal(page.diagnostic().code,'CONTEXT_READ');assert.doesNotMatch(parent.textContent,/PRIVATE_/)
+})

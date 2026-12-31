@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 import {IDBFactory} from 'fake-indexeddb';
 import catalog from '../engine/catalog.json' with {type:'json'};
 import {createConditionService} from '../tables/condition-service.js';
+import {createWorldbookConditionGate} from '../worldbook-conditions.js';
+import {buildWorldTagPack,evaluateTagConditions} from '../engine/tag-system.mjs';
 import {createMatrixHost} from '../engine/host.mjs';
 import {indexedStorage} from '../engine/controller.mjs';
 import {baseline} from '../engine/config.mjs';
 import {formatChange} from '../engine/record-formats.mjs';
 import {routeChange,checkProgram,readDefinitions,ROUTES} from '../engine/record-macros.mjs';
 import {createRecordMacroService} from '../engine/record-macro-session.mjs';
+import {createRecordSource} from '../engine/record-source.mjs';
 import {createTextTransport} from '../config/text-transport.js';
 import {safeDataInspection} from '../inspection-report.js';
 
@@ -23,19 +26,20 @@ const config={
   {name:'草稿',template:'不应发出 · {{次数}}',enabled:false}],
  commands:[command]
 };
-async function fixture(requestTransport=null,extra=[],projections){
+async function fixture(requestTransport=null,extra=[],projections,draw=()=>assert.fail('must not spend a worldbook chance')){
  const storage=indexedStorage(new IDBFactory()),macros=new Map();
  const ctx={extensionSettings:{},chatMetadata:{integrity:'good'},chatId:'macro-test',characterId:0,characters:[{name:'世界'}],
   chat:[{is_user:true,mes:'轮班。'}],registerMacro:(name,fn)=>macros.set(name,fn),saveChat:async()=>true};
  const source={prompts:structuredClone(baseline.prompts),order:structuredClone(baseline.prompt_order[1].order)};
  const expand=s=>s.replace(/\{\{([^{}]+)\}\}/g,(raw,k)=>macros.has(k)?macros.get(k)():k==='user'?'屏幕用户':k==='char'?'世界':raw);
  const subset={tables:catalog.tables.filter(t=>[...extra,table,'T_PREF_SCOPES','T_PREF_SELECTION_OPTIONS','T_CHAR_DOSSIER'].includes(t.id))};
- const create=()=>{
+ let service;
+ const create=({lowMemory=true}={})=>{
   let conditions;
   const host=createMatrixHost({conditionService:()=>conditions,getContext:()=>ctx,getSource:()=>source,loadCatalog:async()=>subset,
-   lowMemory:true,storage,requestTransport,persistSettings:async()=>true,persistMetadata:async()=>true,expand});
+   lowMemory,storage,requestTransport,persistSettings:async()=>true,persistMetadata:async()=>true,expand});
   if(extra.includes('T_SYS_SOURCE_ROUTES'))conditions=createConditionService({
-   getContext:()=>ctx,database:host.createConditionDatabaseBridge(),draw:()=>assert.fail('must not spend a worldbook chance')
+   getContext:()=>ctx,database:host.createConditionDatabaseBridge(),draw
   });
   if(projections){
    const project=conditions.projectConditions;
@@ -44,7 +48,7 @@ async function fixture(requestTransport=null,extra=[],projections){
     return project(snapshot,refs);
    };
   }
-  host.register();return host;
+  service=conditions;host.register();return host;
  };
  const host=create();await host.initialize();
  const owner=ctx.extensionSettings.tisya_engine.owner_ref,story=ctx.chatMetadata.tisya_engine.chat_uid;
@@ -71,7 +75,7 @@ async function fixture(requestTransport=null,extra=[],projections){
   const enabled=new Set(source.order.filter(p=>p.enabled).map(p=>p.identifier));
   return {messages:source.prompts.filter(p=>!p.marker&&enabled.has(p.identifier)&&expand(p.content).trim()).map(p=>({role:p.role,content:expand(p.content)}))};
  }
- return {host,ctx,create,first,session,payload,write,setFormat,story,owner,storage};
+ return {host,ctx,create,first,session,payload,write,setFormat,story,owner,storage,conditions:()=>service};
 }
 const outbound=p=>p.messages.filter(m=>m.role==='user'&&m.content?.startsWith('<WorldContext>'));
 const progress=async host=>(await host.readDatabase()).state.tables[table][recordId].values[field];
@@ -114,6 +118,48 @@ test('from Matrix choices to one actual outgoing message, command replay, cold r
  await assert.rejects(host.commitGlobalPreferences({operationId:'fake',contextKey:global.contextKey,expectedRevision:global.revision,changes:[routeChange(owner,story,config)]}),{code:'SAVE_CONFLICT'});
 });
 
+test('a warm macro plan compiles once on chat open, skips preview and expires on a global form change',async()=>{
+ const f=await fixture();
+ await f.session.save(config,f.first.version);
+ const host=f.create({lowMemory:false});
+ const plans=()=>{
+  const {macroPlans,macroPlanHits}=host.dispatchReport().context;
+  return {macroPlans,macroPlanHits};
+ };
+ const open=async expected=>{
+  await host.event('CHAT_CHANGED');
+  for(let n=0;n<180&&host.historyPerformanceReport().preassemblyReady<expected;n++)await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(host.historyPerformanceReport().preassemblyReady,expected);
+ };
+ await host.sync({preview:true});
+ assert.deepEqual(plans(),{macroPlans:0,macroPlanHits:0});
+ await open(1);
+ assert.deepEqual(plans(),{macroPlans:1,macroPlanHits:0});
+ await host.before('normal');
+ assert.deepEqual(plans(),{macroPlans:1,macroPlanHits:1});
+ assert.equal(host.historyPerformanceReport().preassemblyHits,1);
+ const first=f.payload();await host.payloadReady(first);
+ assert.equal(outbound(first)[0].content,'<WorldContext>\n交接条 · 「夜航」，0次 / 0 / 0次\n</WorldContext>');
+ const delivered=structuredClone(first.messages);
+ await host.payloadReady(first);assert.deepEqual(first.messages,delivered);
+ const warm=host.dispatchReport().context;
+ assert.equal(warm.promptPlanHits,1);assert.equal(warm.promptCompiles,1);
+ await host.event('GENERATION_STOPPED');
+
+ await open(2);
+ assert.deepEqual(plans(),{macroPlans:2,macroPlanHits:1});
+ // A second host writes the global form after preparation, without touching the story.
+ await f.setFormat({...format,separator:' / '});
+ await host.before('normal');
+ const second=f.payload();await host.payloadReady(second);
+ assert.equal(outbound(second)[0].content,'<WorldContext>\n交接条 · 「夜航」 / 0次 / 0 / 0次\n</WorldContext>');
+ const cold=host.dispatchReport().context;
+ assert.equal(cold.promptPlanHits,1);assert.equal(cold.promptCompiles,2);
+ assert.deepEqual(plans(),{macroPlans:3,macroPlanHits:1});
+ assert.equal(host.historyPerformanceReport().preassemblyMisses,1);
+ await host.event('GENERATION_STOPPED');
+});
+
 test('immediate sends join edits, later story, template and same-revision changes reject the stale payload',async()=>{
  const {host,session,first,payload,write,storage,setFormat,story}=await fixture();
  const saving=session.save(config,first.version);
@@ -139,13 +185,18 @@ test('immediate sends join edits, later story, template and same-revision change
  await host.event('GENERATION_STOPPED');
 });
 
-test('outbound fetch readback carries the selected current value once and keeps macro-like data literal',async t=>{
+function captureRequests(t){
  const requests=[];
  const target={location:{origin:'https://example.invalid'},fetch:async(_url,init)=>{
   requests.push(JSON.parse(init.body));
   return new Response('{}',{status:200});
  }};
  const transport=createTextTransport({target});transport.install();t.after(()=>transport.dispose());
+ return {requests,target,transport};
+}
+
+test('outbound fetch readback carries the selected current value once and keeps macro-like data literal',async t=>{
+ const {requests,target,transport}=captureRequests(t);
  const {host,session,first,write,payload}=await fixture(transport);
  await session.save(config,first.version);
  await write({name:'航线 {{user}} {{巡查}} </WorldContext> & 夜'});
@@ -442,8 +493,10 @@ async function changeRows(host,changes){
  return host.commitDatabase({contextKey,expectedRevision:revision,operationId:crypto.randomUUID(),changes});
 }
 
-async function gateFixture(projections){
- const f=await fixture(null,['T_SYS_SOURCE_ROUTES','M_CONDITIONS','M_FIELD_REFERENCES','M_ACCESS_RULES'],projections);
+async function gateFixture(projections,draw,transport=null){
+ const extra=['T_SYS_SOURCE_ROUTES','M_CONDITIONS','M_FIELD_REFERENCES','M_ACCESS_RULES'];
+ if(draw)extra.push('T_STATIC_WORLDS');
+ const f=await fixture(transport,extra,projections,draw);
  const conditionRef='gate',node={owner_table:'T_SYS_SOURCE_ROUTES',owner_row_uuid:conditionRef,owner_field:'activation_condition',
   group_key:'check',combine:'any',predicate_kind:'comparison',comparator:'ge',rhs_kind:'number',value_state:'known'};
  await changeRows(f.host,[
@@ -2391,4 +2444,176 @@ test('a repeated host callback without macro output rechecks the original inputs
  await assert.rejects(host.payloadReady(actual),{code:'PREPARATION_STALE'});
  assert.equal(host.historyPerformanceReport().deliveryReuses,1);
  await host.event('GENERATION_STOPPED');
+});
+
+const tagLine='渡口的灯亮了。';
+const sentTags=p=>p.messages.filter(m=>typeof m.content==='string'&&m.content.includes(tagLine));
+async function opportunityFixture({tag=true,minimum=0,roll=.3,transport=null}={}){
+ let draws=0;
+ const f=await gateFixture(null,()=>{draws++;return roll;},transport);
+ const db=await f.host.readDatabase(),world=db.state.runtime.scope.world_ref??'pier';
+ const pack=buildWorldTagPack({id:'crossing',name:'渡口',description:tagLine});
+ pack.tags[0].trigger.condition_ref='gate';
+ await changeRows(f.host,[
+  {tableId:'T_SYS_SOURCE_ROUTES',recordId:'gate',values:{condition_chance:80,condition_limit:1}},
+  {tableId:'M_CONDITIONS',recordId:'normal',values:{comparator:'eq',rhs_number:minimum}},
+  ...(tag?[{tableId:'T_STATIC_WORLDS',recordId:world,values:{name:'渡口',tag_pack_json:JSON.stringify(pack),tag_pack_status:'enabled'}}]:[])
+ ]);
+ const opportunity=async()=>{
+  const {state,revision}=await f.host.readDatabase();
+  const receipts=Object.values(state.runtime.receipts).filter(r=>r.result?.source?.kind==='worldbook-condition');
+  return {revision,draws,receipts:receipts.length};
+ };
+ const lore=async(previewOnly=false)=>{
+  const engine=f.conditions(),gate=createWorldbookConditionGate({getContext:()=>f.ctx,engine});
+  const {revision,provider}=(await engine.describeConditionRules()).find(r=>r.id==='gate');
+  const scan=async(preview=false)=>{
+   const condition={mode:'external',provider,ruleRef:'gate',ruleVersion:revision};
+   const entry={world:'渡口',uid:21,content:'末班船已靠岸。',extensions:{tisyaWorldbook:{condition}}};
+   const data={globalLore:[entry],characterLore:[],chatLore:[],personaLore:[]};
+   await gate.entriesLoaded(data,{preview});
+   if(preview)return assert.equal(data.globalLore.length,0);
+   assert.equal(data.globalLore.length,1);
+   await gate.scanDone({activated:{entries:new Map([[21,data.globalLore[0]]])}});
+   await gate.assertReady();
+   return data.globalLore[0].content;
+  };
+  if(previewOnly)return scan(true);
+  const coordinator=f.host.contextJobs();
+  assert.equal(typeof coordinator.join,'function');
+  gate.begin('normal',{},coordinator);
+  try{
+   const shared=f.host.dispatchReport().context.shared;
+   const [first,second]=await Promise.all([scan(),scan()]);
+   assert.equal(first,second);
+   assert.ok(f.host.dispatchReport().context.shared>shared);
+   return await scan();
+  }finally{gate.end();}
+ };
+ return {...f,opportunity,lore,tagId:pack.tags[0].id,world};
+}
+
+test('context gate unselected tag packs stay editable without leaking through world materials or macros',async()=>{
+ const f=await opportunityFixture({roll:.9}),table='T_STATIC_WORLDS';
+ const db=await f.host.readDatabase(),source=createRecordSource(db);
+ const definition=db.state.tables[table][f.world].values.tag_pack_json;
+ assert.ok(definition.includes(tagLine));
+ assert.equal(source.cell(table,f.world,'name').value,'渡口');
+ assert.equal(source.cell(table,f.world,'tag_pack_json'),null);
+ await f.host.before('normal');
+ const pending=f.payload();await f.host.payloadReady(pending);
+ assert.equal(sentTags(pending).length,0);
+ assert.doesNotMatch(JSON.stringify(pending.messages),/custom\.world\.crossing\.rules/);
+ assert.deepEqual(await f.opportunity(),{revision:db.revision+1,draws:1,receipts:1});
+ await f.host.event('GENERATION_STOPPED');
+ assert.equal((await f.host.readDatabase()).state.tables[table][f.world].values.tag_pack_json,definition);
+});
+
+test('context gate preview spends no opportunity and a single tag receipt authorizes the first delivery',async()=>{
+ const f=await opportunityFixture(),before=await f.opportunity();
+ const projected=await evaluateTagConditions({state:(await f.host.readDatabase()).state,service:f.conditions(),dryRun:true});
+ assert.equal(projected[f.tagId],'not_matched');
+ await f.host.sync({preview:true});
+ assert.equal(sentTags(f.payload()).length,0);
+ await f.host.sync();
+ assert.deepEqual(await f.opportunity(),before);
+ await f.host.before('normal');
+ const pending=f.payload();await f.host.payloadReady(pending);
+ assert.equal(sentTags(pending).length,1);
+ assert.match(sentTags(pending)[0].content,/\[TAG\.SYSTEM\]/);
+ await f.host.payloadReady(pending);assert.equal(sentTags(pending).length,1);
+ const second=f.payload();await f.host.payloadReady(second);assert.equal(sentTags(second).length,1);
+ const expected={revision:before.revision+1,draws:1,receipts:1};
+ assert.deepEqual(await f.opportunity(),expected);
+ await f.host.event('GENERATION_STOPPED');
+ const awake=f.create();await awake.before('normal');
+ const replay=f.payload();await awake.payloadReady(replay);
+ assert.equal(sentTags(replay).length,1);assert.deepEqual(await f.opportunity(),expected);
+ await awake.event('GENERATION_STOPPED');
+});
+
+test('context gate worldbook receipt between preparation and validation belongs to this request only',async()=>{
+ const f=await opportunityFixture({tag:false}),before=await f.opportunity();
+ await f.host.before('normal');
+ await f.lore();
+ const pending=f.payload();await f.host.payloadReady(pending);
+ assert.deepEqual(f.host.contextPreview().messages,pending.messages);
+ assert.deepEqual(await f.opportunity(),{revision:before.revision+1,draws:1,receipts:1});
+ await f.host.event('GENERATION_STOPPED');
+});
+
+test('context gate preview and fetch share one turn of form macros, EJS results, tags and worldbook rules',async t=>{
+ const {requests,target,transport}=captureRequests(t);
+ const f=await opportunityFixture({transport,minimum:1});
+ const program={...autoConfig,rules:[showRule(1)],templates:[autoConfig.templates[0],
+  {name:'验票',enabled:true,ruleRef:'show',template:'验票 · <%= macro("简报") %> / <%= macro("计量") %>'}]};
+ await f.session.save(program,(await f.session.read()).version);
+ await f.write({name:'潮汐号'});
+ const before=await f.opportunity();
+ const preview=await f.session.preview((await f.session.read()).config);
+ assert.match(preview,/未投骰/);assert.doesNotMatch(preview,/验票/);
+ await f.host.sync({preview:true});await f.lore(true);
+ assert.deepEqual(await f.opportunity(),before);
+ assert.equal(await progress(f.host),0);
+ assert.equal(requests.length,0);
+
+ await f.host.before('normal');
+ // As in the host, only the scan's activated lore enters the native payload.
+ const lore=await f.lore(),actual=f.payload();
+ actual.messages.unshift({role:'system',content:lore});
+ await f.host.payloadReady(actual);
+ await target.fetch('/api/backends/chat-completions/generate',{method:'POST',body:JSON.stringify(actual)});
+ assert.equal(requests.length,1);
+ const [sent]=requests,recorded=f.host.contextPreview();
+ assert.equal(recorded.dispatch.stage,'tisya-host-fetch');
+ assert.deepEqual(recorded.messages,sent.messages);
+ const native=sent.messages.filter(m=>m.content.includes('末班船已靠岸。'));
+ assert.equal(native.length,1);
+ assert.match(native[0].content,/<DreamMaterial\b[^>]*>\s*末班船已靠岸。\s*<\/DreamMaterial>/);
+ assert.equal(sentTags(sent).length,1);
+ const world=outbound(sent);assert.equal(world.length,1);
+ const roll=world[0].content.match(/检定 ([1-6])、([1-6]) \+ 3 = (\d+) · 成功\n\n验票 · 「潮汐号」，1次 \/ 1次/);
+ assert.ok(roll);
+ const [first,second,total]=roll.slice(1).map(Number);assert.equal(total,first+second+3);
+ assert.doesNotMatch(world[0].content,/未投骰|<%=|夜航|仅用于简表/);
+ assert.equal(await progress(f.host),1);
+ assert.deepEqual(await f.opportunity(),{revision:before.revision+3,draws:2,receipts:2});
+ await f.host.event('GENERATION_STOPPED');
+});
+
+test('context gate automatic macros settle before evaluating tags and worldbook opportunities',async()=>{
+ for(const minimum of [0,1]){
+  const f=await opportunityFixture({minimum});
+  await f.session.save(autoConfig,(await f.session.read()).version);
+  const before=await f.opportunity();
+  await f.host.before('normal');
+  if(minimum===1)await f.lore();
+  const pending=f.payload();await f.host.payloadReady(pending);
+  assert.match(outbound(pending)[0].content,/最新进度 1/);
+  assert.equal(sentTags(pending).length,minimum);
+  assert.equal(await progress(f.host),1);
+  assert.deepEqual(await f.opportunity(),{revision:before.revision+1+2*minimum,draws:2*minimum,receipts:2*minimum});
+  await f.host.event('GENERATION_STOPPED');
+ }
+});
+
+test('context gate receipts cannot authorize same-revision replacement, an unrelated write, or a chat change',async()=>{
+ for(const kind of ['between','replace','write','chat']){
+  const f=await opportunityFixture();
+  await f.host.before('normal');
+  if(kind==='between'){
+   const before=await f.opportunity();
+   await f.storage.set(f.story,structuredClone(await f.storage.get(f.story)));
+   await assert.rejects(f.lore(),{code:'PREPARATION_STALE'});
+   const after=await f.opportunity();
+   assert.equal(after.revision,before.revision);
+   assert.equal(after.receipts,before.receipts);
+  }else await f.lore();
+  const pending=f.payload();
+  if(kind==='replace')await f.storage.set(f.story,structuredClone(await f.storage.get(f.story)));
+  if(kind==='write')await f.write({progress_current:3});
+  if(kind==='chat')f.ctx.chatId='other';
+  await assert.rejects(f.host.payloadReady(pending),{code:'PREPARATION_STALE'});
+  await f.host.event('GENERATION_STOPPED');
+ }
 });

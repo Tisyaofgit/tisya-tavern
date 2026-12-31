@@ -334,7 +334,7 @@ function stopDeskUpdate(){
  backgroundDesk?.dispose();backgroundDesk=null;sentDesk=null;
 }
 const turnDirections=async options=>{
- const db=await (options?.readExtensions?.()??matrixDatabase.peek('extension-turn'));
+ const db=await (options?.readExtensions?.()??options?.readPreparedExtensions?.()??matrixDatabase.peek('extension-turn'));
  let projection;
  if(hasDeskUpdates(db)){
   const service=deskService();
@@ -343,7 +343,7 @@ const turnDirections=async options=>{
   if(!options?.prepare&&nativeGenerationOpen)sentDesk={epoch:nativeGenerationEpoch,signature:projection.signature,edition:projection.edition,
    chat:context().chat,normal:deskCountable};
  }
- const extensions=await extensionPresentation.compilePreferences({snapshot:projection?.snapshot??db});
+ const extensions=await extensionPresentation.compilePreferences({snapshot:projection?.snapshot??db,readBook:options?.readBook});
  return [...await communication.directions(options),...await phoneTurn.directions(options),
   {role:'system',content:extensions.prompt||extensionPresentation.contract},...projection?.directions??[]];
 };
@@ -654,7 +654,7 @@ const workshopService={
  read:async()=>{const db=await matrixHost.readDatabase();if(db)return db;await readyWorldChat();return matrixHost.ensureDatabase();},
  commit:(patch,assertCurrent)=>{assertIdle();return matrixHost.commitDatabase(patch,{assertCurrent});}
 };
-const worldDrawer=mountWorldDrawer(document,{getInitialization:()=>initializationService,readingService:{snapshots:()=>matrixHost.contextSnapshots(),read:()=>matrixHost.readDatabase(),player:()=>matrixHost.config.read().story?.userBinding},openHandset:entry=>openPhoneDesk({unread:entry!=='schedule',schedule:entry==='schedule'}).catch(e=>{error(e);return false}),workshopService,workspace:worldlineWorkspace,chatOwner:()=>context().chatMetadata,chatKey:()=>phoneChatKey(context()),
+const worldDrawer=mountWorldDrawer(document,{getInitialization:()=>initializationService,readingService:{index:()=>matrixHost.contextIndex(),snapshot:id=>matrixHost.contextSnapshot(id),snapshots:()=>matrixHost.contextSnapshots(),read:()=>matrixHost.readDatabase(),player:()=>matrixHost.config.read().story?.userBinding},openHandset:entry=>openPhoneDesk({unread:entry!=='schedule',schedule:entry==='schedule'}).catch(e=>{error(e);return false}),workshopService,workspace:worldlineWorkspace,chatOwner:()=>context().chatMetadata,chatKey:()=>phoneChatKey(context()),
  assetBase:new URL('./assets/world-panel/',import.meta.url).href,
  readyChat:readyWorldChat,getLatest:()=>readerLibrary.latest(),
  mountChapters:root=>readerLibrary.mountWorld(root,new URL('./assets/world-panel/',import.meta.url).href),
@@ -1149,7 +1149,7 @@ function openDisplaySettings(){return openSettings('theme');}
 async function openContextInspector(){
  if(!await mayLeaveUtility())return false;
  renderEpoch++;page('请求检查','<div id="tisya-context-inspector"></div>');
- utility=mountContextInspector(document,query('#tisya-context-inspector'),{host:{preview:()=>matrixHost.contextPreview(),snapshots:()=>matrixHost.contextSnapshots(),privateResponse:n=>matrixHost.privateResponse(n)},version:VERSION,onClose:()=>nav(),onError:error});
+ utility=mountContextInspector(document,query('#tisya-context-inspector'),{host:{index:()=>matrixHost.contextIndex(),snapshot:id=>matrixHost.contextSnapshot(id),preview:()=>matrixHost.contextPreview(),snapshots:()=>matrixHost.contextSnapshots(),privateInfo:n=>matrixHost.privateResponseInfo(n),privateResponse:n=>matrixHost.privateResponse(n)},version:VERSION,onClose:()=>nav(),onError:error});
  await utility.ready;return true;
 }
 function openChatLoading(){renderEpoch++;page('聊天显示与缓存','<div id="tisya-chat-loading"></div>');utility=mountChatLoadingSettings(document,query('#tisya-chat-loading'),{controller:chatLoading});utility.ready?.catch(error);}
@@ -2111,7 +2111,7 @@ async function bootHost(){
       nativeGenerationDiagnostics.finalChecks++;
       const timings=nativeGenerationDiagnostics.timings,started=performance.now();
       if(timings&&nativeAssemblyStarted!==null)timings.hostAssemblyMs=elapsed(nativeAssemblyStarted);
-      try{if(preparationError)throw preparationError;await worldbookConditions.assertReady();const result=await matrixHost.payloadReady(p);replyHealth.mark('sent');if(timings)timings.finalPresetReused=matrixHost.latest()?.promptAudit?.finalPresetReused===true;return result;}
+      try{if(preparationError)throw preparationError;const result=await matrixHost.payloadReady(p,worldbookConditions.assertReady);replyHealth.mark('sent');if(timings)timings.finalPresetReused=matrixHost.latest()?.promptAudit?.finalPresetReused===true;return result;}
       catch(e){nativeGenerationDiagnostics.finalFailures++;blockPayload(p,e);context().stopGeneration?.();error(e);throw e;}
       finally{if(timings)timings.finalValidationMs=elapsed(started);assemblyVisuals.release(visuals);}
      };
@@ -2134,7 +2134,7 @@ async function bootHost(){
        const sideStarted=performance.now();await phoneTurn.begin(...args);await communication.beginNative(String(query('#send_textarea')?.value??''),...args);timings.sidePreparationMs=elapsed(sideStarted);
        const matrixStarted=performance.now();await matrixHost.before(...args);timings.matrixPreparationMs=elapsed(matrixStarted);
        if(!['quiet','impersonate'].includes(args[0])){
-        worldbookConditions.begin(args[0]??'normal',args[1]??{});
+        worldbookConditions.begin(args[0]??'normal',args[1]??{},matrixHost.contextJobs());
         const {eventSource,eventTypes}=context();
         if(usesPromptTemplate(context())){
          if(typeof eventSource.makeFirst!=='function'||typeof eventSource.makeLast!=='function')throw Error('宿主无法在提示词模板前后锁定梦境资料');

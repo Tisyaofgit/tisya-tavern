@@ -160,10 +160,12 @@ export function compilePromptText(text,config,slots={}){
  const protagonist=slots.tisya_user_name||config.story.userName||'{{user}}';
  return text.split(/(\[MULTIMEDIA\][\s\S]*?\[\/MULTIMEDIA\])/g).map(part=>part.startsWith('[MULTIMEDIA]')?part:rewriteTagReferences(part.replaceAll('{{user}}',protagonist),DEFAULT_TAGS,tags)).join('');
 }
-export function compilePrompts(source,config,slots){
+// The workspace may prepare the authored rows before a generation exists.
+// Bind identities, conditions and other dynamic materials only at dispatch.
+// Each binding owns its mutable final directory, even for the same plan.
+export function preparePromptPlan(source,config,slots={}){
  const out=clone(source);
  const stockRows=new Map(baseline.prompts.map(row=>[row.identifier,row.content])),authoredSlots=new Set();
- slots={...slots,tisya_contractor_wish:preferenceWishSlot(config,slots)};
  for(const p of out.prompts){
   if(Object.hasOwn(config.prompts,p.identifier)){const raw=config.prompts[p.identifier];p.content=resolveProseStyleText(p.identifier,raw);if(p.content===raw&&raw!==stockRows.get(p.identifier))authoredSlots.add(p.identifier);}
   else if(typeof p.content==='string'){
@@ -200,11 +202,24 @@ export function compilePrompts(source,config,slots){
   // Effective Pref_* entries own body configuration; the registry references
   // them without appending a second compiled copy.
   if(scene.diagnostic?.code==='SCENE_J'&&p.identifier==='tisya_pref_plot')p.content=sceneLength(p.content,bounds);
-  p.content=compilePromptText(p.identifier==='tisya_registry'?withReplyEnvelope(p.content??'',routes):resolvePromptLayerText(p.identifier,resolveNarrativeIntakeText(p.identifier,p.content??'')),config,slots);
+  p.content=p.identifier==='tisya_registry'?withReplyEnvelope(p.content??'',routes):resolvePromptLayerText(p.identifier,resolveNarrativeIntakeText(p.identifier,p.content??''));
  }
- for(const p of out.prompts){if(p.marker||promptLayerOf(p)==='dream')continue;p.content=normalizeRuleReferences(p.content??'');assertRuleReferencesNormalized(p.content??'');}
- out.layerPlan=compilePromptLayerPlan(out);
- return out;
+ return (values,wish=preferenceWishSlot(config,values))=>{
+  const result={...out,prompts:out.prompts.map(row=>({...row}))};
+  const materials={...values,tisya_contractor_wish:wish};
+  for(const p of result.prompts){
+   if(p.marker)continue;
+   p.content=compilePromptText(p.content,config,materials);
+   if(promptLayerOf(p)==='dream')continue;
+   p.content=normalizeRuleReferences(p.content??'');
+   assertRuleReferencesNormalized(p.content??'');
+  }
+  result.layerPlan=compilePromptLayerPlan(result);
+  return result;
+ };
+}
+export function compilePrompts(source,config,slots){
+ return preparePromptPlan(source,config,slots)(slots);
 }
 export async function identitySlots(ctx,config,persona,databaseSnapshot=null){
  const story=config.story,slots={},avatar=storyAvatar(config);if(avatar.mode==='bound'&&!avatar.binding)fail('USER_BINDING_REQUIRED','请在“用户身份”选择基点书的【角色】档案');let bound='',name=story.userName||'user';

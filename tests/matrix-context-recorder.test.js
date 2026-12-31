@@ -48,3 +48,122 @@ test('same chat key in a second story cannot inspect, claim or reassign a prior 
  scope='private-story-one';
  assert.equal(recorder.preview().dispatch.stage,'assembled');
 });
+
+test('the exact serialized fetch checks live ownership before it can consume a private response or a pending registration',async t=>{
+ let scope='first',key='shared',calls=0;
+ const target={location:{origin:'https://fixture.local'},fetch:async()=>new Response('PRIVATE_'+(++calls))};
+ const transport=createTextTransport({target}).install();t.after(()=>transport.dispose());
+ const recorder=createMatrixContextRecorder({getKey:()=>key,getScope:()=>scope,transport});
+ const request=payload(),id=recorder.capture(request).requestNumber;
+ const send=data=>target.fetch('/api/backends/chat-completions/generate',{method:'POST',body:JSON.stringify(data)}).then(r=>r.text());
+ scope='second';
+ assert.equal(await send(request),'PRIVATE_1');
+ assert.equal(await send({...request,temperature:0}),'PRIVATE_2');
+ assert.equal(recorder.preview(),null);
+ scope='first';key='other';
+ assert.equal(await send(request),'PRIVATE_3');key='shared';
+ assert.equal(recorder.preview().dispatch.stage,'assembled');
+ assert.equal(recorder.privateResponse(id).bytes,0);
+ assert.equal(recorder.privateResponse(id).status,'pending');
+ assert.equal(recorder.response(),null);
+ assert.equal(await send(request),'PRIVATE_4');
+ assert.equal(recorder.preview().dispatch.stage,'tisya-host-fetch');
+ assert.equal(await recorder.privateResponse(id).body.text(),'PRIVATE_4');
+ assert.deepEqual(recorder.reuseReport(),{captures:1,reused:0,scopeRejected:2});
+ assert.doesNotMatch(JSON.stringify([recorder.reuseReport(),recorder.snapshots()]),/PRIVATE_|must-not-leak/);
+});
+
+test('only the latest pending registration for the same payload and preparation can be reused',async t=>{
+ let clock=0,calls=0,scope='first';
+ const target={location:{origin:'https://fixture.local'},fetch:async()=>new Response('PRIVATE_'+(++calls))};
+ const transport=createTextTransport({target,now:()=>clock}).install();t.after(()=>transport.dispose());
+ const recorder=createMatrixContextRecorder({getKey:()=>1,getScope:()=>scope,transport,now:()=>new Date(clock)});
+ const request=payload();
+ let match;
+ const repeat=(p=request,options={})=>recorder.capture(p,1,{reuse:true,bindMessages:check=>{match=check;},...options});
+ const a=recorder.capture(request);
+ assert.equal(repeat(),a);assert.equal(match(request.messages),true);
+ assert.equal(recorder.snapshots().length,1);
+ const send=p=>target.fetch('/api/backends/chat-completions/generate',{method:'POST',body:JSON.stringify(p)}).then(r=>r.text());
+ // The host may adjust a non-message parameter immediately before fetch.
+ await send({...request,temperature:.2});
+ assert.equal(recorder.preview().parameters.temperature,.2);
+ assert.equal(await recorder.privateResponse(a.requestNumber).body.text(),'PRIVATE_1');
+ const b=repeat();assert.notEqual(b,a);assert.equal(repeat(),b);
+ await send(request);
+ assert.equal(await recorder.privateResponse(b.requestNumber).body.text(),'PRIVATE_2');
+ assert.equal(await recorder.privateResponse(a.requestNumber).body.text(),'PRIVATE_1');
+ const c=repeat();assert.notEqual(c,b);
+ const d=recorder.capture(request);assert.notEqual(d,c);
+ const e=repeat(structuredClone(request));assert.notEqual(e,d);
+ const f=repeat();assert.notEqual(f,d);assert.notEqual(f,e);
+ request.tools.push({type:'function',function:{name:'tool'}});
+ const g=repeat();assert.notEqual(g,f);
+ request.max_tokens++;const h=repeat();assert.notEqual(h,g);
+ request.messages[0].content='changed';const i=repeat();assert.notEqual(i,h);
+ const j=repeat(request,{sections:true});assert.notEqual(j,i);
+ const k=repeat(request,{sections:true,compatible:false});assert.notEqual(k,j);
+ clock+=300001;const l=repeat(request,{sections:true,compatible:false});assert.notEqual(l,k);
+ recorder.invalidate();const m=repeat(request,{sections:true,compatible:false});assert.notEqual(m,l);
+ scope='second';assert.notEqual(repeat(request,{sections:true,compatible:false}),m);
+ assert.equal(recorder.snapshots().length,1);
+ assert.deepEqual(recorder.reuseReport(),{captures:14,reused:2,scopeRejected:0});
+ assert.equal(calls,2);
+});
+
+test('offline assembly shares only revalidated input and invalidates detached callbacks',()=>{
+ const request={messages:[{role:'user',content:'hello'}],stream:true};
+ const r=createMatrixContextRecorder({getKey:()=>1});
+ const first=r.capture(request);
+ assert.equal(r.capture(request,1,{reuse:true}),first);
+ request.stream=false;
+ assert.notEqual(r.capture(request,1,{reuse:true}),first);
+ assert.deepEqual(r.reuseReport(),{captures:2,reused:1,scopeRejected:0});
+ let hook;
+ const source=createMatrixContextRecorder({getKey:()=>1,transport:{observeRequest(_request,value){hook=value;return true;}}});
+ source.capture(request);source.invalidate();
+ hook.notify({stage:'late',messages:[]});
+ assert.equal(source.preview().dispatch.stage,'assembled');
+});
+
+test('request index and selected reads stay scoped and detached without private text, tools or parameters',()=>{
+ let owner='alpha';
+ const recorder=createMatrixContextRecorder({getKey:()=>1,getScope:()=>owner,now:()=>new Date(0)});
+ const a=recorder.capture(payload()),b=recorder.capture(payload());
+ const rows=recorder.index();
+ assert.deepEqual(rows,[a,b].map(r=>({requestNumber:r.requestNumber,at:r.at,dispatch:{stage:'assembled'},messageCount:2})));
+ rows[0].dispatch.stage='outside';
+ const selected=recorder.snapshot(a.requestNumber);
+ selected.messages[0].content='OTHER';
+ assert.equal(recorder.snapshot(a.requestNumber).dispatch.stage,'assembled');
+ assert.notEqual(recorder.snapshot(a.requestNumber).messages[0].content,'OTHER');
+ assert.deepEqual(recorder.privateInfo(a.requestNumber),{status:'pending',http:null,bytes:0});
+ owner='beta';assert.deepEqual(recorder.index(),[]);
+ assert.equal(recorder.snapshot(a.requestNumber),null);assert.equal(recorder.privateInfo(a.requestNumber),null);
+ owner='alpha';for(let i=0;i<9;i++)recorder.capture(payload());
+ assert.equal(recorder.index().length,10);
+ assert.equal(recorder.snapshot(a.requestNumber),null);assert.equal(recorder.privateInfo(a.requestNumber),null);
+});
+
+test('generation stop releases only unclaimed fetches while owners of an in-flight response can still read it',async t=>{
+ let calls=0,finish;
+ const target={location:{origin:'https://fixture.local'},fetch:async()=>{
+  if(++calls===1)return new Response('PRIVATE_UNRELATED');
+  await new Promise(done=>{finish=done;});return new Response('PRIVATE_OWNER');
+ }};
+ const transport=createTextTransport({target}).install();t.after(()=>transport.dispose());
+ const recorder=createMatrixContextRecorder({getKey:()=>1,transport}),request=payload();
+ const send=()=>target.fetch('/api/backends/chat-completions/generate',{method:'POST',body:JSON.stringify(request)}).then(r=>r.text());
+ const old=recorder.capture(request,1,{sections:true});
+ assert.equal(recorder.releasePending(),true);assert.equal(recorder.releasePending(),false);
+ assert.equal(recorder.deliveryStatus().code,'CANCELLED');
+ assert.equal(await send(),'PRIVATE_UNRELATED');
+ assert.equal(recorder.privateInfo(old.requestNumber).status,'cancelled');
+ assert.equal(recorder.privateInfo(old.requestNumber).bytes,0);
+ const current=recorder.capture(request,1,{reuse:true});
+ const call=send();
+ assert.equal(recorder.preview().dispatch.stage,'tisya-host-fetch');
+ assert.equal(recorder.releasePending(),false);
+ finish();assert.equal(await call,'PRIVATE_OWNER');assert.equal(calls,2);
+ assert.equal(await recorder.privateResponse(current.requestNumber).body.text(),'PRIVATE_OWNER');
+});

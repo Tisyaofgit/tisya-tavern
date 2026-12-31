@@ -3,7 +3,7 @@ import {indexChatTranscripts, transcriptMessage, renderChatTranscript} from './c
 import {FIELD_MERGES,semanticField} from './form-semantics.mjs';
 import {narrativeFieldValue,labeledNarrativeField} from './narrative-values.mjs';
 import {phoneFormReference,phoneFormReferenceCandidates,PHONE_FORM_LIST_REFERENCES} from './phone-form-contract.mjs';
-import {matrixRecordVisible,matrixFieldVisible,modelFieldAllowed} from './prompt-boundary.mjs';
+import {matrixRecordVisible,matrixFieldVisible,materialFieldAllowed} from './prompt-boundary.mjs';
 import {narrativeTimeCode,renderNarrativeRecord} from './narrative-templates.mjs';
 
 export const materialText=v=>v==null?'~':typeof v==='boolean'?(v?'是':'否'):Array.isArray(v)?v.map(materialText).join('、')||'无':typeof v==='object'?Object.entries(v).map(([k,x])=>k+'='+materialText(x)).join('；')||'无':String(v).replace(/\r?\n/g,' ⏎ ');
@@ -103,7 +103,7 @@ export function renderBlocks(engine,slots,scope=engine.data.runtime?.scope??{},r
  };
  const fields=(tid,rid,values,omit,trail=new Set())=>Object.entries(values).flatMap(([key,value])=>{
   const schema=state.schema[tid],field=schema?.fields.find(f=>f.key===key);
-  if(!field||omit.has(key)||!modelFieldAllowed(field,schema)||!matrixFieldVisible(field,state.tables[tid][rid],scope,tid,state,rid))return [];
+  if(!field||omit.has(key)||!materialFieldAllowed(field,schema)||!matrixFieldVisible(field,state.tables[tid][rid],scope,tid,state,rid))return [];
   const text=fieldText(tid,rid,key,value,trail);
   return narrative&&!text?[]:[{key,label:field.label??key,text}];
  });

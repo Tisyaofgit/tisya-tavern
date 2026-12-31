@@ -42,7 +42,7 @@ export function createWorkspaceDispatcher({capture,onError=()=>{},
     cancel=id=>typeof cancelAnimationFrame==='function'?cancelAnimationFrame(id):clearTimeout(id)}){
     const loaders=new Map(),ready=new Map(),renders=new Map(),failures=new Set();
     let frame=null,visit=0;
-    const counts={restored:0,joined:0,reused:0,failed:0,stale:0,reads:0,shared:0,frames:0,draws:0,merged:0};
+    const counts={writes:0,contextReads:0,contextShared:0,contexts:0,contextJoined:0,contextChecks:0,restored:0,joined:0,reused:0,failed:0,stale:0,reads:0,shared:0,frames:0,draws:0,merged:0};
     function register(name,load){
         if(loaders.has(name)||typeof load!=='function')throw Object.assign(Error('Invalid workspace registration'),{code:'WORKSPACE_REGISTRATION'});
         loaders.set(name,load);
@@ -145,16 +145,84 @@ export function createWorkspaceDispatcher({capture,onError=()=>{},
             if(!row.running&&renders.get(key)===row)renders.delete(key);
         };
     }
+    // Writes carry their own ownership guards. Keep the queue across a visit
+    // change so a later read cannot overtake an already-started transaction.
+    let barrier=Promise.resolve(),writing=0,candidate=null;
+    function enqueue(operation){
+        writing++;counts.writes++;
+        const job=barrier.then(operation);
+        const finish=()=>{writing--;};
+        barrier=job.then(finish,finish);
+        return job;
+    }
+    // Only the next read-only projection may be retained. A send takes it
+    // once, never waits for speculative work or accepts a late completion.
+    function cancelPreparation(){
+        if(candidate)clearTimeout(candidate.timer);
+        candidate=null;
+    }
+    function preassemble(delay,build,failed){
+        cancelPreparation();
+        const row=candidate={},live=capture();
+        const current=()=>candidate===row&&live();
+        row.timer=setTimeout(async()=>{
+            if(!current())return;
+            try{
+                const value=await build(current);
+                if(current())row.value=value;
+            }catch(error){if(current()){candidate=null;failed(error);}}
+        },delay);
+        row.timer.unref?.();
+        row.current=current;
+    }
+    function takePreparation(){
+        const value=candidate?.current()?candidate.value:null;
+        cancelPreparation();
+        return value;
+    }
+    // Pure source reads may be shared for this generation. Scans and
+    // deliveries join only concurrent callbacks and always recheck on retry.
+    function openContext(owns){
+        const live=capture(),stamp=visit,requests=new WeakMap(),tasks=new Map();
+        const current=()=>stamp===visit&&live()&&owns();
+        function check(){
+            if(!current())throw Object.assign(Error('发送所属工作区已变化'),{code:'PREPARATION_STALE'});
+        }
+        function share(key,compute,retain){
+            check();
+            if(tasks.has(key)){counts.contextShared++;return tasks.get(key);}
+            counts.contextReads++;
+            const job=Promise.resolve().then(()=>{check();return compute();})
+                .then(result=>{check();return result;})
+                .catch(error=>{tasks.delete(key);throw error;})
+                .finally(()=>{if(!retain)tasks.delete(key);});
+            tasks.set(key,job);
+            return job;
+        }
+        function dispatch(payload,send){
+            check();
+            const pending=requests.get(payload);
+            if(pending){counts.contextJoined++;return pending;}
+            counts.contextChecks++;
+            const job=Promise.resolve().then(()=>{check();return send();})
+                .finally(()=>requests.delete(payload));
+            requests.set(payload,job);
+            return job;
+        }
+        counts.contexts++;
+        return Object.freeze({current,dispatch,join:(key,fn)=>share(key,fn,false),once:(key,fn)=>share(key,fn,true)});
+    }
     function clear(){
-        visit++;
+        visit++;cancelPreparation();
         ready.clear();renders.clear();failures.clear();
         if(frame){cancel(frame.id);frame=null;}
     }
     function report(){
         const pending=[...ready.values()].filter(row=>!row.done).length;
-        return {...counts,pending,queued:renders.size,visits:visit,blocked:failures.size};
+        return {...counts,writing,pending,queued:renders.size,visits:visit,blocked:failures.size};
     }
-    return Object.freeze({register,restore,reader,render,clear,report});
+    return Object.freeze({register,restore,reader,render,openContext,enqueue,barrier:()=>barrier,writing:()=>writing,
+        preassemble,takePreparation,cancelPreparation,clear,report});
 }
 
 // Only coordinates travel between consumers. Unknown history, missing CAS

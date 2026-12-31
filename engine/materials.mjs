@@ -4,7 +4,7 @@ import {rankDossiers,projectDossiers} from './dossier-routing.mjs';
 import {extendSemanticCatalog} from './form-semantics.mjs';
 import {worldFramework} from './world-framework.mjs';
 import {requiredMaterial} from './review-workflow.mjs';
-import {programOwnedTable,matrixFieldVisible,matrixRecordVisible,hasBuiltinPartition,modelFieldAllowed,modelTableAllowed} from './prompt-boundary.mjs';
+import {programOwnedTable,matrixFieldVisible,matrixRecordVisible,hasBuiltinPartition,materialFieldAllowed,modelTableAllowed} from './prompt-boundary.mjs';
 import {renderBlocks} from './material-render.mjs';
 import {narrativeRoster,routeNarrativeRecord,castIndex,narrativeSection,calculationMaterial} from './narrative-material.mjs';
 import {clone} from './common.mjs';
@@ -99,7 +99,7 @@ function projectMaterials(e,context,query,archivesOnly=false,inspect=null){
    const fields=Object.fromEntries(schema.fields.map(f=>[f.key,f])),values={};
    for(const [key,v]of Object.entries(r.values)){
     if(offstageFields&&!offstageFields.has(key)||tid==='T_CHAR_DOSSIER'&&key==='persona_dynamics')continue;
-    const f=fields[key]??{},state=r.states[key];if(!fields[key]||!modelFieldAllowed(f,schema)||!matrixFieldVisible(f,r,context,tid,e.data,rid))continue;
+    const f=fields[key]??{},state=r.states[key];if(!fields[key]||!materialFieldAllowed(f,schema)||!matrixFieldVisible(f,r,context,tid,e.data,rid))continue;
     if(!['known','derived','unknown','cleared','none','not_applicable'].includes(state))continue;
     if(f.classification==='derived_projection'&&state==='derived'&&f.key!=='remaining')continue; // Canonical projections only; retain unproven legacy-only facts.
     values[key]=['known','derived'].includes(state)?v:({unknown:'?',cleared:'!',none:'∅',not_applicable:'—'})[state];

@@ -155,6 +155,9 @@ export function createTextTransport({target=globalThis,isTauri=()=>!!target.__TA
    const key=typeof init?.body==='string'?init.body:input instanceof Request&&init?.body==null?await input.clone().text():null;
    let observation=observations.get(key),observationKey=key;
    if(!observation&&typeof key==='string'){let body;try{body=JSON.parse(key);}catch{}if(body){const matches=[...observations].filter(([,e])=>now()-e.created<=300000&&e.match?.(body));if(matches.length===1)[observationKey,observation]=matches[0];}}
+   // Byte-identical requests can belong to different stories. Check the live
+   // owner on the exact path too, before claiming, adapting or capturing it.
+   if(observation&&observation.current?.()===false)observation=null;
    if(observation)observations.delete(observationKey);
    if(observation&&now()-observation.created>300000)observation=null;
    const e=pending.get(key);
@@ -199,6 +202,15 @@ export function createTextTransport({target=globalThis,isTauri=()=>!!target.__TA
   };
   target.fetch=wrapped;target[OWNER]=api;installed=true;return api;
  }
- function observeRequest(payload,{kind='main',match=null,notify=()=>{},onResponse=null,capture=null,adapt=null}={}){if(!installed||disposed)return false;for(const [key,e]of observations)if(e.kind===kind)observations.delete(key);observations.set(JSON.stringify(payload),{kind,match,notify,onResponse,capture,adapt,created:now()});return true;}
+ function observeRequest(payload,{kind='main',match=null,current=null,bindPending=null,notify=()=>{},onResponse=null,capture=null,adapt=null}={}){
+  if(!installed||disposed)return false;
+  for(const [key,e]of observations)if(e.kind===kind)observations.delete(key);
+  const entry={kind,match,current,notify,onResponse,capture,adapt,created:now()};
+  observations.set(JSON.stringify(payload),entry);
+  // Reuse the existing wire identity instead of retaining another serialized
+  // request in the context recorder. Consuming or replacing it ends reuse.
+  bindPending?.(candidate=>now()-entry.created<=300000&&observations.get(JSON.stringify(candidate))===entry);
+  return true;
+ }
  const api={install,prepare,authorize,observeRequest,invalidate,status:()=>last?structuredClone(last):null,dispose(){if(disposed)return;invalidate(null,'抗截断通道已卸载');disposed=true;if(target.fetch===wrapped)target.fetch=original;if(target[OWNER]===api)delete target[OWNER];},pendingCount:()=>pending.size};return api;
 }

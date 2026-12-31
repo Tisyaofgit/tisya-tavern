@@ -1,7 +1,7 @@
 import {createObjectTypeService} from './object-type-service.mjs';
 import {TYPE_TABLE,typeSchema,assignmentId} from './object-registry.mjs';
 import {createRecordMacroService} from './record-macro-session.mjs';
-import {readDefinitions,programFor,routeAtPrefix} from './record-macros.mjs';
+import {compileRecordRoutes,readDefinitions,programFor,routeAtPrefix} from './record-macros.mjs';
 import {runRecordTurn} from './record-turn.mjs';
 import {createArchiveShelf} from './archive-shelf.mjs';
 import {fateMessages} from './fate-turn.mjs';
@@ -38,6 +38,7 @@ import {narrativeSourceFragments} from './narrative-source-policy.mjs';
 import {applyRequestLayers,createPromptSourceMap} from './request-layers.mjs';
 import {projectSystemAuthority} from './system-authority.mjs';
 import {createMatrixContextRecorder} from './context-recorder.mjs';
+import {usesPromptTemplate} from './template-dream-sources.mjs';
 import {createNativePresetLayers} from './native-preset-layers.mjs';
 import {phoneFormReferenceCandidates} from './phone-form-contract.mjs';
 import {effectivePreferences,preferenceWishSlot} from './preferences.mjs';
@@ -63,7 +64,7 @@ import {mainProposalReviewChanges,MAIN_PROPOSAL_TABLE_IDS,MAIN_PROPOSAL_INTERNAL
 import {storyPacket,initializeState,extendMatrixCatalog} from './materials.mjs';
 import {appendXmlSection,xmlSection} from './prompt-sections.mjs';
 import {narrativeSection} from './narrative-material.mjs';
-import {createConfiguration,materialNames,identitySlots,compilePrompts,compilePromptText,isMatrixPreset,applyCompiledMessages} from './config.mjs';
+import {createConfiguration,materialNames,identitySlots,preparePromptPlan,compilePromptText,isMatrixPreset,applyCompiledMessages} from './config.mjs';
 import {narrativeRoster} from './narrative-material.mjs';
 import {planMailDelivery} from './companion-prompt.mjs';
 import {formDeliveryCheck} from './reply-form-ownership.mjs';
@@ -118,7 +119,6 @@ export function yieldReplyFrame(win,yieldTask){
 export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=()=>false,onReviewed,replyInProgress=()=>false,canOpenBlank=()=>false,readNativeCheckpoint,onMediaCommit,getContext,getSource,loadCatalog,catalogSignature=null,storage=null,persistSettings,persistMetadata,persona=()=>'',getHistoryLimit=()=>50,projectToolTurns,getContractorMessages=async()=>[],getDisplayRules=()=>[],nativeSources=null,expand=s=>s,assertIdle=()=>{},assertTurnReady=()=>{},onError=()=>{},onHistoryNotice=()=>{},manualReview=false,request=null,archiveBooks=null,retryBinding=null,requestTransport=null,chatExists=null,workshop=null,conditionService=null,journeyMailTurn=null,acceptedJourneyMail=null,afterJourneyMail=null}){
  let storageOwner;storage??={listSaves:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).listSaves(...a),readSave:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).readSave(...a),get:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).get(...a),set:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).set(...a),commit:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).commit(...a),stat:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).stat(...a),workspaceToken:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).workspaceToken(...a),listStyleSources:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).listStyleSources(...a),listSharedCharacters:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).listSharedCharacters(...a)};
  let pendingRevision=null,pendingUserRevision=null;let catalogPromise,prepared=null,latest=null,slots={},busy=false,referenceSnapshot=null,narrativeLoreSnapshot=null,warmProjection=null,preparedTurn=null,peekBatch=null,materialHistory={key:null,messages:[]};const listeners=new Set(),databaseReads=new Map(),historyIdentityWrites=new WeakMap();
- let warmTurn=null,warmTurnTimer=null,warmTurnEpoch=0;
  let npcMailPending=null,reviewSettlement=null;
  let reviewEpoch=0;
  const reviewStats={activeDirectives:0,scopedDirectives:0,strengthDirectives:0,toCells:0,toArchive:0,duplicateCopies:0,optionalCitations:0,archiveCitationErrors:0,snapshotReuses:0,deferred:0,catalogs:0,indexBuilds:0,fieldJobs:0,sceneClockRows:0,captionMatches:0,captionConflicts:0,proposalFailures:0,proposalEnumErrors:0,proposalRepeats:0,settlementJobs:0,checkReuses:0,staleDrops:0,failures:0};
@@ -253,24 +253,49 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   if(bundle&&head)projectionHeads.set(bundle,head);
   return bundle;
  }
- const computeProjection=async(id,bundle,messages,scope,proof,playerBinding)=>{
+ // Native evidence already pins the complete text. Store just its selected
+ // positions with the materials, never a second transcript or a new state key.
+ function materialFrame(proof){
+  const {key,messages,positions}=materialHistory;
+  if(key!==proof.contextKey||!positions||!positions.every((at,i)=>proof.nativeMessages[at]&&String(proof.nativeMessages[at].mes??'')===messages[i]))
+   return {history:[],stamp:''};
+  return {history:messages,stamp:positions.join(',')};
+ }
+ function scopedMaterials(value,scope,playerBinding,frame){
+  if(value.materialWindow===frame.stamp)return value;
+  historyDiagnostics.materialReprojects=(historyDiagnostics.materialReprojects??0)+1;
+  const {materials_error,dossierLinks,...rest}=value;
+  return {...rest,...projectMaterials(value.bundle,scope,playerBinding,frame.history),materialWindow:frame.stamp};
+ }
+ const computeProjection=async(id,bundle,messages,scope,proof,playerBinding,frame=materialFrame(proof))=>{
   const authoritative=await authoritativeWorkspace(storage,id,bundle);
-  const history=materialHistory.key===chatKey(ctx())?materialHistory.messages:[];
+  const {history}=frame;
   const input={bundle:authoritative,messages,scope,proof,playerBinding,manualReview,history,...tagConfiguration()};
-  return tasks.run('project',input,()=>{
+  const projected=await tasks.run('project',input,()=>{
    const result=reconcile(authoritative,messages,scope,{...proof,playerBinding});
    return {...result,...projectMaterials(result.bundle,scope,playerBinding,history)};
   });
+  return {...projected,materialWindow:frame.stamp};
  };
- const projectFinal=(id,bundle,messages,scope,proof,playerBinding=config.playerBinding())=>finalProjection.project(
-  id,{bundle,messages,scope,proof,playerBinding,manualReview},
-  ()=>computeProjection(id,bundle,messages,scope,proof,playerBinding),projectionHeads.get(bundle));
- async function restoreFinal(id,c,messages,headRead=null,currentOnly=false){
+ const projectFinal=async(id,bundle,messages,scope,proof,playerBinding,forPresentation=false)=>{
+  const frame=materialFrame(proof);
+  const value=await finalProjection.project(id,{bundle,messages,scope,proof,playerBinding,manualReview},
+   ()=>computeProjection(id,bundle,messages,scope,proof,playerBinding,frame),projectionHeads.get(bundle));
+  return forPresentation?scopedMaterials(value,scope,playerBinding,frame):value;
+ };
+ async function restoreFinal(id,c,messages,headRead=null,currentOnly=false,forPresentation=false){
   headRead??=storage.stat?.(id);
-  const value=await finalProjection.restore(id,{messages,proof:phoneProof(c),playerBinding:config.playerBinding(),manualReview},headRead,currentOnly);
+  const proof=phoneProof(c),playerBinding=config.playerBinding(),frame=forPresentation?materialFrame(proof):null;
+  const value=await finalProjection.restore(id,{messages,proof,playerBinding,manualReview},headRead,currentOnly);
   if(!value?.bundle?.state?.schema||!value.bundle.state.tables)return null;
   projectionHeads.set(value.bundle,await headRead);
-  return {...value,preview:false,unchanged:true,workspaceRestored:true};
+  const result=frame?scopedMaterials(value,value.bundle.journal?.scope??value.bundle.state.runtime?.scope,playerBinding,frame):value;
+  return {...result,preview:false,unchanged:true,workspaceRestored:true};
+ }
+ function adoptCommittedProjection(id,c,messages,bundle,scope,playerBinding,result){
+  const proof=phoneProof(c),frame=materialFrame(proof);
+  return finalProjection.adopt(id,{bundle,messages,scope,proof,playerBinding,manualReview},
+   {...result,bundle,...projectMaterials(bundle,scope,playerBinding,frame.history),materialWindow:frame.stamp});
  }
  const branches={prepared:0,removed:0,blocked:0,rewinds:0,unchanged:0,inheritedPrograms:0};
  async function verifyFork(bundle,messages,meta){
@@ -323,34 +348,67 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
     if(cut){branches.inheritedPrograms++;cancelNextTurn();peers?.signal();}
    }};
  }
- const controller=new Controller({getContext:ctx,storage,persistSettings:projectionStorage.listSaves?persistSettings:null,prepareFork,verifyFork,onForkFailure:()=>{branches.blocked++;},readForProjection,headOf:bundle=>projectionHeads.get(bundle),onUpdate:notify,chatExists,restore:async({id,messages})=>restoreFinal(id,ctx(),messages),request:async(_path,{bundle,messages,scope},fresh)=>{
+ const controller=new Controller({getContext:ctx,storage,persistSettings:projectionStorage.listSaves?persistSettings:null,prepareFork,verifyFork,onForkFailure:()=>{branches.blocked++;},readForProjection,headOf:bundle=>projectionHeads.get(bundle),onUpdate:notify,chatExists,restore:async({id,messages})=>restoreFinal(id,ctx(),messages,null,false,true),request:async(_path,{bundle,messages,scope},fresh)=>{
   const id=ctx().chatMetadata?.[NS]?.chat_uid,proof=phoneProof(ctx());
   // A just-created workspace has no prior projection to restore or hash.
   // The normal worker and commit still own all settlement and publication.
   if(fresh){sharedBundleReads++;return computeProjection(id,bundle,messages,scope,proof,config.playerBinding());}
-  const result=await projectFinal(id,bundle,messages,scope,proof);
+  const result=await projectFinal(id,bundle,messages,scope,proof,config.playerBinding(),true);
   const head=projectionHeads.get(bundle);
   if(head&&result?.bundle)projectionHeads.set(result.bundle,head);
   return result;
  }});
  controller.inject=async()=>{ctx().setExtensionPrompt?.(PROMPT_KEY,'',0,0,false,0);};
  const active=()=>isMatrixPreset(getSource());
- const referenceSources=settings=>readStoryReferenceBooks(getContext,settings);
+ // Compare with the native source, never the temporary order used during
+ // template expansion. The host can edit prompts and the persona in place.
+ function sameSource(a,b){
+  if(a===b)return true;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+  if(Array.isArray(a)&&a.length!==b.length)return false;
+  const keys=Object.keys(a);
+  return keys.length===Object.keys(b).length&&keys.every(key=>Object.hasOwn(b,key)&&sameSource(a[key],b[key]));
+ }
+ function verifyPreset(input){
+  if(input.template!==usesPromptTemplate(ctx())||input.owner!==persona()||!sameSource(input.source,getSource())){
+   freshness.sourceRejected++;
+   fail('PREPARATION_STALE','原生预设、角色或身份在准备期间变化，请重新发送');
+  }
+ }
+ // The extension compiler and story scanner can select different rows in
+ // the same book. Share one source per phase, never across the final check.
+ function bookReader(turn,verify=false){
+  const checks=new Map();
+  return name=>{
+   const read=async()=>{
+    freshness.bookReads++;
+    const c=ctx();
+    if(typeof c.loadWorldInfo!=='function')fail('REFERENCE_BOOK_MISSING','宿主缺少资料书读取接口');
+    const data=await c.loadWorldInfo(name);
+    return {entries:clone(data?.entries)};
+   };
+   if(!verify)return turn.once('source:'+name,read);
+   if(!checks.has(name))checks.set(name,turn.join('verify:'+name,read));
+   return checks.get(name);
+  };
+ }
+ const referenceSources=(settings,read)=>readStoryReferenceBooks(read?()=>({loadWorldInfo:read}):getContext,settings);
  async function entriesLoaded(data){
   const settings={...config.read(),builtinBooks:ctx().extensionSettings.tisya_builtin_books?.books},key=chatKey(ctx()),binding=settings.story.userBinding,libraryBooks=new Set([settings.coreBook??'基点书',binding?.book,ctx().chatMetadata?.[NS]?.archive_book?.name].filter(Boolean)),native=prepared?.native;
   excludeTemplateBookEntries(data,settings);
   for(const name of ['globalLore','characterLore','chatLore','personaLore'])if(Array.isArray(data[name]))data[name].splice(0,data[name].length,...data[name].filter(e=>e.extensions?.tisyaChatArchive!=='tisya.chat-archive/1'&&!libraryBooks.has(e.world)&&!(native?.book&&e.world===native.book&&e.uid!=null&&native.materialEntries?.some(source=>source.uid!=null&&String(source.uid)===String(e.uid)&&source.content===String(e.content)))));
-  const sources=await referenceSources(settings);
+  const turn=prepared?.inputs;
+  const sources=turn?await turn.context.once('reference-books',()=>referenceSources(settings,turn.readBook)):await referenceSources(settings);
   if(key!==chatKey(ctx())||settings.revision!==config.read().revision)fail('REFERENCE_BOOK_SCOPE','读取资料书期间聊天或配置已变化');
   applyStoryReferenceBooks(data,sources,settings);
   referenceSnapshot={key,revision:settings.revision,source:JSON.stringify(sources)};
   narrativeLoreSnapshot={key,revision:settings.revision,sources:narrativeSourceFragments({},data)};
   nativeSources?.entriesLoaded(data);
  }
- async function assertReferences(settings,key){
+ async function assertReferences(settings,key,readBook){
   if(!(settings.story.referenceBooks??[]).length)return;
   if(!referenceSnapshot||referenceSnapshot.key!==key||referenceSnapshot.revision!==settings.revision)fail('REFERENCE_BOOK_NOT_SCANNED','所选资料书尚未完成当前回合扫描，请重新生成');
-  const captured=referenceSnapshot,sources=await referenceSources(settings);
+  const captured=referenceSnapshot,sources=await referenceSources(settings,readBook);
   if(referenceSnapshot!==captured||captured.source!==JSON.stringify(sources)||key!==chatKey(ctx())||settings.revision!==config.read().revision)fail('REFERENCE_BOOK_STALE','资料书在扫描后已变化，请重新生成');
  }
  function promptEnabled(source,id){
@@ -388,8 +446,10 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   slots[target]=[guide,value].filter(Boolean).join('\n\n');
  }
  function register(){const c=getContext();if(!c.macros?.register&&!c.registerMacro)fail('HOST_MACROS','宿主缺少动态资料宏接口');for(const name of materialNames){const handler=()=>{
-  const live=prepared?.slots&&!prepared.accepted?prepared.slots:slots;
-  return active()?(name==='tisya_contractor_wish'?preferenceWishSlot(config.read(),live):live[name]??''):'';
+  const turn=prepared?.slots?prepared:null;
+  if(turn?!turn.inputs.context.current()||!turn.matrix:!active())return '';
+  const live=turn?.slots??slots;
+  return name==='tisya_contractor_wish'?(turn?.wish??preferenceWishSlot(config.read(),live)):live[name]??'';
  };if(c.macros?.register)c.macros.register(name,{handler,description:'缇斯亚新版动态资料'});else c.registerMacro(name,handler,'缇斯亚新版动态资料');}}
  function historyLimit(){const count=effectivePreferences(config.read()).parameters.history_messages??getHistoryLimit();if(!Number.isSafeInteger(count)||count<0)fail('HISTORY_COUNT','历史聊天条数须为非负整数');return count;}
  function historyInput(chat,type='normal'){if(['quiet','impersonate'].includes(type))return null;if(chat===ctx().chat)fail('HISTORY_COPY','宿主应传入历史发送副本');if(manualReview&&prepared?.reviewHistory){const captured=prepared;return refreshReviewHistory(captured,{overlapSave:true}).then(()=>{if(captured!==prepared)fail('HISTORY_STALE','本轮准备已变化');const report=applyReviewHistory(chat,captured.reviewHistory);captured.historySentText=captured.reviewHistory.text;captured.historyWindow=report;return report;});}const count=prepared?.historyLimit??historyLimit(),report=limitNativeHistory(chat,count,type,projectToolTurns);if(prepared?.visibleHistory&&JSON.stringify(report.texts)!==JSON.stringify(prepared.visibleHistory))fail('HISTORY_STALE','实际发送历史与资料去重证据不一致，请重新生成');if(prepared)prepared.historyWindow=report;latest={...latest,historyWindow:report};return report;}
@@ -535,8 +595,11 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   await requireHistoryIdentityWrite(saved);
  }
  async function prepareHistory(bundle,messages,key,count,options){
-  const globalState=options.recall!==false&&bundle.state.runtime.archive_queue?.some(batch=>batch.status==='formal')
-   ?(await globalPreferences.read()).state:undefined;
+  let globalState;
+  if(options.recall!==false&&bundle.state.runtime.archive_queue?.some(batch=>batch.status==='formal')){
+   if(options.globalState)freshness.historyShared++;
+   globalState=options.globalState??(await globalPreferences.read()).state;
+  }
   options.assertCurrent?.();
   const result=await prepareReviewHistoryAsync(bundle,messages,key,count,{...options,globalState});
   historyDiagnostics.asyncHistory++;
@@ -593,7 +656,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    if(captured!==prepared||captured.key!==chatKey(now)||now.chatMetadata!==c.chatMetadata||now.chat!==live.chat||
       captured.revision!==config.read().revision||captured.historyLimit!==historyLimit())fail('HISTORY_STALE','准备期间会话或设置已变化');
   };
-  const history=await prepareHistory(captured.reviewBundle,sources,captured.key,captured.historyLimit,{recall:captured.recall,archives:captured.reviewArchives,chat:live.chat,assertCurrent});
+  const history=await prepareHistory(captured.reviewBundle,sources,captured.key,captured.historyLimit,{recall:captured.recall,archives:captured.reviewArchives,chat:live.chat,assertCurrent,globalState:captured.inputs.recallState});
   assertCurrent();
   const current=captureMessages(live).map((m,i)=>({...m,hidden:!!live.chat[i]?.extra?.[Symbol.for('ignore')]}));
   if(!sameHistory(current,history.messages)||!historyHeadCurrent(history,live.chat))fail('HISTORY_STALE','准备期间正文或候选发生变化');
@@ -622,18 +685,34 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   return result;
  }
  async function initialize(){assertIdle();const current=await controller.current();if(current)fail('ENGINE_EXISTS','本会话已有引擎状态，请导出备份或继续使用');const c=ctx();await controller.attach({state:initializeState(await catalog(),{session_ref:String(c.chatId),branch_ref:'main'})});await sync();}
- async function preparePresentation(r,settings=config.read(),c=ctx(),owner=persona()){
-  if(r?.materials_error)fail('MATERIALS_ERROR','表单已保存，材料读取失败',{error:r.materials_error});
+ // Pin only the global inputs needed to rebuild after a local command.
+ // No copy of the full definitions database is kept in the warm projection.
+ async function presentationDefinitions(delivery){
   let globalHead;
-  const globalDatabase=await globalPreferences.read({onProjectionHead:head=>{globalHead=head;}}),state=r?.bundle?.state;
-  const preferenceRows={...preferenceTextRows(globalDatabase.state),...preferenceTextRows(state)};
+  const global=await globalPreferences.read({onProjectionHead:head=>{globalHead=head;}});
+  const {T_PREF_SCOPES,T_PREF_SCOPE_TARGETS}=global.state.tables;
+  const profile=account(),story=macroStory();
+  const routes=delivery?readDefinitions(global,profile,story,{delivery:true}):null;
+  if(routes){
+   routes.compiled=compileRecordRoutes(routes.config,routes.formats);
+   freshness.macroPlans++;
+  }
+  return {profile,story,routes,automation:routes?.config.triggers?.length?programFor(global,profile,story):null,
+   globalHead,globalRevision:global.revision,recallState:{tables:{T_PREF_SCOPES,T_PREF_SCOPE_TARGETS}},
+   rows:preferenceTextRows(global.state),values:preferenceFormValues(global.state),
+   packages:workshop?workshopPackageRows(global.state).filter(row=>row.kind==='content'):[]};
+ }
+ async function preparePresentation(r,settings=config.read(),c=ctx(),owner=persona(),turn=null,warming=false){
+  if(r?.materials_error)fail('MATERIALS_ERROR','表单已保存，材料读取失败',{error:r.materials_error});
+  const definitions=turn?.definitions??await presentationDefinitions(!!turn||warming),state=r?.bundle?.state;
+  const preferenceRows={...definitions.rows,...preferenceTextRows(state)};
   const directives=Object.values(preferenceRows).filter(v=>v.group==='USER'&&v.enabled&&!v.legacy&&v.text?.trim());
   reviewStats.activeDirectives=directives.length;
   reviewStats.scopedDirectives=directives.filter(v=>v.subject_ref?.trim()).length;
   reviewStats.strengthDirectives=directives.filter(v=>v.strength!=null).length;
-  const next={...(r?.materials??{}),tisya_preference_texts:JSON.stringify(preferenceRows),tisya_preference_form_values:JSON.stringify({...preferenceFormValues(globalDatabase.state),...preferenceFormValues(state)}),tisya_tag_state:JSON.stringify(tagProjectionInput(state))};
+  const next={...(r?.materials??{}),tisya_preference_texts:JSON.stringify(preferenceRows),tisya_preference_form_values:JSON.stringify({...definitions.values,...preferenceFormValues(state)}),tisya_tag_state:JSON.stringify(tagProjectionInput(state))};
   if(workshop){
-   const projected=await workshop.project([...workshopPackageRows(globalDatabase.state),...workshopPackageRows(state,'story')].filter(row=>row.kind==='content'));
+   const projected=await workshop.project([...definitions.packages,...workshopPackageRows(state,'story')].filter(row=>row.kind==='content'));
    next.tisya_workshop_tag_packs=JSON.stringify([...(projected.draft.tagPacks??[]),...(projected.tagPack?[projected.tagPack]:[])].map(pack=>({...pack,enabled:true})));
   }
   if(settings.story.outputConfigId){
@@ -646,25 +725,32 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   next.tisya_user_identity=identities.tisya_user_identity;
   next.tisya_user_name=identities.tisya_user_name;
   for(const [name,text]of Object.entries(resourcePromptSlots(settings.resources??[])))next[name]=[next[name],text].filter(Boolean).join('\n');
-  const profile=account(),story=macroStory();
-  const routes=readDefinitions(globalDatabase,profile,story,{delivery:true});
-  const automation=routes?.config.triggers?.length?programFor(globalDatabase,profile,story):null;
-  // Match preferenceWishSlot's tag inputs without changing the serialized user rows.
-  return {next,preferenceRows:{...settings.playDefaults?.textOverrides,...preferenceRows},globalHead,globalRevision:globalDatabase.revision,profile,routes,automation};
+  return {next,preferenceRows:{...settings.playDefaults?.textOverrides,...preferenceRows},definitions};
  }
  // Keep names and free-form preferences in world context. Only the fixed format travels to delivery.
  const theaterBySlots=new WeakMap();
  async function present(r,base=null,turn=null){
   const visit=controller.captureVisit();
-  const inputs=base??await preparePresentation(r);
+  const inputs=base??await preparePresentation(r,turn?.settings,ctx(),turn?.owner,turn);
   if(!visit())return r;
-  const {preferenceRows}=inputs,next=base?{...base.next}:inputs.next;
-  if(config.playerBinding()?.database&&next.tisya_material_player_archive&&promptEnabled(getSource(),'tisya_material_player_archive'))next.tisya_user_identity='[USER.IDENTITY]\n故事主角：'+next.tisya_user_name+'\n详档见 PlayerArchive。\n[/USER.IDENTITY]';
-  combineDossiers(next,id=>promptEnabled(getSource(),id),r?.dossierLinks);
+  if(base?.definitions.routes?.compiled)freshness.macroPlanHits++;
+  if(turn){
+   // Draw opportunities only after a possible command commit and re-projection.
+   const {definitions}=inputs;
+   Object.assign(turn,{presentation:inputs,definitions,routes:definitions.routes,automation:definitions.automation,
+    profile:definitions.profile,story:projectionHeads.get(r.bundle),revision:r.bundle.local_revision??0,
+    global:definitions.globalHead,globalRevision:definitions.globalRevision,recallState:definitions.recallState});
+  }else await renderPresentation(r,inputs,visit);
+  return r;
+ }
+ async function renderPresentation(r,inputs,visit,turn=null){
+  const {preferenceRows}=inputs,next={...inputs.next},source=turn?.source??getSource();
+  if(config.playerBinding()?.database&&next.tisya_material_player_archive&&promptEnabled(source,'tisya_material_player_archive'))next.tisya_user_identity='[USER.IDENTITY]\n故事主角：'+next.tisya_user_name+'\n详档见 PlayerArchive。\n[/USER.IDENTITY]';
+  combineDossiers(next,id=>promptEnabled(source,id),r?.dossierLinks);
   const conditions=typeof conditionService==='function'?conditionService():conditionService;
   if(conditions){
    const tagPacks=next.tisya_workshop_tag_packs?JSON.parse(next.tisya_workshop_tag_packs):[];
-   next.tisya_tag_condition_results=JSON.stringify(await evaluateTagConditions({state:r?.bundle?.state,globalRows:preferenceRows,packs:tagPacks,service:conditions,onError}));
+   next.tisya_tag_condition_results=JSON.stringify(await evaluateTagConditions({state:r?.bundle?.state,globalRows:preferenceRows,packs:tagPacks,service:conditions,onError,dryRun:!turn}));
    if(!visit())return r;
   }
   if(r?.bundle?.state?.tables?.[WORLDLINE_TABLE]?.[WORLDLINE_RECORD]){
@@ -680,18 +766,8 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    const roster=worldline.theater.enabled&&!omitTheater?narrativeRoster(r.bundle.state,scope):null;
    next.tisya_worldline_configuration=worldlinePromptMaterial(r.bundle,{macroScope:config.extensionScope(),storyBinding:config.activeBinding()??null,conditionStates:states.results,roster,omitTheater,extraTag:settings.tags.extra,deliverTheater:content=>theaterBySlots.set(next,{role:'system',content}),storyUserName:settings.story.userBinding?.database?next.tisya_user_name:''});
   }else next.tisya_worldline_configuration='';
-  if(turn){
-   turn.slots=next;
-   turn.routes=inputs.routes;
-   turn.automation=inputs.automation;
-   turn.profile=inputs.profile;
-   turn.story=projectionHeads.get(r.bundle);
-   turn.revision=r.bundle.local_revision??0;
-   turn.global=inputs.globalHead;
-   turn.globalRevision=inputs.globalRevision;
-  }
-  slots=next;
-  return r;
+  if(!turn)slots=next;
+  return next;
  }
  const turnEvidence=c=>JSON.stringify([phoneProof(c),(c.chat??[]).map(message=>!!message.extra?.[Symbol.for('ignore')])]);
  async function turnHeads(id){
@@ -699,11 +775,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   return {head,token:head?.token,revision:head?.revision,global:global?.token??null};
  }
  const sameTurnHeads=(a,b)=>!!a.token&&a.token===b.token&&a.revision===b.revision&&a.global===b.global;
- function cancelNextTurn(){
-  warmTurnEpoch++;
-  if(warmTurnTimer!==null)clearTimeout(warmTurnTimer);
-  warmTurnTimer=null;warmTurn=null;
- }
+ function cancelNextTurn(){workspace.cancelPreparation();}
  // The review and the optional phone jobs can each advance the same head.
  // Hold only speculative work. Commits, switching and sending never wait for it.
  let deferredDesk=null;
@@ -723,25 +795,19 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   // copy of the next prompt while a constrained WebView paints the reply.
   if(lowMemory||deferredDesk)return;
   if(typeof storage.stat!=='function'||typeof projectionStorage.stat!=='function')return;
-  const epoch=warmTurnEpoch;
-  warmTurnTimer=setTimeout(()=>{
-   warmTurnTimer=null;
-   void prepareNextTurn(epoch,desk).catch(()=>{historyDiagnostics.preassemblyErrors++;});
-  // Speculation should not compete with a first paint, an archive
-  // checkpoint or a fast second chat switch. A send still works cold.
-  },typeof document==='undefined'||desk?80:1500);
-  warmTurnTimer.unref?.();
+  workspace.preassemble(typeof document==='undefined'||desk?80:1500,
+   current=>prepareNextTurn(current,desk),()=>{historyDiagnostics.preassemblyErrors++;});
  }
- async function prepareNextTurn(epoch,desk){
+ async function prepareNextTurn(current,desk){
   const c=ctx(),key=chatKey(c),id=c.chatMetadata?.[NS]?.chat_uid,snapshot=warmProjection;
   if(!id||c.chatMetadata[NS].owner_chat_key!==key||!active()||!controller.enabled(c)||controller.generating.has(key)||snapshot?.id!==id)return;
   const settings=config.read();
   if(settings.story.userBinding?.sourceMode==='prose')return;
   const messages=captureMessages(c),stamp=messageListSignature(messages);
   if(stamp!==snapshot.stamp)return;
-  const evidence=turnEvidence(c),owner=persona(),limit=historyLimit(),source=getSource(),recall=promptEnabled(source,'tisya_material_memory_excerpt');
+  const evidence=turnEvidence(c),owner=persona(),limit=historyLimit(),source=clone(getSource()),recall=promptEnabled(source,'tisya_material_memory_excerpt');
   const heads=await turnHeads(id);
-  if(!heads.token||heads.revision!==snapshot.revision||snapshot.token&&snapshot.token!==heads.token||epoch!==warmTurnEpoch||controller.generating.has(key))return;
+  if(!heads.token||heads.revision!==snapshot.revision||snapshot.token&&snapshot.token!==heads.token||!current()||controller.generating.has(key))return;
   // A preflight never edits or replays the journal. State, scope, sources
   // and review evidence survive compaction. Commit paths still reattach it.
   const bundle=snapshot.bundle;
@@ -751,23 +817,24 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    ...projectMaterials(bundle,scope,playerBinding,history),
    archives:manualReview?collectReviewHistoryArchives(bundle):null
   }));
-  if(epoch!==warmTurnEpoch||controller.generating.has(key))return;
+  if(!current()||controller.generating.has(key))return;
   const reviewed={bundle,...projection};
-  const base=await preparePresentation(reviewed,settings,c,owner);
-  if(epoch!==warmTurnEpoch||controller.generating.has(key))return;
-  const reviewHistory=manualReview?await prepareHistory(bundle,messages.map((message,i)=>({...message,hidden:!!c.chat[i]?.extra?.[Symbol.for('ignore')]})),key,limit,{recall,archives:reviewArchives,chat:c.chat}):null;
+  const base=await preparePresentation(reviewed,settings,c,owner,null,true);
+  if(!current()||controller.generating.has(key))return;
+  const reviewHistory=manualReview?await prepareHistory(bundle,messages.map((message,i)=>({...message,hidden:!!c.chat[i]?.extra?.[Symbol.for('ignore')]})),key,limit,{recall,archives:reviewArchives,chat:c.chat,globalState:base.definitions.recallState}):null;
   const live=ctx();
-  if(epoch!==warmTurnEpoch||controller.generating.has(key)||chatKey(live)!==key||live.chatMetadata!==c.chatMetadata||config.read().revision!==settings.revision||turnEvidence(live)!==evidence||!sameTurnHeads(heads,await turnHeads(id)))return;
-  if(epoch!==warmTurnEpoch||controller.generating.has(key))return;
-  warmTurn={key,id,metadata:c.chatMetadata,revision:settings.revision,owner,limit,recall,evidence,heads,reviewed,base,reviewArchives,reviewHistory};
+  if(!current()||controller.generating.has(key)||chatKey(live)!==key||live.chatMetadata!==c.chatMetadata||config.read().revision!==settings.revision||turnEvidence(live)!==evidence||!sameTurnHeads(heads,await turnHeads(id)))return;
+  if(!current()||controller.generating.has(key))return;
+  const promptPlan=preparePromptPlan(source,settings,base.next);
   historyDiagnostics.preassemblyReady++;
   if(desk)historyDiagnostics.deskPrepared++;
+  return {key,id,metadata:c.chatMetadata,revision:settings.revision,owner,limit,recall,evidence,heads,reviewed,base,reviewArchives,reviewHistory,source,promptPlan};
  }
- async function takeNextTurn(type,key,settings){
+ async function takeNextTurn(type,key,settings,inputs){
+  const candidate=workspace.takePreparation(),c=ctx();
   if(type!=='normal')return null;
-  const candidate=warmTurn,c=ctx();
-  cancelNextTurn();
-  if(!candidate||candidate.key!==key||candidate.metadata!==c.chatMetadata||candidate.revision!==settings.revision||candidate.owner!==persona()||candidate.limit!==historyLimit()||candidate.recall!==promptEnabled(getSource(),'tisya_material_memory_excerpt')||candidate.evidence!==turnEvidence(c)||!sameTurnHeads(candidate.heads,await turnHeads(candidate.id))){
+  if(!candidate||candidate.key!==key||candidate.metadata!==c.chatMetadata||candidate.revision!==settings.revision||candidate.owner!==inputs.owner||candidate.base.definitions.profile!==account()||
+   candidate.base.definitions.story!==inputs.id||!sameSource(candidate.source,inputs.source)||candidate.limit!==historyLimit()||candidate.recall!==promptEnabled(inputs.source,'tisya_material_memory_excerpt')||candidate.evidence!==turnEvidence(c)||!sameTurnHeads(candidate.heads,await turnHeads(candidate.id))){
    historyDiagnostics.preassemblyMisses++;return null;
   }
   historyDiagnostics.preassemblyHits++;
@@ -792,7 +859,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  const archiveShelf=createArchiveShelf({storage:projectionStorage,account,
   active:()=>ctx().chatMetadata?.[NS]?.chat_uid,visit:()=>controller.captureVisit(),settled:committedInputs,
   preferences:{read:globalPreferences.read,commit:commitGlobalPreferences}});
- const freshness={checked:0,staleInputs:0,initialized:0};
+ const freshness={checked:0,staleInputs:0,initialized:0,historyShared:0,sourceRejected:0,gateCommits:0,gateConflicts:0,extensionBorrows:0,macroPlans:0,macroPlanHits:0,promptPlanHits:0,promptCompiles:0,bookReads:0,templateMerges:0};
  function commitGlobalPreferences(input){return writePreferences(input);}
  function writePreferences(input,proof){
   const job=globalPreferences.commit(input,proof);
@@ -803,10 +870,10 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  async function committedInputs(){
   const current=controller.captureVisit();
   do{
-   const writes=databaseChain;
+   const writes=workspace.barrier();
    await Promise.allSettled([writes,config.pending(),...preferenceWrites]);
-   if(!current())fail('PREPARATION_STALE','等待偏好保存时已切换会话');
-   if(writes===databaseChain&&!config.pending()&&!preferenceWrites.size)return;
+   if(!current())fail('PREPARATION_STALE','等待工作区保存时已切换会话');
+   if(writes===workspace.barrier()&&!config.pending()&&!preferenceWrites.size)return;
   }while(true);
  }
  // Production reads get the exact head from the same IDB transaction as
@@ -834,12 +901,15 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  }
  async function verifyTurnInputs(turn){
   const {id,metadata}=turn.inputs;
+  const writes=workspace.barrier();
+  if(workspace.writing())await writes;
   const current=()=>prepared===turn&&turn.key===chatKey(ctx())&&ctx().chatMetadata===metadata&&
    metadata?.[NS]?.chat_uid===id&&account()===turn.inputs.profile&&config.read().revision===turn.revision&&
    !config.pending()&&!preferenceWrites.size&&!recordMacros.pending()&&!objectTypes.pending();
-  const valid=turn.warmed?sameTurnHeads(turn.warmed.heads,await turnHeads(id)):
+  const valid=turn.warmed&&!turn.inputs.gateWrites?sameTurnHeads(turn.warmed.heads,await turnHeads(id)):
    await sameInputs(turn.inputs);
-  requireInputs(valid&&current(),turn.warmed?'PREASSEMBLY_STALE':'PREPARATION_STALE');
+  verifyPreset(turn.inputs);
+  requireInputs(valid&&writes===workspace.barrier()&&!workspace.writing()&&!turn.inputs.gateRejected&&current()&&turn.inputs.context.current(),turn.warmed?'PREASSEMBLY_STALE':'PREPARATION_STALE');
  }
  async function preferenceEditorSource(){
   await committedInputs();
@@ -866,7 +936,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   return {source,slots:previewSlots,database,globalDatabase};
  }
  async function before(type,options={},dryRun=false){
-  rerollMail=new WeakMap();nativeSources?.end();
+  contextRecorder.releasePending();rerollMail=new WeakMap();nativeSources?.end();
   if(dryRun||['quiet','impersonate'].includes(type)){prepared={passthrough:true,accepted:true};return;}
   prepared=null;referenceSnapshot=null;narrativeLoreSnapshot=null;
   const visit=controller.captureVisit(),profile=account(),opening=ctx(),binding=opening.chatMetadata?.[NS];
@@ -880,17 +950,38 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   const story=macroStory();
   const inStory=()=>visit()&&(!profile||account()===profile)&&(!story||macroStory()===story);
   const verifyVisit=()=>{if(!inStory())fail('PREPARATION_STALE','准备期间已切换会话或账号');};
-  while(recordMacros.pending()||objectTypes.pending()){
-   await Promise.all([recordMacros.wait(),objectTypes.wait()]);verifyVisit();
-  }
-  await committedInputs();verifyVisit();
+  do{
+   if(recordMacros.pending()||objectTypes.pending())await Promise.all([recordMacros.wait(),objectTypes.wait()]);
+   await committedInputs();verifyVisit();
+  }while(recordMacros.pending()||objectTypes.pending()||workspace.writing());
   await controller.inject();verifyVisit();
   if(!controller.enabled())fail('ENGINE_NOT_BOUND','请在新版配置的“表单与存档”中接入本会话，或导入已有新版状态');
   if(historyIdentityWrites.has(ctx().chatMetadata)){await recoverHistoryIdentityWrite(ctx());verifyVisit();}
   const generation=await controller.beginGeneration(),key=chatKey(ctx()),settings=config.read();
-  const inputs={id:ctx().chatMetadata[NS].chat_uid,metadata:ctx().chatMetadata};
-  const ownGeneration=()=>inStory()&&controller.generating.get(key)===generation&&key===chatKey(ctx())&&config.read().revision===settings.revision;
-  configureTags(settings.tags,settings.aliases);applyGeneration(ctx(),settings.generation);try{const visibleHistory=historyWindow(ctx(),{context:{history:historyLimit()}},type).recent.map(({message})=>String(message.mes??''));materialHistory={key,messages:visibleHistory};const omitLastAssistant=['swipe','regenerate','continue'].includes(type);let warmed=null;let [reviewed,native,directions]=await Promise.all([takeNextTurn(type,key,settings).then(candidate=>{warmed=candidate;return candidate?present(candidate.reviewed,candidate.base,inputs):sync({preview:true,omitLastAssistant},inputs);}),prepareNativeMvu(ctx(),nativeWorld,type,undefined,{groupMachineInExtra:true}),getContractorMessages({prepare:true})]);if(!ownGeneration())fail('PREPARATION_STALE','会话或配置在准备期间变化');
+  const source=clone(getSource()),owner=persona();
+  const inputs={id:ctx().chatMetadata[NS].chat_uid,metadata:ctx().chatMetadata,source,owner,settings,template:usesPromptTemplate(ctx())};
+  const owns=()=>inStory()&&controller.generating.get(key)===generation&&key===chatKey(ctx());
+  const ownGeneration=()=>owns()&&config.read().revision===settings.revision;
+  inputs.context=workspace.openContext(owns);
+  inputs.jobs=Object.freeze({join:inputs.context.join});
+  inputs.readBook=bookReader(inputs.context);
+  configureTags(settings.tags,settings.aliases);applyGeneration(ctx(),settings.generation);try{
+  const {recent}=historyWindow(ctx(),{context:{history:historyLimit()}},type);
+  const visibleHistory=recent.map(({message})=>String(message.mes??''));
+  materialHistory={key,messages:visibleHistory,positions:recent.map(({index})=>index)};
+  const omitLastAssistant=['swipe','regenerate','continue'].includes(type);
+  let warmed=null;
+  const loading=takeNextTurn(type,key,settings,inputs).then(candidate=>{
+   warmed=candidate;
+   return candidate?present(candidate.reviewed,candidate.base,inputs):sync({preview:true,omitLastAssistant},inputs);
+  });
+  const prepareDirections=collection=>getContractorMessages({prepare:true,readBook:inputs.readBook,
+   readPreparedExtensions:async()=>borrowExtensions(inputs,(await collection).bundle,key)});
+  let [reviewed,native,directions]=await Promise.all([loading,
+   prepareNativeMvu(ctx(),nativeWorld,type,undefined,{groupMachineInExtra:true}),prepareDirections(loading)]);
+  if(!ownGeneration())fail('PREPARATION_STALE','会话或配置在准备期间变化');
+  verifyPreset(inputs);
+  if(warmed)inputs.story=warmed.heads.head;
   let decision;
   if(inputs.automation&&!pendingRevision?.targets&&['normal','swipe','regenerate','continue'].includes(type)){
    const expected=inputs.global?.token,head=warmed?.heads.head??inputs.story;
@@ -920,13 +1011,18 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
     verify();
     if(!writtenToken||inputs.story?.token!==writtenToken||inputs.global?.token!==expected||inputs.revision!==snapshot.revision+1)
      fail('MACRO_STALE','判定后存档或模板又已变化，请重新发送。');
+    directions=await prepareDirections(reviewed);
    }
   }
   delete inputs.automation;
-  const historySources=captureMessages(ctx(),{omitLastAssistant:['swipe','regenerate'].includes(type)}).map((m,i)=>({...m,hidden:!!ctx().chat[i]?.extra?.[Symbol.for('ignore')]}));const source=getSource(),recall=promptEnabled(source,'tisya_material_memory_excerpt');const reviewArchives=warmed?.reviewArchives??(manualReview?collectReviewHistoryArchives(reviewed.bundle):null);const reviewHistory=warmed?.reviewHistory??(manualReview?await prepareHistory(reviewed.bundle,historySources,key,historyLimit(),{recall,archives:reviewArchives,chat:ctx().chat}):null);
+  delete inputs.definitions;
+  verifyPreset(inputs);
+  generation.contextInputs=inputs;
+  const slots=await renderPresentation(reviewed,inputs.presentation,ownGeneration,inputs);
+  delete inputs.presentation;
+  if(!slots||!ownGeneration())fail('PREPARATION_STALE','本轮装配已失效');
+  const historySources=captureMessages(ctx(),{omitLastAssistant:['swipe','regenerate'].includes(type)}).map((m,i)=>({...m,hidden:!!ctx().chat[i]?.extra?.[Symbol.for('ignore')]}));const recall=promptEnabled(source,'tisya_material_memory_excerpt');const reviewArchives=warmed?.reviewArchives??(manualReview?collectReviewHistoryArchives(reviewed.bundle):null);const reviewHistory=warmed?.reviewHistory??(manualReview?await prepareHistory(reviewed.bundle,historySources,key,historyLimit(),{recall,archives:reviewArchives,chat:ctx().chat,globalState:inputs.recallState}):null);
   if(!ownGeneration())fail('PREPARATION_STALE','本轮已停止或会话发生变化');
-  const slots=inputs.slots;
-  delete inputs.slots;
   // Render only a selected story program, against the same reviewed state as
   // the other materials. Keep the result out of native macro substitution.
   if(inputs.routes&&!pendingRevision?.targets&&['normal','swipe','regenerate','continue'].includes(type)){
@@ -936,13 +1032,37 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    if(!valid())fail('PREPARATION_STALE','宏装配期间会话已变化');
   }
   delete inputs.routes;
-  nativeSources?.begin({type,dryRun});appendNativeMaterial(source,'tisya_material_cardflow',native?.text,'原卡变量规约',slots);const displayFormats=displayFormatMaterial(getDisplayRules());appendNativeMaterial(source,'tisya_material_display_material',displayFormats,'原卡显示格式',slots);if(slots.tisya_worldline_configuration)appendNativeMaterial(source,'tisya_material_rule_material',slots.tisya_worldline_configuration,'世界线与角色配置',slots);if(!inStory()||chatKey(ctx())!==key)fail('CHAT_CHANGED','准备期间已切换会话');const user=ctx().chat?.[ctx().chat.length-(ctx().chat.at(-1)?.is_user?1:2)],rewrite=['swipe','regenerate'].includes(type)?userRevisionMaterial(user):null,focusRevision=!!pendingRevision?.targets,directives=focusRevision?revisionMessages(pendingRevision):[...(theaterBySlots.has(slots)?[theaterBySlots.get(slots)]:[]),...revisionMessages(pendingRevision),...userRevisionMessages(pendingUserRevision??rewrite)];if(chatKey(ctx())!==key||config.read().revision!==settings.revision)fail('PREPARATION_STALE','会话或配置在准备期间变化');if(displayFormatMaterial(getDisplayRules())!==displayFormats)fail('DISPLAY_FORMAT_STALE','显示正则的格式或许可已变化，请重新生成');prepared={native,warmed,inputs,reviewHistory,reviewArchives,recall,reviewBundle:reviewed.bundle,displayFormats,type,historyLimit:historyLimit(),visibleHistory,focusRevision,advancedRevision:!!pendingRevision,directives,directions,user,userText:user?.mes,key,revision:settings.revision,source:clone(getSource()),settings,slots:clone(slots),narrativeSources:narrativeSourceFragments(ctx()),accepted:false};if(nativeSources)prepared.nativePresetLayers=createNativePresetLayers({settings:prepared.settings,slots:prepared.slots,type:prepared.type});}catch(e){if(controller.generating.get(key)===generation){nativeSources?.end();controller.generating.delete(key);}throw e;}}
+  nativeSources?.begin({type,dryRun});appendNativeMaterial(source,'tisya_material_cardflow',native?.text,'原卡变量规约',slots);const displayFormats=displayFormatMaterial(getDisplayRules());appendNativeMaterial(source,'tisya_material_display_material',displayFormats,'原卡显示格式',slots);if(slots.tisya_worldline_configuration)appendNativeMaterial(source,'tisya_material_rule_material',slots.tisya_worldline_configuration,'世界线与角色配置',slots);if(!inStory()||chatKey(ctx())!==key)fail('CHAT_CHANGED','准备期间已切换会话');const user=ctx().chat?.[ctx().chat.length-(ctx().chat.at(-1)?.is_user?1:2)],rewrite=['swipe','regenerate'].includes(type)?userRevisionMaterial(user):null,focusRevision=!!pendingRevision?.targets,directives=focusRevision?revisionMessages(pendingRevision):[...(theaterBySlots.has(slots)?[theaterBySlots.get(slots)]:[]),...revisionMessages(pendingRevision),...userRevisionMessages(pendingUserRevision??rewrite)];if(chatKey(ctx())!==key||config.read().revision!==settings.revision)fail('PREPARATION_STALE','会话或配置在准备期间变化');if(displayFormatMaterial(getDisplayRules())!==displayFormats)fail('DISPLAY_FORMAT_STALE','显示正则的格式或许可已变化，请重新生成');verifyPreset(inputs);prepared={matrix:isMatrixPreset(source),native,warmed,inputs,reviewHistory,reviewArchives,recall,reviewBundle:reviewed.bundle,displayFormats,type,historyLimit:historyLimit(),visibleHistory,focusRevision,advancedRevision:!!pendingRevision,directives,directions,user,userText:user?.mes,key,revision:settings.revision,source,settings,slots:clone(slots),narrativeSources:narrativeSourceFragments(ctx()),accepted:false};
+  const turn=prepared;
+  turn.wish=preferenceWishSlot(settings,turn.slots);
+  turn.compile=preset=>{
+   const selected=preset===source||sameSource(source.prompts,preset.prompts)&&sameSource(source.order,preset.order);
+   if(selected&&turn.compiled)return turn.compiled;
+   const plan=selected&&turn.warmed?.promptPlan;
+   if(plan)freshness.promptPlanHits++;
+   freshness.promptCompiles++;
+   const value=(plan||preparePromptPlan(preset,settings,turn.slots))(turn.slots,turn.wish);
+   if(selected)turn.compiled=value;
+   return value;
+  };
+  if(nativeSources)turn.nativePresetLayers=createNativePresetLayers({settings,slots:turn.slots,type,compile:turn.compile});
+ }catch(e){if(controller.generating.get(key)===generation){prepared=null;nativeSources?.end();controller.generating.delete(key);}throw e;}}
  // MVU copies identical variables to a newly sent user message asynchronously.
  // Compare script, contract and value bytes; a copied floor alone is not stale.
- async function payloadReady(payload){if(prepared?.passthrough)return payload;if(!prepared)fail('PREPARATION_MISSING','新版引擎未完成本轮资料准备');if(prepared.key!==chatKey(ctx())||prepared.revision!==config.read().revision)fail('PREPARATION_STALE','会话或配置在准备期间变化');if(!Array.isArray(payload.messages))fail('PAYLOAD_MESSAGES','宿主最终请求缺少消息列表');const captured=prepared,c=ctx(),binding=captured.settings.story.userBinding;
+ async function payloadReady(payload,checkBooks){if(prepared?.passthrough)return payload;if(!prepared)fail('PREPARATION_MISSING','新版引擎未完成本轮资料准备');if(prepared.key!==chatKey(ctx())||prepared.revision!==config.read().revision)fail('PREPARATION_STALE','会话或配置在准备期间变化');if(!Array.isArray(payload.messages))fail('PAYLOAD_MESSAGES','宿主最终请求缺少消息列表');const captured=prepared;
+  return captured.inputs.context.dispatch(payload,()=>deliverPayload(captured,payload,checkBooks));
+ }
+ async function deliverPayload(captured,request,checkBooks){
+  if(prepared!==captured)fail('PREPARATION_STALE','请求准备已失效');
+  const c=ctx(),binding=captured.settings.story.userBinding;
+  // The template adapter authenticates each original message by identity.
+  // Keep those references for unframing, and a separate immutable input for validation.
+  const original=clone(request.messages),payload={...request,messages:request.messages.slice()};
+  const readBook=bookReader(captured.inputs.context,true);
   const [native]=await Promise.all([
    prepareNativeMvu(c,nativeWorld,captured.type,undefined,{groupMachineInExtra:true}),
-   assertReferences(captured.settings,captured.key),
+   checkBooks?.(),
+   assertReferences(captured.settings,captured.key,readBook),
    captured.userCheckpoint?verifyUserCheckpoint(captured):requireHistoryIdentityWrite(captured.historyIdentityWrite),
    binding?.sourceMode==='prose'?readProseIdentity(c,binding):null
   ]);
@@ -951,18 +1071,34 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   const verified=captured.warmed?.heads;
   captured.sharedExtension=false;
   if(captured.historyLimit!==historyLimit())fail('HISTORY_STALE','历史可见条数已变化，请重新生成');if(prepared!==captured||captured.key!==chatKey(ctx())||captured.revision!==config.read().revision)fail('PREPARATION_STALE','会话或配置在准备期间变化');if(!!native!==!!captured.native||native&&['signature','stateDigest','text'].some(k=>native[k]!==captured.native[k]))fail('NATIVE_MVU_STALE','原卡 MVU 来源或变量已变化，请重新生成');if(displayFormatMaterial(getDisplayRules())!==captured.displayFormats)fail('DISPLAY_FORMAT_STALE','显示正则的格式或许可已变化，请重新生成');if(digest(narrativeSourceFragments(ctx()))!==digest(captured.narrativeSources??[]))fail('NARRATIVE_SOURCE_STALE','角色卡叙事来源在准备后已变化，请重新生成');assertGeneration(ctx(),captured.settings.generation);let compiled;
-  const compile=()=>compiled??=compilePrompts(captured.source,captured.settings,captured.slots);
+  function compile(){
+   if(compiled)return compiled;
+   const plan=captured.compile(captured.source);
+   // Merging the creative guide edits its ownership directory. A retry must
+   // start with the original compiled entries, not the prior request's edits.
+   return compiled={...plan,layerPlan:{...plan.layerPlan,entries:plan.layerPlan.entries.map(entry=>({...entry}))}};
+  }
   if(nativeSources)await nativeSources.assertReady();
-  captured.nativePresetLayers?.mergeTemplatePayload(payload);
+  const releaseTemplate=captured.nativePresetLayers?.mergeTemplatePayload(payload,request);
   const nativeLayerAudit=captured.nativePresetLayers?.lastFinalization();
   // Repeated delivery of this exact object must still pass every freshness
   // and authority check. Start from the pre-projection input on that retry.
-  const prior=captured.deliveryPayloads?.get(payload);
-  const incoming=prior?.matches(payload.messages)?prior.input:payload.messages;
-  const compiledMessages=nativeLayerAudit?clone(incoming):applyCompiledMessages(incoming,captured.source,compile(),expand);const layerProjection=nativeSources?(nativeLayerAudit?{messages:compiledMessages,audit:nativeLayerAudit}:applyRequestLayers(compiledMessages,compile(),{expand})):null;const narrativeProjection=layerProjection?{messages:layerProjection.messages,audit:{status:'source-envelopes',removed:[],reason:'whole-native-source-preserved'}}:{messages:compiledMessages,audit:{status:'source-text-preserved',removed:[],reason:'role-consolidation-without-card-cleanup'}};const consolidated=contractorMessages(narrativeProjection.messages,ctx(),persona(),expand),authorityProjection=projectSystemAuthority(consolidated,captured.nativePresetLayers?.compiled()??compile(),{expand});
+  const prior=captured.deliveryPayloads?.get(request);
+  const repeat=!releaseTemplate&&prior?.matches(payload.messages);
+  if(captured.inputs.template&&captured.nativePresetLayers&&!releaseTemplate&&!repeat)
+   fail('TEMPLATE_SOURCE_MISSING','缺少本轮世界书提示词模板来源');
+  const incoming=repeat?prior.input:releaseTemplate?clone(payload.messages):original;
+  const compiledMessages=nativeLayerAudit?clone(incoming):applyCompiledMessages(incoming,captured.source,compile(),expand);const layerProjection=nativeSources?(nativeLayerAudit?{messages:compiledMessages,audit:nativeLayerAudit}:applyRequestLayers(compiledMessages,compile(),{expand})):null;const narrativeProjection=layerProjection?{messages:layerProjection.messages,audit:{status:'source-envelopes',removed:[],reason:'whole-native-source-preserved'}}:{messages:compiledMessages,audit:{status:'source-text-preserved',removed:[],reason:'role-consolidation-without-card-cleanup'}};const consolidated=contractorMessages(narrativeProjection.messages,ctx(),captured.inputs.owner,expand),authorityProjection=projectSystemAuthority(consolidated,captured.nativePresetLayers?.compiled()??compile(),{expand});
   const messages=authorityProjection.messages;
   const displayProjection=captured.displayFormats&&messages.some(m=>typeof m.content==='string'?m.content.includes('&lt;'):Array.isArray(m.content)&&m.content.some(part=>part?.type==='text'&&typeof part.text==='string'&&part.text.includes('&lt;')))
-   ?restoreHistoryDisplayComponents(messages,compile(),getDisplayRules()):{messages,restored:0};payload.messages=displayProjection.messages;assertFinalRequestHygiene(payload.messages);narrativeProjection.audit={...narrativeProjection.audit,systemAuthority:authorityProjection.audit,historyDisplayComponents:displayProjection.restored};const system=payload.messages.filter(m=>m.role==='system').flatMap(m=>typeof m.content==='string'?[m.content]:(m.content??[]).filter(p=>p.type==='text').map(p=>p.text)).join('\n');const sourceMap=nativeSources?(nativeLayerAudit?captured.nativePresetLayers.sourceMap(payload.messages):createPromptSourceMap(payload.messages,compile(),{expand})):null;const hasUnexpanded=sourceMap?sourceMap.parts.some(part=>part.role==='system'&&[...part.text.matchAll(/\{\{tisya_[^{}]+\}\}/g)].some(match=>!sourceMap.protection(part,match.index,match.index+match[0].length))):/\{\{tisya_[^{}]+\}\}/.test(system);if(hasUnexpanded)fail('UNEXPANDED_MACRO','最终请求有未展开的缇斯亚资料宏');const identity=expand(compilePromptText(prepared.slots.tisya_user_identity??'',prepared.settings,prepared.slots));const identityCount=identity?(sourceMap?sourceMap.find(identity,{role:'system'}).found.length:system.split(identity).length-1):0;if(identity&&identityCount!==1)fail('USER_IDENTITY_COUNT','最终请求缺少或重复了绑定的user身份资料',{matches:identityCount});const registryCount=sourceMap?sourceMap.parts.filter(part=>part.role==='system').reduce((n,part)=>n+[...part.text.matchAll(/(?:^|\n)\[REGISTRY\]\s*\n/g)].filter(match=>!sourceMap.protection(part,match.index,match.index+match[0].length)).length,0):[...system.matchAll(/(?:^|\n)\[REGISTRY\]\s*\n/g)].length;if(registryCount!==1)fail('REGISTRY_COUNT','最终请求需要唯一新版输出合同');if(prepared.user&&prepared.user.mes!==prepared.userText)fail('USER_REVISION_STALE','用户改写依据在准备后变化');const directions=await getContractorMessages(verified?{readExtensions:()=>verifiedExtensions(captured,verified.head)}:undefined);if(captured.settings.story.userBinding?.sourceMode==='prose')await readProseIdentity(ctx(),captured.settings.story.userBinding);if(prepared!==captured||captured.key!==chatKey(ctx())||captured.revision!==config.read().revision)fail('PREPARATION_STALE','会话或配置在准备期间变化');if(displayFormatMaterial(getDisplayRules())!==captured.displayFormats)fail('DISPLAY_FORMAT_STALE','显示正则的格式或许可已变化，请重新生成');if(JSON.stringify(directions)!==JSON.stringify(captured.directions))fail('TURN_DIRECTION_STALE','本轮场外要求在准备后变化，请重新生成');if(captured.reviewHistory){await refreshReviewHistory(captured);ensureReviewHistoryPayload(payload,captured.reviewHistory,captured.historySentText);}if(captured.advancedRevision)specializeRevision(payload.messages,captured.focusRevision);
+   ?restoreHistoryDisplayComponents(messages,compile(),getDisplayRules()):{messages,restored:0};payload.messages=displayProjection.messages;assertFinalRequestHygiene(payload.messages);narrativeProjection.audit={...narrativeProjection.audit,systemAuthority:authorityProjection.audit,historyDisplayComponents:displayProjection.restored};const system=payload.messages.filter(m=>m.role==='system').flatMap(m=>typeof m.content==='string'?[m.content]:(m.content??[]).filter(p=>p.type==='text').map(p=>p.text)).join('\n');const sourceMap=nativeSources?(nativeLayerAudit?captured.nativePresetLayers.sourceMap(payload.messages):createPromptSourceMap(payload.messages,compile(),{expand})):null;const hasUnexpanded=sourceMap?sourceMap.parts.some(part=>part.role==='system'&&[...part.text.matchAll(/\{\{tisya_[^{}]+\}\}/g)].some(match=>!sourceMap.protection(part,match.index,match.index+match[0].length))):/\{\{tisya_[^{}]+\}\}/.test(system);if(hasUnexpanded)fail('UNEXPANDED_MACRO','最终请求有未展开的缇斯亚资料宏');const identity=expand(compilePromptText(prepared.slots.tisya_user_identity??'',prepared.settings,prepared.slots));const identityCount=identity?(sourceMap?sourceMap.find(identity,{role:'system'}).found.length:system.split(identity).length-1):0;if(identity&&identityCount!==1)fail('USER_IDENTITY_COUNT','最终请求缺少或重复了绑定的user身份资料',{matches:identityCount});const registryCount=sourceMap?sourceMap.parts.filter(part=>part.role==='system').reduce((n,part)=>n+[...part.text.matchAll(/(?:^|\n)\[REGISTRY\]\s*\n/g)].filter(match=>!sourceMap.protection(part,match.index,match.index+match[0].length)).length,0):[...system.matchAll(/(?:^|\n)\[REGISTRY\]\s*\n/g)].length;if(registryCount!==1)fail('REGISTRY_COUNT','最终请求需要唯一新版输出合同');if(prepared.user&&prepared.user.mes!==prepared.userText)fail('USER_REVISION_STALE','用户改写依据在准备后变化');
+  const extensions=()=>{
+   const view=borrowExtensions(captured.inputs,captured.reviewBundle,captured.key);
+   if(verified)captured.sharedExtension=true;
+   return view;
+  };
+  const directions=await getContractorMessages({readBook,readPreparedExtensions:extensions,...(verified?{readExtensions:extensions}:{})});
+  if(captured.settings.story.userBinding?.sourceMode==='prose')await readProseIdentity(ctx(),captured.settings.story.userBinding);if(prepared!==captured||captured.key!==chatKey(ctx())||captured.revision!==config.read().revision)fail('PREPARATION_STALE','会话或配置在准备期间变化');if(displayFormatMaterial(getDisplayRules())!==captured.displayFormats)fail('DISPLAY_FORMAT_STALE','显示正则的格式或许可已变化，请重新生成');if(JSON.stringify(directions)!==JSON.stringify(captured.directions))fail('TURN_DIRECTION_STALE','本轮场外要求在准备后变化，请重新生成');if(captured.reviewHistory){await refreshReviewHistory(captured);ensureReviewHistoryPayload(payload,captured.reviewHistory,captured.historySentText);}if(captured.advancedRevision)specializeRevision(payload.messages,captured.focusRevision);
   if(!captured.focusRevision)appendContractorMessages(payload.messages,captured.directions);
   appendDeliveryMaterial(payload.messages,captured.directives);
   if(!captured.focusRevision&&system.includes('[FORM.ALL_TABLES]')&&system.includes('[CELL_PROMPTS]'))appendDeliveryMaterial(payload.messages,[{role:'system',content:formDeliveryCheck(captured.settings.tags)}]);
@@ -987,8 +1123,14 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    appendDeliveryMaterial(payload.messages,[{role:'user',content:xmlSection('WorldContext',captured.inputs.recordText)}]);
   }
   if(captured.sharedExtension)historyDiagnostics.sharedHeadReads++;
+  const reused=prior&&incoming===prior.input;
   let matches;
-  lockDeliveryTail(payload.messages);assertDeliveryTail(payload.messages,captured.nativePresetLayers?.compiled?.()??compiled);assertFinalRequestHygiene(payload.messages);contextRecorder.capture(payload,captured.key,{
+  lockDeliveryTail(payload.messages);assertDeliveryTail(payload.messages,captured.nativePresetLayers?.compiled?.()??compiled);assertFinalRequestHygiene(payload.messages);
+  if(!sameSource(original,request.messages))fail('PREPARATION_STALE','宿主消息在校验期间改变');
+  request.messages=payload.messages;
+  if(releaseTemplate){releaseTemplate();freshness.templateMerges++;}
+  contextRecorder.capture(request,captured.key,{
+   reuse:!!reused,
    bindMessages:check=>{matches=check;},
    sections:captured.settings.story.sectionDelivery===true,
    compatible:['normal','swipe','regenerate'].includes(captured.type)&&Object.entries(captured.settings.tags).every(([key,value])=>key===value),
@@ -1000,10 +1142,9 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    if(captured.warmed)captured.mediaPrefix=turnEvidence(c);
   }
   captured.deliveryPayloads??=new WeakMap();
-  const reused=prior&&incoming===prior.input;
-  captured.deliveryPayloads.set(payload,{input:reused?incoming:clone(incoming),matches});
+  captured.deliveryPayloads.set(request,{input:incoming,matches});
   if(reused)historyDiagnostics.deliveryReuses=(historyDiagnostics.deliveryReuses??0)+1;
-  captured.accepted=true;
+  slots=captured.slots;captured.inputs.closed=true;captured.accepted=true;
   const trace=captured.reviewHistory?.recallTrace;
   historyDiagnostics.recallCandidates=trace?.candidates??0;
   historyDiagnostics.recallPicked=trace?.picked.length??0;
@@ -1013,13 +1154,13 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   historyDiagnostics.lastBodyIssue=captured.reviewHistory?.headIssue??null;
   if(historyDiagnostics.lastBodyCode==='BODY_UNREADABLE')historyDiagnostics.bodyUnreadable++;
   if(captured.reviewHistory?.headCode)onHistoryNotice(captured.reviewHistory.headCode,historyDiagnostics.lastBodyIssue);
-  latest={...latest,promptAudit:{status:'validated',scene:(captured.nativePresetLayers?.compiled?.()??compiled)?.sceneDiagnostic,...(captured.mailAudit?{journeyMail:captured.mailAudit}:{}),messages:payload.messages.length,configurationRevision:captured.revision,finalPresetReused:!!nativeLayerAudit&&!compiled,tags:clone(captured.settings.tags),narrativeSourceProjection:narrativeProjection.audit,...(layerProjection?{layers:layerProjection.audit,nativeSources:nativeSources.audit()}:{} )}};return payload;}
+  latest={...latest,promptAudit:{status:'validated',scene:(captured.nativePresetLayers?.compiled?.()??compiled)?.sceneDiagnostic,...(captured.mailAudit?{journeyMail:captured.mailAudit}:{}),messages:payload.messages.length,configurationRevision:captured.revision,finalPresetReused:!!nativeLayerAudit&&!compiled,tags:clone(captured.settings.tags),narrativeSourceProjection:narrativeProjection.audit,...(layerProjection?{layers:layerProjection.audit,nativeSources:nativeSources.audit()}:{} )}};return request;}
  async function reconcileNpcMail(guard){
     const bridge={read:readDatabase,commit(input){
      const allowed=new Set(['T_DYN_HOLDINGS_INVENTORY','M_LIST_VALUES','X_JOURNEY_MAIL_RECEIPTS']);
      if(input.source?.kind!=='journey-mail'||!input.operationId?.startsWith('journey-mail:npc:')||
        !input.changes?.length||input.changes.some(row=>!allowed.has(row.tableId)||row.remove))fail('DATABASE_CAPABILITY','自动收件仅可写入已登记物品的持有关系与回执。');
-     const job=databaseChain.then(()=>commitDatabaseNow(input,true,guard));databaseChain=job.catch(()=>{});return job;
+     const job=enqueueDatabase(()=>commitDatabaseNow(input,true,guard));return job;
     }};
     const result=await afterJourneyMail(bridge,guard);
     guard();npcMailPending=Boolean(result?.pending);
@@ -1079,7 +1220,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
     if(!input)return false;
     await commitDatabaseNow(input,true,guard);return true;
    };
-   const job=databaseChain.then(commit);databaseChain=job.catch(()=>{});
+   const job=enqueueDatabase(commit);
    if(await job&&sent.journeyEnvelope.gift&&sent.journeyEnvelope.recipientId!==sent.journeyEnvelope.ownerId)npcMailPending=true;
   }
  }
@@ -1091,7 +1232,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   const job=task.finally(()=>{if(reviewSettlement===job)reviewSettlement=null;});
   reviewSettlement=job;return job;
  }
- async function handleEvent(name,...args){if(['CHAT_CHANGED','GENERATION_ENDED','GENERATION_STOPPED'].includes(name))nativeSources?.end();if(name==='CHAT_CHANGED'){rerollMail=new WeakMap();deferredDesk=null;reviewEpoch++;sharedDirectoryReport={status:'unavailable',count:0,error:null};cancelNextTurn();contextRecorder.invalidate();bundleProjection.clear();materialProjection.clear();prepared=null;warmProjection=null;preparedTurn=null;referenceSnapshot=null;narrativeLoreSnapshot=null;const settings=config.read();configureTags(settings.tags,settings.aliases);configureRenderingResources(settings.resources??[]);}const sent=prepared;try{
+ async function handleEvent(name,...args){if(['CHAT_CHANGED','GENERATION_ENDED','GENERATION_STOPPED'].includes(name)){contextRecorder.releasePending();nativeSources?.end();}if(name==='CHAT_CHANGED'){slots={};rerollMail=new WeakMap();deferredDesk=null;reviewEpoch++;sharedDirectoryReport={status:'unavailable',count:0,error:null};cancelNextTurn();contextRecorder.invalidate();bundleProjection.clear();materialProjection.clear();prepared=null;warmProjection=null;preparedTurn=null;referenceSnapshot=null;narrativeLoreSnapshot=null;const settings=config.read();configureTags(settings.tags,settings.aliases);configureRenderingResources(settings.resources??[]);}const sent=prepared;try{
   if(!active())return;
   if(['CHAT_CHANGED','MESSAGE_EDITED','MESSAGE_UPDATED','MESSAGE_SWIPED','MESSAGE_DELETED'].includes(name))npcMailPending=null;
   if(name==='GENERATION_ENDED'&&sent?.accepted&&sent.checkpoint){
@@ -1265,7 +1406,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  }
  function confirmTurn(input,current=controller.captureVisit()){
   if(reviewSettlement)return reviewSettlement.then(()=>confirmTurn(input,current));
-  const job=databaseChain.then(()=>saveTurnReview(input,false,false,current));databaseChain=job.catch(()=>{});
+  const job=enqueueDatabase(()=>saveTurnReview(input,false,false,current));
   return job.then(async result=>{
    if(!result.reviewedNpcMail||!afterJourneyMail)return result;
    const guard=()=>{if(!current()||chatKey(ctx())!==input.contextKey)fail('MAIL_CONTEXT_CHANGED','收件期间聊天变化');};
@@ -1273,8 +1414,8 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    return {...result,revision:(await controller.current()).local_revision};
   });
  }
- function checkTurnReview(input,current=controller.captureVisit()){if(reviewSettlement)return reviewSettlement.then(()=>checkTurnReview(input,current));const job=databaseChain.then(()=>saveTurnReview(input,false,true,current));databaseChain=job.catch(()=>{});return job;}
- function rewindTurnReviews(input){const current=controller.captureVisit(),job=databaseChain.then(()=>saveTurnReview(input,true,false,current));databaseChain=job.catch(()=>{});return job;}
+ function checkTurnReview(input,current=controller.captureVisit()){if(reviewSettlement)return reviewSettlement.then(()=>checkTurnReview(input,current));const job=enqueueDatabase(()=>saveTurnReview(input,false,true,current));return job;}
+ function rewindTurnReviews(input){const current=controller.captureVisit(),job=enqueueDatabase(()=>saveTurnReview(input,true,false,current));return job;}
  async function saveTurnReview(input,rewind,checkOnly,sameVisit){
   const guard=()=>{if(!sameVisit())fail('REVIEW_STALE','已离开确认时的会话，请重新读取本轮');};
   guard();assertIdle();const {ctx:c,id,key}=await controller.identity();guard();
@@ -1375,7 +1516,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  function readBookmarks(){
   return readOwnedDatabase((bundle,c,key)=>({contextKey:key,revision:bundle.local_revision??0,entries:clone(bundle.readingBookmarks??[])}));
  }
- function reviewAction(input){const job=databaseChain.then(async()=>{
+ function reviewAction(input){const job=enqueueDatabase(async()=>{
   assertIdle();const {ctx:c,id,key}=await controller.identity();if(input.contextKey!==key)fail('CHAT_CHANGED','归档窗口所属会话已变化');
   const original=await storage.get(id);if(!original||input.expectedRevision!==(original.local_revision??0))fail('SAVE_CONFLICT','存档已更新，请刷新');
   const messages=captureMessages(c),stamp=messageListSignature(messages),current=warmReviewBase(original,id,messages,stamp)??reconcile(enableTurnReview(original),messages).bundle;
@@ -1383,7 +1524,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   if(chatKey(ctx())!==key||messageListSignature(captureMessages(ctx()))!==stamp)fail('REVIEW_STALE','操作期间会话或正文变化');
   if(!await storage.commit(id,original.local_revision??0,next,{before:original}))fail('SAVE_CONFLICT','另一页面已保存，请刷新');
   if(chatKey(ctx())===key&&messageListSignature(captureMessages(ctx()))===stamp)await syncCommitted(id,committedResponse(result,next),stamp);else await sync({preview:true});return {status:'saved',revision:next.local_revision};
- });databaseChain=job.catch(()=>{});return job;}
+ });return job;}
  async function generateBackfill(input){
   if(!request)fail('REVIEW_MODEL','尚未配置历史提炼接口，可手动填写');
   const snapshot=await listTurnReviews(),database=await readDatabase();
@@ -1424,19 +1565,16 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   const copy=clone(view);if(view.projectionKey)Object.defineProperty(copy,'projectionKey',{enumerable:false,value:view.projectionKey});return copy;
  }
  const peekEvidence=c=>JSON.stringify([c.chatMetadata?.[NS]??null,phoneProof(c),config.playerBinding()??null,manualReview]);
- // Only a new user floor may follow the verified snapshot. The media
- // renderer needs its revision, and the extension compiler still receives
- // its own copy. Never use this shortcut for edits, rerolls or writes.
- // One dispatch check owns both the revision guard and its extension view.
- // Callers outside this final validation still have to read a fresh head.
- async function verifiedExtensions(turn,head){
-  if(prepared!==turn)fail('PREPARATION_STALE','发送所属会话已变化');
-  const view=await appendedTurnView(head);
-  if(!view)return peekDatabase('extension-turn');
-  turn.sharedExtension=true;
-  return clonePeek(view,'extension-turn');
+ // The extension compiler borrows an isolated view of this generation's
+ // material. A gate receipt changes the journal, never the selected fields.
+ function borrowExtensions(inputs,bundle,key){
+  if(!inputs.context.current()||inputs.profile!==account()||key!==chatKey(ctx()))
+   fail('PREPARATION_STALE','扩展资料所属会话已变化');
+  freshness.extensionBorrows++;
+  return clonePeek({state:bundle.state,revision:bundle.local_revision??0,contextKey:key},'extension-turn');
  }
- async function appendedTurnView(verifiedHead=null){
+ // Outside the assembly, only a new user floor may follow the verified snapshot.
+ async function appendedTurnView(){
   const turn=prepared,warm=turn?.warmed,entry=peekBatch;
   if(!warm||turn.type!=='normal'||turn.accepted||!entry||!controller.generating.has(turn.key))return null;
   const matches=()=>{
@@ -1451,7 +1589,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   if(!matches())return null;
   const view=await entry.promise;
   if(!view||view.revision!==warm.heads.revision||entry.token!==warm.heads.token)return null;
-  const head=verifiedHead??await storage.stat(warm.id);
+  const head=await storage.stat(warm.id);
   if(head?.format!=='tisya.workspace-head/1'||head.owner!==warm.id||head.token!==entry.token||head.revision!==view.revision||!matches())return null;
   historyDiagnostics.appendedTurnReads++;
   return view;
@@ -1795,6 +1933,9 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  }
  function dispatchReport(){
   const report={...workspace.report(),...freshness,...delivery,...changeFeed.report(),views:fields.size,formulaDraws:{...drawStats},duration:totals(durations),queries:totals(queries),terms:{...termCounts},work:{...workStats,programs:programs.size}};
+  report.context={...contextRecorder.reuseReport(),contexts:report.contexts,checks:report.contextChecks,joined:report.contextJoined,
+   reads:report.contextReads,shared:report.contextShared,writes:report.writes,writing:report.writing,
+   ...Object.fromEntries(['sourceRejected','gateCommits','gateConflicts','extensionBorrows','macroPlans','macroPlanHits','promptPlanHits','promptCompiles','bookReads','templateMerges'].map(k=>[k,report[k]]))};
   for(const key of ['initialized','evaluated','changed','scheduled','notified','deliveryErrors','fullReads','sourceReads','failed']){
    report['derived_'+key]=0;
    for(const view of fields)report['derived_'+key]+=view.report()[key]??0;
@@ -2063,13 +2204,13 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
       validate(key,e.settleFormula([tableId,recordId,field,[]]));
      }
     }
-    const job=databaseChain.then(async()=>{
+    const job=enqueueDatabase(async()=>{
      verify();
      const result=await commitDatabaseNow(request,!!automatic,verify,null,null,null,{bundle,base,settle,pair,dependency,
       recordTurn:automatic?.seal(),committed:automatic?.committed,typeChanges});
      return response(result.receipt,!!result.receipt.replayed);
     });
-    databaseChain=job.catch(()=>{});
+
     return job;
    }
    return {values,commit};
@@ -2102,21 +2243,21 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  const archiveVariables=createArchiveVariableReader(readPanelFacts,archiveContext,readHistoricalFacts);
  const actionEntries=createActionEntries({read:readDatabase,commit:commitDatabase,
   undoExecution(input){
-   const job=databaseChain.then(()=>undoExecutionNow(input));
-   databaseChain=job.catch(()=>{});return job;
+   const job=enqueueDatabase(()=>undoExecutionNow(input));
+   return job;
   },
   commitExecution(input,{assertCurrent,verify,settle}){
-   const job=databaseChain.then(()=>commitDatabaseNow(input,false,assertCurrent,settle,null,verify));
-   databaseChain=job.catch(()=>{});return job;
+   const job=enqueueDatabase(()=>commitDatabaseNow(input,false,assertCurrent,settle,null,verify));
+   return job;
   },
   commitRule(input,{assertCurrent,settle}){
-   const job=databaseChain.then(()=>commitDatabaseNow(input,false,assertCurrent,settle));
-   databaseChain=job.catch(()=>{});return job;
+   const job=enqueueDatabase(()=>commitDatabaseNow(input,false,assertCurrent,settle));
+   return job;
   }},archiveContext);
  function openItineraries(options){
   return openItinerarySession(options,archiveContext,(input,assertCurrent,advance)=>{
-   const job=databaseChain.then(()=>commitDatabaseNow(input,false,assertCurrent,null,advance));
-   databaseChain=job.catch(()=>{});return job;
+   const job=enqueueDatabase(()=>commitDatabaseNow(input,false,assertCurrent,null,advance));
+   return job;
   });
  }
  function readStoryPackages(){
@@ -2200,12 +2341,57 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  async function readDatabaseSnapshot(input){return readOwnedDatabase((bundle,_c,key)=>databaseSnapshotAtMessage(bundle,input,key),{verifiedRead:true});}
  async function ensureDatabase(){await ensureBound();return readDatabase();}
  const lifecycleKinds=new Set(['turn-prepare','turn-accept','turn-fail','turn-reconcile','turn-reject']);
- function createPhoneDatabaseBridge(){return {read:readDatabase,commit:commitDatabase,commitLifecycle(input){if(input?.source?.kind!=='phone'||!lifecycleKinds.has(input.source.lifecycle))fail('DATABASE_CAPABILITY','仅手机内部回合生命周期可以在生成期间保存');const job=databaseChain.then(()=>commitDatabaseNow(input,true));databaseChain=job.catch(()=>{});return job;}};}
- let databaseChain=Promise.resolve();
- function createConditionDatabaseBridge(){return {read:readDatabase,commit:commitDatabase,commitGate(input){
-  if(input?.source?.kind!=='worldbook-condition'||!Array.isArray(input.changes)||input.changes.length||input.schema?.length)fail('DATABASE_CAPABILITY','世界书扫描只可保存已核对的条件机会回执，不可改写业务字段');
-  const job=databaseChain.then(()=>commitDatabaseNow(input,true));databaseChain=job.catch(()=>{});return job;
- }};}
+ function createPhoneDatabaseBridge(){return {read:readDatabase,commit:commitDatabase,commitLifecycle(input){if(input?.source?.kind!=='phone'||!lifecycleKinds.has(input.source.lifecycle))fail('DATABASE_CAPABILITY','仅手机内部回合生命周期可以在生成期间保存');const job=enqueueDatabase(()=>commitDatabaseNow(input,true));return job;}};}
+ const enqueueDatabase=workspace.enqueue;
+ // A condition opportunity is the only extra write allowed between assembly
+ // and dispatch. Bind its writer before the condition queue yields. Every
+ // successful receipt must extend this exact generation's verified head.
+ function createConditionDatabaseBridge(){
+  const permits=new WeakMap();
+  function captureGate(){
+   const visit=controller.captureVisit(),key=chatKey(ctx()),generation=controller.generating.get(key);
+   const turn=generation?.contextInputs;
+   const permit={};
+   permits.set(permit,{turn,valid:()=>visit()&&controller.generating.get(key)===generation&&
+    (!turn||generation.contextInputs===turn&&turn.context.current()&&account()===turn.profile&&macroStory()===turn.id)});
+   return permit;
+  }
+  function commitGate(input,permit,checkScan){
+   if(input?.source?.kind!=='worldbook-condition'||!Array.isArray(input.changes)||input.changes.length||input.schema?.length)
+    fail('DATABASE_CAPABILITY','世界书扫描只可保存已核对的条件机会，不可改写业务数据');
+   const holder=permits.get(permit);
+   permits.delete(permit);
+   const turn=holder?.turn;
+   function conflict(){
+    freshness.gateConflicts++;
+    fail('PREPARATION_STALE','条件机会所属的工作区版本已变化');
+   }
+   function guard(){
+    checkScan?.();
+    if(holder&&!holder.valid())conflict();
+    if(turn&&(input.expectedRevision!==turn.revision||turn.closed||turn.settings.revision!==config.read().revision||config.pending()||preferenceWrites.size))conflict();
+   }
+   const gate=turn&&{
+    before(head){
+     guard();verifyPreset(turn);
+     if((turn.story||head)&&(!head?.token||head.owner!==turn.id||head.revision!==turn.revision||head.token!==turn.story?.token))conflict();
+    },
+    committed(next){
+     const token=storage.workspaceToken?.(next);
+     if(next.local_revision!==turn.revision+1||turn.story?.token&&!token)conflict();
+     turn.story=token?{owner:turn.id,token,revision:next.local_revision}:null;
+     turn.revision=next.local_revision;
+     turn.gateWrites=true;
+     freshness.gateCommits++;
+    }
+   };
+   return enqueueDatabase(async()=>{
+    try{return await commitDatabaseNow(input,true,guard,null,null,null,null,gate);}
+    catch(error){if(turn)turn.gateRejected=true;throw error;}
+   });
+  }
+  return {read:readDatabase,commit:commitDatabase,captureGate,commitGate};
+ }
  async function reviewMainProposal(input){
   const database=await readDatabase();if(!database)fail('ENGINE_NOT_BOUND','请先接入本会话');
   if(input?.contextKey!==database.contextKey||input?.expectedRevision!==database.revision)fail('SAVE_CONFLICT','提案已随存档更新，请刷新后重新审核');
@@ -2259,11 +2445,11 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   if(!live()||messageListSignature(captureMessages(ctx()))!==stamp)return {status:'stale'};
   const scope=next.journal.scope,playerBinding=config.playerBinding();
   warmProjection=null;preparedTurn=null;
-  void finalProjection.adopt(id,{bundle:next,messages,scope,proof:phoneProof(c),playerBinding,manualReview},{...result,bundle:next,...projectMaterials(next,scope,playerBinding)});
+  void adoptCommittedProjection(id,c,messages,next,scope,playerBinding,result);
   notify({status:'已撤销整笔联动',bundle:clone(next),database:true});
   return {status:'undone'};
  }
- function commitDatabase(input,{assertCurrent}={}){const job=databaseChain.then(()=>commitDatabaseNow(input,false,assertCurrent));databaseChain=job.catch(()=>{});return job;}
+ function commitDatabase(input,{assertCurrent}={}){return enqueueDatabase(()=>commitDatabaseNow(input,false,assertCurrent));}
  // New style rows belong to the story before this candidate. Append only
  // new records so that no turn-specific data is moved across the swipe.
  const revisionStyleCapability=Symbol('revisionStyle');
@@ -2279,7 +2465,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   return commitDatabase({operationId:'revision-style:'+crypto.randomUUID(),contextKey:db.contextKey,expectedRevision:db.revision,
    changes,source:{kind:'revision-style',[revisionStyleCapability]:true}},{assertCurrent});
  }
- async function commitDatabaseNow({operationId,expectedRevision,contextKey,changes=[],schema=[],source=null}={},lifecycle=false,assertCurrent,settleRule,advanceClock,verifyExecution,work){
+ async function commitDatabaseNow({operationId,expectedRevision,contextKey,changes=[],schema=[],source=null}={},lifecycle=false,assertCurrent,settleRule,advanceClock,verifyExecution,work,gate){
   if((source?.kind==='workspace')!==!!work)fail('WORK_ACCESS','工作区操作必须由已登记的任务提交');
   assertCurrent?.();
   if(!lifecycle)assertIdle();if(typeof operationId!=='string'||!operationId.trim())fail('OPERATION_ID','表单提交需要稳定操作ID');
@@ -2316,6 +2502,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    anchors=messages.slice(0,pending?.index??Math.max(0,messages.length-1));
    if(changes.some(ch=>ch.tableId!=='T_PREF_SCOPES'||ch.remove||bundle.state.tables.T_PREF_SCOPES?.[ch.recordId]))fail('REVISION_PREFERENCE_SCOPE','仅允许新增本篇偏好。');
   }
+  gate?.before(projectionHeads.get(bundle));
   const baseline=work?.base??(projected?null:reconcile(bundle,anchors));
   const current=projected??baseline.bundle,request={operationId,contextKey,changes,schema,source},hash=digest(request),prior=bundle.database_operations?.[operationId];
   if(prior?.withdrawn){
@@ -2413,12 +2600,13 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    const entry=next.journal.entries.find(e=>e.uid===edit.uid);
    next.database_operations[operationId].undoProof=digest([edit.patch,entry.pre_turn_snapshot,transaction]);
   }
-  assertCurrent?.();if(chatKey(ctx())!==key)fail('CHAT_CHANGED','保存期间已切换会话');if(!await storage.commit(id,bundle.local_revision??0,next,{before:bundle,expectedHead:restoredHead??projectionHeads.get(bundle),dependency:work?.dependency,guard:work?assertCurrent:undefined}))fail('SAVE_CONFLICT','另一页面已经更新此会话，请刷新后重试');
+  assertCurrent?.();if(chatKey(ctx())!==key)fail('CHAT_CHANGED','保存期间已切换会话');if(!await storage.commit(id,bundle.local_revision??0,next,{before:bundle,expectedHead:restoredHead??projectionHeads.get(bundle),dependency:work?.dependency,guard:work||gate?assertCurrent:undefined}))fail('SAVE_CONFLICT','另一页面已经更新此会话，请刷新后重试');
   work?.committed?.(storage.workspaceToken?.(next));
   for(const k of Object.keys(drawStats))drawStats[k]+=draws[k];
   try{assertCurrent?.();}catch(error){error.databaseCommitReceipt={operationId,revision:next.local_revision,contextKey:key};throw error;}
+  gate?.committed(next);
   const scope=next.journal?.scope??next.state.runtime?.scope,playerBinding=config.playerBinding();
-  void finalProjection.adopt(id,{bundle:next,messages,scope,proof:phoneProof(c),playerBinding,manualReview},{...reconciled,bundle:next,...projectMaterials(next,scope,playerBinding)});
+  void adoptCommittedProjection(id,c,messages,next,scope,playerBinding,reconciled);
   if(desk&&active()&&chatKey(ctx())===key&&ctx().chatMetadata===c.chatMetadata&&ctx().chat===c.chat&&
      c.chatMetadata?.[NS]?.chat_uid===id&&c.chatMetadata[NS].owner_chat_key===key&&
      turnEvidence(c)===evidence){
@@ -2451,12 +2639,12 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  }
  return {archiveShelf,objectTypes:Object.freeze({open:objectTypes.open,find:objectTypes.find,describe:objectTypes.describe,test:objectTypes.test,report:objectTypes.report}),recordMacros:Object.freeze({open:recordMacros.open,listRules:recordMacros.listRules,evaluateRules:recordMacros.evaluateRules,
   listValues:recordMacros.listValues,readValues:recordMacros.readValues,readBoundaries:recordMacros.readBoundaries,
-  report:recordMacros.report}),currentHistory,registerWorkshop,restoreWorkspace,adoptInfluences,scheduleRender:workspace.render,dispatchReport,watchWorkspace,refreshExternal,openFields,openQueries,openWork,openDurations,affectsSettings,panelSkipped:()=>{delivery.panelSkips++;},openInfluences:influences.open,influenceReport:influences.report,leaveChat:({sameStartup=false}={})=>{if(!sameStartup){archiveShelf.invalidate();recordMacros.invalidate();objectTypes.invalidate();workspace.clear();influences.clear();clearFields();}prepared=null;controller.leaveChat();},openingReport:()=>controller.openingReport(),clearProjectionCache:async({refresh=false}={})=>{
+  report:recordMacros.report}),currentHistory,registerWorkshop,restoreWorkspace,adoptInfluences,scheduleRender:workspace.render,dispatchReport,watchWorkspace,refreshExternal,openFields,openQueries,openWork,openDurations,affectsSettings,panelSkipped:()=>{delivery.panelSkips++;},openInfluences:influences.open,influenceReport:influences.report,leaveChat:({sameStartup=false}={})=>{if(!sameStartup){archiveShelf.invalidate();recordMacros.invalidate();objectTypes.invalidate();workspace.clear();influences.clear();clearFields();}slots={};prepared=null;controller.leaveChat();},openingReport:()=>controller.openingReport(),clearProjectionCache:async({refresh=false}={})=>{
   cancelNextTurn();
   if(refresh){
    const settings=config.read();
    configureTags(settings.tags,settings.aliases);configureRenderingResources(settings.resources??[]);
    peekBatch=null;worldRead=null;journeyRead=null;journeyEpoch++;warmProjection=null;preparedTurn=null;
   }
-  const id=ctx().chatMetadata?.[NS]?.chat_uid;if(id)await finalProjection.clear(id);bundleProjection.clear();materialProjection.clear();},projectionCacheReport:()=>({...finalProjection.report(),...tasks.report(),...displayReads,sharedBundleReads,shortWorkspaceReads,sharedDatabaseViews}),historyPerformanceReport:()=>({...historyDiagnostics,branches:{...branches},review:{...reviewStats}}),flushProjectionCache:()=>finalProjection.flush(),captureTemplatePayload(payload){if(prepared?.passthrough)return;if(!prepared?.nativePresetLayers)fail('PREPARATION_MISSING','提示词模板处理前缺少本轮准备');prepared.nativePresetLayers.captureTemplatePayload(payload);},archiveStatus:()=>archive?.status()??null,verifyArchive:()=>archive?.sync(),syncArchive:async()=>{if(retryBinding)await retryBinding();else await ensureBound({syncArchive:false});return await archive?.sync()??null;},assertNativeResume:options=>{if(nativeSources&&active()&&options?.agentResume===true)fail('NATIVE_LAYER_RESUME_UNAVAILABLE','旧代理轮次没有可恢复的原生资料边界，请重新生成本轮。');},prepareNativePreset:(prompt,manager)=>{if(!prepared||prepared.passthrough)fail('NATIVE_PRESET_SCOPE','本轮配置尚未准备');return prepared.nativePresetLayers.preparePreset(prompt,manager);},finalizeNativeMessages:(messages,info)=>{if(!prepared||prepared.passthrough)fail('NATIVE_PRESET_SCOPE','本轮配置尚未准备');return prepared.nativePresetLayers.finalizeMessages(messages,info);},active,register,config,catalog,preferenceEditorSource,commitGlobalPreferences,readGlobalPreferences:()=>globalPreferences.read(),listTurnReviews,describeTurnReview,previewNumberMigration:()=>readOwnedDatabase((bundle,c,key)=>({contextKey:key,expectedRevision:bundle.local_revision??0,count:previewNumberCount(bundle.state)})),checkTurnReview,confirmTurn,rewindTurnReviews,readBookmarks,reviewAction,generateBackfill,previewRecall,previewReviewHistory,readDatabase,openItineraries,openActionEntries:actionEntries.open,actionEntryReport:actionEntries.report,openArchiveVariables:archiveVariables.open,archiveVariableReport:archiveVariables.report,readStoryPackages,readWorldOverview,readWorldlineSettings,readPhoneIndicator,readPhoneDeskRecord,readJourneyStatus,reviewMainProposal,peekDatabase,peekMediaHead,readDatabaseSnapshot,rememberRevisionStyle,storyStyles,listSharedCharacters,sharedDirectoryReport:()=>({...sharedDirectoryReport}),commitDatabase,ensureDatabase,ensureBound,createPhoneDatabaseBridge,createConditionDatabaseBridge,setRevision:value=>{pendingRevision=value?clone(value):null;},setUserRevision:value=>{pendingUserRevision=value?clone(value):null;},defer,acceptCandidate,generationValues:()=>generationValues(ctx()),controller,initialize,historyLimit,historyInput,userMessageSent,replyBreak,messageRendered,sync,before,payloadReady,event,mutate,latest:()=>latest,responseDiagnostic:contextRecorder.response,deliveryDiagnostic:contextRecorder.deliveryStatus,privateResponse:n=>contextRecorder.privateResponse(n),captureStatus:()=>contextRecorder.captureStatus(),contextPreview:()=>contextRecorder.preview(),contextSnapshots:()=>contextRecorder.snapshots(),isBusy:()=>busy,accepted:()=>prepared?.accepted===true,clear:()=>{contextRecorder.invalidate();nativeSources?.end();prepared=null;},entriesLoaded,activated:entries=>{if(prepared&&!prepared.passthrough)nativeSources?.activated(entries);},afterCombine:data=>{if(prepared&&!prepared.passthrough)return nativeSources?.afterCombine(data);},subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);},async import(value){assertIdle();await controller.attach(value.state?value:{state:value});await sync();},export:()=>controller.current()};
+  const id=ctx().chatMetadata?.[NS]?.chat_uid;if(id)await finalProjection.clear(id);bundleProjection.clear();materialProjection.clear();},projectionCacheReport:()=>({...finalProjection.report(),...tasks.report(),...displayReads,sharedBundleReads,shortWorkspaceReads,sharedDatabaseViews}),historyPerformanceReport:()=>({...historyDiagnostics,branches:{...branches},review:{...reviewStats}}),flushProjectionCache:()=>finalProjection.flush(),captureTemplatePayload(payload){if(prepared?.passthrough)return;if(!prepared?.nativePresetLayers)fail('PREPARATION_MISSING','提示词模板处理前缺少本轮准备');prepared.nativePresetLayers.captureTemplatePayload(payload);},archiveStatus:()=>archive?.status()??null,verifyArchive:()=>archive?.sync(),syncArchive:async()=>{if(retryBinding)await retryBinding();else await ensureBound({syncArchive:false});return await archive?.sync()??null;},assertNativeResume:options=>{if(nativeSources&&active()&&options?.agentResume===true)fail('NATIVE_LAYER_RESUME_UNAVAILABLE','旧代理轮次没有可恢复的原生资料边界，请重新生成本轮。');},prepareNativePreset:(prompt,manager)=>{if(!prepared||prepared.passthrough)fail('NATIVE_PRESET_SCOPE','本轮配置尚未准备');return prepared.nativePresetLayers.preparePreset(prompt,manager);},finalizeNativeMessages:(messages,info)=>{if(!prepared||prepared.passthrough)fail('NATIVE_PRESET_SCOPE','本轮配置尚未准备');return prepared.nativePresetLayers.finalizeMessages(messages,info);},active,register,config,catalog,preferenceEditorSource,commitGlobalPreferences,readGlobalPreferences:()=>globalPreferences.read(),listTurnReviews,describeTurnReview,previewNumberMigration:()=>readOwnedDatabase((bundle,c,key)=>({contextKey:key,expectedRevision:bundle.local_revision??0,count:previewNumberCount(bundle.state)})),checkTurnReview,confirmTurn,rewindTurnReviews,readBookmarks,reviewAction,generateBackfill,previewRecall,previewReviewHistory,readDatabase,openItineraries,openActionEntries:actionEntries.open,actionEntryReport:actionEntries.report,openArchiveVariables:archiveVariables.open,archiveVariableReport:archiveVariables.report,readStoryPackages,readWorldOverview,readWorldlineSettings,readPhoneIndicator,readPhoneDeskRecord,readJourneyStatus,reviewMainProposal,peekDatabase,peekMediaHead,readDatabaseSnapshot,rememberRevisionStyle,storyStyles,listSharedCharacters,sharedDirectoryReport:()=>({...sharedDirectoryReport}),commitDatabase,ensureDatabase,ensureBound,createPhoneDatabaseBridge,createConditionDatabaseBridge,setRevision:value=>{pendingRevision=value?clone(value):null;},setUserRevision:value=>{pendingUserRevision=value?clone(value):null;},defer,acceptCandidate,generationValues:()=>generationValues(ctx()),controller,initialize,historyLimit,historyInput,userMessageSent,replyBreak,messageRendered,sync,before,payloadReady,contextJobs:()=>prepared?.inputs?.jobs,event,mutate,latest:()=>latest,responseDiagnostic:contextRecorder.response,deliveryDiagnostic:contextRecorder.deliveryStatus,privateResponseInfo:n=>contextRecorder.privateInfo(n),privateResponse:n=>contextRecorder.privateResponse(n),captureStatus:()=>contextRecorder.captureStatus(),contextPreview:()=>contextRecorder.preview(),contextSnapshots:()=>contextRecorder.snapshots(),contextIndex:()=>contextRecorder.index(),contextSnapshot:id=>contextRecorder.snapshot(id),isBusy:()=>busy,accepted:()=>prepared?.accepted===true,clear:()=>{contextRecorder.invalidate();nativeSources?.end();prepared=null;},entriesLoaded,activated:entries=>{if(prepared&&!prepared.passthrough)nativeSources?.activated(entries);},afterCombine:data=>{if(prepared&&!prepared.passthrough)return nativeSources?.afterCombine(data);},subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);},async import(value){assertIdle();await controller.attach(value.state?value:{state:value});await sync();},export:()=>controller.current()};
 }

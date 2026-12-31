@@ -129,7 +129,9 @@ function databaseConditions({database,getContext,draw}){
   }
   return out;
  }
- async function evaluateConditionEntries({requestId,entryRefs,trigger='normal',dryRun=true,signal}={}){return serial(async()=>{
+ async function evaluateConditionEntries({requestId,entryRefs,trigger='normal',dryRun=true,signal}={}){
+  const permit=dryRun?null:database.captureGate?.();
+  return serial(async()=>{
   check(typeof requestId==='string'&&requestId&&Array.isArray(entryRefs)&&entryRefs.length<=512,'世界书条件请求无效');
   const {db,key,stamp}=await current(),guard=()=>{signal?.throwIfAborted();check(key===chatKey(getContext())&&stamp===chatStamp(),'世界书条件来源已变化');};guard();
   const opportunity='prompt:'+matrixDigest([stamp,trigger]),turn=(db.state.runtime?.turn_order??[]).length,history=receipts(db.state),seen=new Set(),prepared={};
@@ -147,7 +149,7 @@ function databaseConditions({database,getContext,draw}){
   guard();let final=db;
   if(recorded.length){
    const source={kind:'worldbook-condition',opportunity,turn,receipts:recorded};
-   final=await database.commitGate({operationId:'worldbook-condition:'+matrixDigest([opportunity,recorded.map(r=>r.lane)]),expectedRevision:db.revision,contextKey:key,changes:[],source});
+   final=await database.commitGate({operationId:'worldbook-condition:'+matrixDigest([opportunity,recorded.map(r=>r.lane)]),expectedRevision:db.revision,contextKey:key,changes:[],source},permit,guard);
    check(final?.contextKey===key&&final.receipt?.result?.source?.kind==='worldbook-condition','条件机会写入尚未获得完整回执');guard();
   }
   const stateHash=matrixDigest(final.state),revision=final.revision;

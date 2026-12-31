@@ -6,7 +6,7 @@ import {captureTemplateSources,projectTemplateSources,ensureTemplateNativeSource
 // Compile the actual manager's selected preset before its one native macro
 // expansion and token accounting. Agent preset-ref assemblies use a separate
 // manager and must cross this same boundary, even without SETTINGS_READY.
-export function createNativePresetLayers({settings,slots,type='normal'}){
+export function createNativePresetLayers({settings,slots,type='normal',compile=compilePrompts}){
  const owners=new WeakMap(),templatePayloads=new WeakMap();
  let finalization=null,finalizedCompiled=null,nativeContent=null,batchReferences=null,managerCount=0;
  function owner(manager){
@@ -21,7 +21,7 @@ export function createNativePresetLayers({settings,slots,type='normal'}){
    const prompt=prompts.find(row=>row.identifier===entry.identifier);
    return {...entry,enabled:entry.enabled===true&&(typeof manager.shouldTrigger!=='function'||manager.shouldTrigger(prompt,String(type||'normal').toLowerCase().trim()))};
   });
-  const compiled=compilePrompts({prompts:clone(prompts),order:scopedOrder},settings,slots);
+  const compiled=compile({prompts,order:scopedOrder},settings,slots);
   const entries=new Map(compiled.layerPlan.entries.map(entry=>[entry.identifier,entry]));
   const authority=compiled.layerPlan.authority;
   const anchor=!authority.present&&authority.enabled?compiled.layerPlan.entries.find(entry=>entry.enabled&&!entry.marker&&['rule','tisya'].includes(entry.layer)&&entry.role===authority.role&&entry.content.trim()):null;
@@ -72,13 +72,14 @@ export function createNativePresetLayers({settings,slots,type='normal'}){
   payload.messages=capture.messages;
   if(source.recovered)finalization.nativeTemplateSourceRecovered=true;
  }
- function mergeTemplatePayload(payload){
-  const capture=templatePayloads.get(payload);
+ function mergeTemplatePayload(payload,owner=payload){
+  const capture=templatePayloads.get(owner);
   if(!capture)return;
   const result=projectTemplateSources(payload.messages,capture,finalizedCompiled);
   payload.messages=result.messages;
   finalization.nativeTemplateSources=result.additions;
-  templatePayloads.delete(payload);
+  if(payload===owner)templatePayloads.delete(owner);
+  else return ()=>templatePayloads.delete(owner);
  }
  return {preparePreset,finalizeMessages,captureTemplatePayload,mergeTemplatePayload,lastFinalization:()=>finalization?clone(finalization):null,compiled:()=>finalizedCompiled,sourceMap:messages=>{
   if(!finalizedCompiled)fail('NATIVE_PRESET_UNFINALIZED','本轮配置尚未完成最终分层');

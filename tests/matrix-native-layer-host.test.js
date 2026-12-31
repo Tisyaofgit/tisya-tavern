@@ -15,7 +15,7 @@ import {loadNativeHost} from './fixtures/native-layers/load-host-fragments.mjs';
 // separate fixed-host-source tests; this fixture never claims a live model run.
 const cardText='角色：港口守夜人。\n叙事人称：第三人称\n事实：旧伞放在门边。';
 const clone=structuredClone;
-async function fixture({readNativeCheckpoint,onMediaCommit,onHistoryNotice,readyError=null,legacy=false,cardContent=cardText,realNative=false,customPrompt=null,getDisplayRules=()=>[],manualReview=false,preassembly=false,getContractorMessages=async()=>[],state=null}={}){
+async function fixture({getHistoryLimit,lowMemory,persona,readNativeCheckpoint,onMediaCommit,onHistoryNotice,readyError=null,legacy=false,cardContent=cardText,realNative=false,customPrompt=null,getDisplayRules=()=>[],manualReview=false,preassembly=false,getContractorMessages=async()=>[],state=null}={}){
  const disk=new Map(),macros=new Map(),calls=[];
  const eventNames=['GENERATION_AFTER_COMMANDS','WORLDINFO_ENTRIES_LOADED','WORLD_INFO_ACTIVATED','GENERATE_AFTER_COMBINE_PROMPTS','CHAT_COMPLETION_SETTINGS_READY','GENERATION_ENDED','GENERATION_STOPPED'];
  const context={chatId:'layer-host',characterId:0,characters:[{avatar:'guard.png',data:{description:cardContent}}],extensionSettings:{},chatMetadata:{},chat:[{is_user:false,mes:'他将旧伞放在门边。'},{is_user:true,mes:'继续谈话。'}],registerMacro:(key,fn)=>macros.set(key,fn),saveChat:async()=>true};
@@ -34,16 +34,16 @@ async function fixture({readNativeCheckpoint,onMediaCommit,onHistoryNotice,ready
  let host;
  const nativeSources=realNative?createNativeSourceLayers({relocateSources:true,PromptManager:native.PromptManager,Message:native.Message,ChatCompletion:native.ChatCompletion,getContext:()=>context,getScope:()=>'chat:fixed:window12',getAuthorsNotePolicy:()=>({enabled:true}),preparePreset:(...args)=>host.prepareNativePreset(...args),finalizeMessages:(...args)=>host.finalizeNativeMessages(...args)}):{begin:()=>calls.push('begin'),end:()=>calls.push('end'),entriesLoaded:()=>calls.push('entriesLoaded'),activated:()=>calls.push('activated'),afterCombine:()=>calls.push('afterCombine'),assertReady(){calls.push('assertReady');if(readyError)throw readyError;},audit:()=>({status:'fixture-only',sources:['card:description'],liveHost:false})};
  const storage=preassembly?indexedStorage(new IDBFactory()):{get:async key=>clone(disk.get(key)),set:async(key,value)=>disk.set(key,clone(value)),commit:async(key,revision,value)=>{if((disk.get(key)?.local_revision??0)!==revision)return false;disk.set(key,clone(value));return true;}};
- host=createMatrixHost({readNativeCheckpoint,onMediaCommit,onHistoryNotice,getContext:()=>context,getSource:()=>source,loadCatalog:async()=>({tables:[]}),storage,persistSettings:async()=>true,persistMetadata:async()=>true,nativeSources,expand,getDisplayRules,manualReview,getContractorMessages});
+ host=createMatrixHost({getHistoryLimit,lowMemory,persona,readNativeCheckpoint,onMediaCommit,onHistoryNotice,getContext:()=>context,getSource:()=>source,loadCatalog:async()=>({tables:[]}),storage,persistSettings:async()=>true,persistMetadata:async()=>true,nativeSources,expand,getDisplayRules,manualReview,getContractorMessages});
  host.register();
  if(!state){const runtime=new Runtime();runtime.registerTable('ACTOR',[{key:'name',type:'TEXT'}]);runtime.newRecord('ACTOR',{name:'阿青'},'u');state=runtime.data;}
  await host.import({state});
  const settings=host.config.read();settings.story.play={choices:{N02:'N02-C'}};await host.config.save(settings);
- function payload(){
+ function payload(chat=context.chat){
   const byId=new Map(source.prompts.map(row=>[row.identifier,row])),messages=[];
   for(const item of source.order){const row=byId.get(item.identifier);if(!item.enabled||row.enabled===false)continue;
    if(row.identifier==='charDescription'){messages.push({role:'system',content:'<DreamMaterial source="角色卡·描述">\n'+cardContent+'\n</DreamMaterial>'});continue;}
-   if(row.identifier==='chatHistory'){messages.push(...context.chat.map(m=>({role:m.is_user?'user':'assistant',content:m.mes})));continue;}
+   if(row.identifier==='chatHistory'){messages.push(...chat.map(m=>({role:m.is_user?'user':'assistant',content:m.mes})));continue;}
    if(row.marker)continue;const content=expand(row.content??'');if(content)messages.push({role:row.role,content});
   }
   return {messages};
@@ -770,3 +770,254 @@ test('a warm send rejects a same-revision replacement during the last async exte
   assert.equal(f.host.dispatchReport().staleInputs,1);
  }finally{await f.host.event('GENERATION_STOPPED');f.dispose();}
 });
+
+async function preparedNativeRequest(f,{realNative=true,capture=true,scan={globalLore:[],characterLore:[],chatLore:[],personaLore:[]}}={}){
+ await f.host.before('normal');
+ await f.host.entriesLoaded(scan);
+ f.host.activated([]);await f.host.afterCombine({dryRun:false});
+ await f.host.historyInput(f.context.chat.map((m,index)=>({...clone(m),index})),'normal');
+ if(!realNative)return f.payload();
+ const request={messages:await f.nativePayload()};
+ if(capture)f.host.captureTemplatePayload(request);
+ return request;
+}
+
+test('reference scanning and extensions share each book read, then recheck it on every EJS delivery',async()=>{
+ const name='PRIVATE_REFERENCE_BOOK',book={entries:{8:{uid:8,comment:'渡口',content:'渡口有灯。',key:['渡口']}}};
+ const phases=[],views=[],loads=[];
+ const getContractorMessages=async options=>{
+  const source=await options.readBook(name);
+  const view=await options.readPreparedExtensions();
+  phases.push(options.prepare?'prepare':'verify');
+  views.push([source.entries[8].content,view.contextKey,view.revision]);
+  return [];
+ };
+ const f=await fixture({realNative:true,manualReview:true,preassembly:true,getContractorMessages});
+ try{
+  let editDuringRead=false;
+  f.context.extensionSettings.EjsTemplate={enabled:true,generate_enabled:true};
+  f.context.loadWorldInfo=async key=>{
+   loads.push(key);
+   await Promise.resolve();
+   if(editDuringRead)book.entries[8].content='渡口的灯灭了。';
+   return book;
+  };
+  const settings=f.host.config.read();settings.story.referenceBooks=[name];await f.host.config.save(settings);
+  const scan={globalLore:[],characterLore:[],chatLore:[],personaLore:[]};
+  const request=await preparedNativeRequest(f,{scan});
+  assert.deepEqual(loads,[name]);
+  assert.deepEqual(phases,['prepare']);
+  assert.deepEqual(scan.chatLore.map(row=>[row.world,row.content]),[[name,'渡口有灯。']]);
+  assert.match(JSON.stringify(request.messages),/⟦TISYA_TEMPLATE/);
+  request.messages.find(row=>row.role==='user').content+='\nEJS_BOOK_ADDITION';
+  await f.host.payloadReady(request);
+  assert.deepEqual(loads,[name,name]);
+  assert.deepEqual(phases,['prepare','verify']);
+  assert.deepEqual(views[1],views[0]);
+  assert.equal(f.host.dispatchReport().context.bookReads,2);
+  assert.equal(f.host.dispatchReport().context.extensionBorrows,2);
+  const delivered=clone(request.messages);
+  assert.doesNotMatch(JSON.stringify(delivered),/⟦TISYA_TEMPLATE/);
+  assert.equal(JSON.stringify(delivered).split('EJS_BOOK_ADDITION').length-1,1);
+  await f.host.payloadReady(request);
+  assert.deepEqual(loads,[name,name,name]);
+  assert.deepEqual(phases,['prepare','verify','verify']);
+  assert.equal(f.host.dispatchReport().context.templateMerges,1);
+  assert.deepEqual(request.messages,delivered);
+  editDuringRead=true;
+  await assert.rejects(f.host.payloadReady(request),{code:'REFERENCE_BOOK_STALE'});
+  assert.equal(loads.length,4);
+  assert.deepEqual(request.messages,delivered);
+  assert.equal(f.host.contextSnapshots().length,1);
+  assert.doesNotMatch(JSON.stringify(f.host.dispatchReport()),/PRIVATE_REFERENCE_BOOK|渡口有灯/);
+ }finally{await f.host.event('GENERATION_STOPPED');f.dispose();}
+});
+
+test('EJS requires a captured template source before a request can be accepted',async()=>{
+ const f=await fixture({realNative:true,manualReview:true});
+ try{
+  f.context.extensionSettings.EjsTemplate={enabled:true,generate_enabled:true};
+  const request=await preparedNativeRequest(f,{capture:false}),original=clone(request);
+  await assert.rejects(f.host.payloadReady(request),{code:'TEMPLATE_SOURCE_MISSING'});
+  assert.deepEqual(request,original);assert.equal(f.host.contextPreview(),null);
+  f.host.captureTemplatePayload(request);
+  await f.host.payloadReady(request);
+  assert.equal(f.host.accepted(),true);
+  assert.doesNotMatch(JSON.stringify(request.messages),/⟦TISYA_TEMPLATE/);
+ }finally{await f.host.event('GENERATION_STOPPED');f.dispose();}
+});
+
+for(const enabled of [false,true]){
+ test('changing the EJS generation switch after preparation rejects the request, initial '+enabled,async()=>{
+  const f=await fixture({realNative:true,manualReview:true});
+  try{
+   f.context.extensionSettings.EjsTemplate={enabled:true,generate_enabled:enabled};
+   const request=await preparedNativeRequest(f,{capture:enabled}),original=clone(request);
+   f.context.extensionSettings.EjsTemplate.generate_enabled=!enabled;
+   await assert.rejects(f.host.payloadReady(request),{code:'PREPARATION_STALE'});
+   assert.deepEqual(request,original);
+   assert.equal(f.host.accepted(),false);assert.equal(f.host.contextPreview(),null);
+  }finally{await f.host.event('GENERATION_STOPPED');f.dispose();}
+ });
+}
+
+for(const realNative of [false,true]){
+ test('same-payload callbacks join in flight and recheck without a second snapshot, native '+realNative,async()=>{
+  const f=await fixture({realNative,manualReview:true,preassembly:true});
+  try{
+   const request=await preparedNativeRequest(f,{realNative});
+   const [first,second]=await Promise.all([f.host.payloadReady(request),f.host.payloadReady(request)]);
+   assert.equal(first,request);assert.equal(second,request);
+   assert.equal(f.host.dispatchReport().contextJoined,1);
+   assert.equal(f.host.dispatchReport().contextChecks,1);
+   assert.equal(f.host.contextSnapshots().length,1);
+   const sent=clone(request.messages);
+   assert.doesNotMatch(JSON.stringify(sent),/⟦TISYA_TEMPLATE/);
+   assert.equal(await f.host.payloadReady(request),request);
+   assert.deepEqual(request.messages,sent);
+   assert.equal(f.host.dispatchReport().contextJoined,1);
+   assert.equal(f.host.dispatchReport().contextChecks,2);
+   assert.equal(f.host.historyPerformanceReport().deliveryReuses,1);
+   assert.equal(f.host.contextSnapshots().length,1);
+   assert.deepEqual(f.host.contextPreview().messages,sent);
+  }finally{await f.host.event('GENERATION_STOPPED');f.dispose();}
+ });
+}
+
+test('a host edit during the final asynchronous check survives rejection without staged text or template markers',async()=>{
+ const f=await fixture({realNative:true,manualReview:true,preassembly:true});
+ const stat=f.storage.stat;
+ try{
+  const request=await preparedNativeRequest(f);
+  assert.match(JSON.stringify(request.messages),/⟦TISYA_TEMPLATE/);
+  const id=f.context.chatMetadata.tisya_engine.chat_uid;
+  const replacement=[{role:'user',content:'HOST_UPDATED_MESSAGE'}];
+  f.storage.stat=async key=>{
+   const head=await stat(key);
+   if(key===id)request.messages.splice(0,request.messages.length,...clone(replacement));
+   return head;
+  };
+  await assert.rejects(f.host.payloadReady(request),{code:'PREPARATION_STALE'});
+  assert.deepEqual(request.messages,replacement);
+  assert.equal(f.host.accepted(),false);
+  assert.equal(f.host.contextSnapshots().length,0);
+  assert.equal(f.host.contextPreview(),null);
+ }finally{f.storage.stat=stat;await f.host.event('GENERATION_STOPPED');f.dispose();}
+});
+
+for(const change of ['content','order','identity','persona']){
+ test('a changed prompt input invalidates an already assembled native request: '+change,async()=>{
+  let wish='PRIVATE_INITIAL_PERSONA';
+  const f=await fixture({realNative:true,manualReview:true,persona:()=>wish});
+  f.source.identity=['first','first',0,null];
+  try{
+   const request=await preparedNativeRequest(f),original=clone(request);
+   if(change==='content')f.source.prompts.find(row=>row.identifier==='tisya_layer_authority').content+=' PRIVATE_NEW_INPUT';
+   if(change==='order')[f.source.order[0],f.source.order[1]]=[f.source.order[1],f.source.order[0]];
+   if(change==='identity')f.source.identity[0]='PRIVATE_NEW_PRESET';
+   if(change==='persona')wish='PRIVATE_NEW_PERSONA';
+   await assert.rejects(f.host.payloadReady(request),{code:'PREPARATION_STALE'});
+   assert.deepEqual(request,original);
+   assert.equal(f.host.accepted(),false);
+   assert.equal(f.host.contextPreview(),null);
+   assert.doesNotMatch(JSON.stringify(f.host.dispatchReport()),/PRIVATE_/);
+  }finally{await f.host.event('GENERATION_STOPPED');f.dispose();}
+ });
+}
+
+test('history validity retains precedence when both the native count and prompt change',async()=>{
+ let limit=1;
+ const f=await fixture({realNative:true,manualReview:true,getHistoryLimit:()=>limit});
+ try{
+  const request=await preparedNativeRequest(f);
+  limit=0;
+  f.source.prompts.find(row=>row.identifier==='tisya_layer_authority').content+=' PRIVATE_NEW_RULE';
+  await assert.rejects(f.host.payloadReady(request),{code:'HISTORY_STALE'});
+  assert.equal(f.host.accepted(),false);assert.equal(f.host.contextPreview(),null);
+ }finally{await f.host.event('GENERATION_STOPPED');f.dispose();}
+});
+
+test('the prompt source is pinned before concurrent preparation, not when it finishes',async()=>{
+ let f,changed=false;
+ const getContractorMessages=async options=>{
+  if(options?.prepare&&!changed){
+   await Promise.resolve();
+   f.source.prompts.find(row=>row.identifier==='tisya_layer_authority').content+=' PRIVATE_NEW_RULE';
+   changed=true;
+  }
+  return [];
+ };
+ f=await fixture({manualReview:true,getContractorMessages});
+ try{
+  await assert.rejects(f.host.before('normal'),{code:'PREPARATION_STALE'});
+  assert.equal(changed,true);assert.equal(f.host.contextPreview(),null);
+  assert.equal(f.host.accepted(),false);
+ }finally{await f.host.event('GENERATION_STOPPED');f.dispose();}
+});
+
+test('a warm request rechecks persona after the final asynchronous head read, then retries with the latest wish',async()=>{
+ let wish='PRIVATE_FIRST_WISH';
+ const f=await fixture({realNative:true,manualReview:true,preassembly:true,persona:()=>wish});
+ try{
+  await f.host.event('CHAT_CHANGED');
+  for(let n=0;n<180&&!f.host.historyPerformanceReport().preassemblyReady;n++)await new Promise(resolve=>setTimeout(resolve,20));
+  const request=await preparedNativeRequest(f);
+  assert.equal(f.host.historyPerformanceReport().preassemblyHits,1);
+  const id=f.context.chatMetadata.tisya_engine.chat_uid,stat=f.storage.stat;
+  f.storage.stat=async key=>{
+   const head=await stat(key);
+   if(key===id)wish='PRIVATE_SECOND_WISH';
+   return head;
+  };
+  await assert.rejects(f.host.payloadReady(request),{code:'PREPARATION_STALE'});
+  assert.equal(wish,'PRIVATE_SECOND_WISH');
+  assert.equal(f.host.accepted(),false);assert.equal(f.host.contextPreview(),null);
+  f.storage.stat=stat;
+  await f.host.event('GENERATION_STOPPED');
+  const next=await preparedNativeRequest(f);
+  // Freshly allocated but equivalent source objects are commonplace in the host.
+  Object.assign(f.source,clone(f.source));
+  await f.host.payloadReady(next);
+  const text=JSON.stringify(next.messages);
+  assert.match(text,/PRIVATE_SECOND_WISH/);assert.doesNotMatch(text,/PRIVATE_FIRST_WISH/);
+  assert.deepEqual(f.host.contextPreview().messages,next.messages);
+ }finally{await f.host.event('GENERATION_STOPPED');f.dispose();}
+});
+
+for(const lowMemory of [false,true]){
+ test('visible history replaces only overlapping archive material across 0 → 1 → 0, low memory '+lowMemory,async()=>{
+  const scope={world_ref:'port',session_ref:'session',branch_ref:'main',audience:'author'};
+  const engine=new Runtime(initializeState({tables:catalog.tables.filter(t=>t.id==='T_DYN_EVENTS')},scope));
+  const raw='<reply><title>渡口记录</title><body>1 渡口登记了来客的姓名。\n\n2 账目归零，灯尚未点亮。</body><cells></cells></reply>';
+  const source_key='main/entry-fixture@1';
+  engine.data.runtime.sources[source_key]={reply_raw:raw};
+  engine.newRecord('T_DYN_EVENTS',{title:'历史事件',spine_digest:'CANARY_EVENT_ARCHIVE',fact_adoption_status:'来源明示',short_code:'event-id'},'event-id');
+  engine.rows('T_DYN_EVENTS')['event-id'].metadata.spine_digest={source_pointer:{source_key,paragraph_reference:'P1'}};
+  let limit=0;
+  const f=await fixture({state:engine.data,getHistoryLimit:()=>limit,preassembly:true,lowMemory});
+  f.context.chat[0].mes=raw;
+  f.context.chat.unshift({is_user:false,mes:'更早的一条消息。'});
+  const ignore=Symbol.for('ignore');
+  try{
+   const seen=[];
+   // Hidden floors change the selected evidence even at the same count and length.
+   for(const [count,hidden] of [[0,false],[1,false],[0,false],[1,true],[1,false]]){
+    limit=count;
+    f.context.chat[1].extra[ignore]=hidden;
+    await f.host.before('normal');await f.host.entriesLoaded({characterLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
+    const chat=f.context.chat.map((m,index)=>({...clone(m),index})).filter(({index})=>!f.context.chat[index].extra?.[ignore]);
+    await f.host.historyInput(chat,'normal');
+    const payload=f.payload(chat);
+    await f.host.payloadReady(payload);
+    const text=payload.messages.map(row=>row.content).join('\n');
+    seen.push([text.includes(raw),text.includes('CANARY_EVENT_ARCHIVE')]);
+    await f.host.event('GENERATION_STOPPED');
+   }
+   assert.deepEqual(seen,[[false,true],[true,false],[false,true],[false,true],[true,false]]);
+   if(!lowMemory){
+    assert.ok(f.host.projectionCacheReport().hits>0);
+    assert.ok(f.host.historyPerformanceReport().materialReprojects>0);
+   }
+  }finally{await f.host.event('GENERATION_STOPPED');f.dispose();}
+ });
+}

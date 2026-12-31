@@ -295,7 +295,7 @@ export function createExtensionPresentationService({document=globalThis.document
    return {contextKey:key,audienceEntries:entries,messageSnapshotId:frame?source.sourceId:matrixSnapshotId,messageReferences:projections.map(p=>({kind:p.kind,...p.reference})),projections,media,configs,archiveLinks,dispose};
   }catch(error){try{await dispose();}catch(releaseError){onError(releaseError);}throw error;}
  }
- async function compilePreferences({snapshot,displayOnly=false}={}){
+ async function compilePreferences({snapshot,displayOnly=false,readBook}={}){
   const key=currentKey(),db=snapshot??await(database?.peek?database.peek('extension-turn'):database?.read?.());assertKey(key);if(!db)return {compiled:[],prompt:'',contextKey:key,revision:null};if(db.contextKey!==key)fail('CONTEXT','扩展偏好不属于当前聊天');
   const grouped=compileSourceGroups(db.state,getScope(),{contextKey:key,authorizeRecord,displayOnly});
   const scope=scopeOf(db.state,getScope()),rows=Object.values(db.state.tables?.[EXTENSION_PREFERENCE_TABLE]??{}),selected=rows.filter(row=>{const values=knownValues(row);if(grouped.claimed.has(values.view_id)||values.source_plan!=null&&values.enabled==null)return false;const p=normalizeExtensionPreferences(row);return (p.owner_ref===null||p.owner_ref===scope.ownerId)&&(p.world_ref===null||p.world_ref===scope.worldId)&&(p.output_config_ref===null||p.output_config_ref===scope.outputConfigId);});
@@ -307,7 +307,7 @@ export function createExtensionPresentationService({document=globalThis.document
   // share a lookup, and each reference still verifies its own content digest.
   async function worldEntry(name,uid){
    if(!worlds.has(name)){
-    const book=await getContext().loadWorldInfo(name);assertKey(key);
+    const book=await (readBook?readBook(name):getContext().loadWorldInfo(name));assertKey(key);
     const entries=new Map();
     for(const entry of Object.values(book?.entries??{})){
      const id=String(entry.uid);

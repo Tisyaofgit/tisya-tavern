@@ -44,6 +44,11 @@ export function modelFieldAllowed(field={},schema={},task='main'){
  const codeField=['handler','on_apply','on_tick','on_expire','on_complete','on_interrupt','on_enter','on_exit','use_effects','arrival_effects'].includes(field.key);
  return !['ID','TABLE_KEY','FIELD_KEY','KEY','EXPR'].includes(field.type)&&!codeField&&!['machine_identifier','automatic_identity','derived_digest','registered_field_key','registered_table_key','derived_parameter_signature'].includes(field.classification)&&(!machineFields.has(field.key)||schema.id==='T_DYN_EXTENSION_BLOCKS'&&field.key==='source_key')&&!(schema.phone_internal&&PHONE_FORM_INTERNAL_FIELDS.has(field.key));
 }
+// Keep tag definitions editable. Only the selected resources produced by
+// the tag projector may enter ordinary materials or a named macro.
+export function materialFieldAllowed(field={},schema={}){
+ return !(schema.id==='T_STATIC_WORLDS'&&field.key==='tag_pack_json')&&modelFieldAllowed(field,schema);
+}
 export function matrixFieldVisible(field={},record={},scope={},tableId='',state=null,recordId=''){return !programOwnedTable(tableId,state?.schema?.[tableId])&&promptFieldAllowed(field)&&field.key!=='row_uuid'&&!field.alias_of&&(scope.audience==='author'||!field.lock_level)&&!(scope.audience!=='author'&&field.key==='true_name'&&['D','E','Access D','Access E'].includes(record?.values?.true_name_lock))&&(!state||characterFieldVisible(state,tableId,recordId,field.key,scope));}
 export function matrixRecordIndex(state){return new Map(Object.values(state.tables?.X_RECORD_META??{}).map(r=>[r.values.table_id+'#'+r.values.record_id,r.values]));}
 export function matrixRecordVisible(state,tableId,recordId,scope={},meta=null,seen=new Set()){
