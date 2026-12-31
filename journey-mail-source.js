@@ -1,7 +1,7 @@
 import {journeyWorldId} from './engine/journey-mail-store.mjs';
 import {readWorldExtra} from './world-extra.js';
 import {theaterText} from './theater-view.js';
-import {readWorldlineConfig,projectWorldlineConfig} from './engine/worldline-config.mjs';
+import {readWorldlineConfig,projectWorldlineConfig,worldlineRoleConditions} from './engine/worldline-config.mjs';
 import {matrixRecordVisible,matrixFieldVisible} from './engine/prompt-boundary.mjs';
 import {captureMessages,chatKey} from './engine/controller.mjs';
 import {sha256,stableId} from './engine/common.mjs';
@@ -43,8 +43,8 @@ export function createJourneyMailSource({document,getContext,getBinding=()=>null
   const traveler={id:visible('T_SYS_ENTITIES',protagonist)?protagonist:'',name:ctx.name1||'旅人'};
   const worldId=journeyWorldId(bundle,getWorld(),world);
   const address=traveler.id&&worldId?'box:'+stableId([bundle.contextKey,worldId,traveler.id]):'';
-  const conditions=[...new Set(world.role_rules.filter(rule=>rule.presence==='conditional'&&rule.condition_ref).map(rule=>rule.condition_ref))];
-  const conditionStates=conditions.length?await getConditions(conditions):{};
+  const conditions=worldlineRoleConditions(world);
+  const conditionStates=conditions.size?await getConditions([...conditions],bundle):{};
   if(getContext().chatMetadata!==ctx.chatMetadata||chatKey(getContext())!==bundle.contextKey)throw Object.assign(Error('信箱所属聊天已切换。'),{code:'MAIL_CONTEXT_CHANGED'});
   const excluded=new Set(projectWorldlineConfig(bundle,{conditionStates}).excludedRoles.map(r=>r.entity_ref)),events=new Map(),contacts=[];
   for(const [id,row] of Object.entries(state.tables?.T_DYN_EVENT_PARTICIPANTS??{})){

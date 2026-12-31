@@ -1,9 +1,8 @@
 import {clone,fail,stableId,digest} from './common.mjs';
-import {legacyTagPack} from './workshop-service.mjs';
 import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges} from '../tables/foundation/engine.js';
 import {assertReplyFormOwnership,PROPOSAL_TABLE_IDS} from './reply-form-ownership.mjs';
-import {createTagRegistry,preferenceExtensionPacks} from './tag-system.mjs';
-import {envelope} from './reply.mjs';
+import {createTagRegistry,preferenceExtensionPacks,legacyTagPack} from './tag-system.mjs';
+import {envelope} from './tags.mjs';
 import {formNumberIndex,recordFormCode} from './form-record-codes.mjs';
 
 export const MAIN_PROPOSAL_VERSION='tisya.main-proposals/1';

@@ -1,3 +1,4 @@
+import {fail} from './common.mjs';
 import BUILTIN from '../data/tag-system/builtin.json' with {type:'json'};
 const builtinIds=new Set(BUILTIN.tags.map(t=>t.id));
 const RESOURCE_TYPES=['corpora','techniques','chains'];
@@ -57,13 +58,25 @@ export function tagRegistryFor(state,globalRows,packs){
  const worldPacks=Object.values(state?.tables?.T_STATIC_WORLDS??{}).filter(r=>r.values?.tag_pack_status==='enabled'&&r.values?.tag_pack_json).map(r=>({...parse(r.values.tag_pack_json),enabled:true})),sourcePacks=[...worldPacks,...preferenceExtensionPacks(state,globalRows),...packs],seen=new Set();
  return createTagRegistry(sourcePacks.filter(pack=>{const key=JSON.stringify(pack);if(seen.has(key))return false;seen.add(key);return true;}));
 }
-export function tagConditionReferences(state,globalRows={},packs=[]){
+function tagConditionPlan(state,globalRows,packs){
+ if(!state)return {refs:[],skipped:0};
  const registry=tagRegistryFor(state,globalRows,packs),refs=[];
  for(const tag of registry.tags.values())if(tag.status!=='disabled'&&tag.trigger?.condition_ref)refs.push({bookRef:'tisya.tag',uid:tag.id,ruleRef:tag.trigger.condition_ref});
- return refs;
+ if(!refs.length)return {refs,skipped:0};
+ // Ask only for candidates in the current projection. Filter in registration
+ // order so shared tags keep one lane and their existing draw order.
+ const candidates=new Set();
+ selectTagSources({state,globalRows,registry,worldId:state.runtime?.scope?.world_ref},candidates);
+ const selected=refs.filter(ref=>candidates.has(ref.uid));
+ return {refs:selected,skipped:refs.length-selected.length};
+}
+export function tagConditionReferences(state,globalRows={},packs=[]){
+ return tagConditionPlan(state,globalRows,packs).refs;
 }
 export async function evaluateTagConditions({state,globalRows={},packs=[],service,onError=()=>{}}={}){
- const refs=tagConditionReferences(state,globalRows,packs);if(!refs.length)return {};
+ const {refs,skipped}=tagConditionPlan(state,globalRows,packs);
+ if(refs.length||skipped)service?.reportTagCandidates?.(refs.length,skipped);
+ if(!refs.length)return {};
  try{
   const definitions=await service.describeConditionRules(),versions=new Map(definitions.filter(row=>row.valid).map(row=>[row.id,row.revision]));
   const requests=refs.map(ref=>({...ref,provider:'tisya.conditions/1',ruleVersion:versions.get(ref.ruleRef)}));if(requests.some(ref=>!Number.isSafeInteger(ref.ruleVersion)))throw Error('标签引用的条件规则不存在或不可用');
@@ -84,9 +97,15 @@ export function tagProjectionInput(state){
  }
  return {tables,runtime:{scope:{world_ref:state.runtime?.scope?.world_ref}}};
 }
-export function compileTagProjection({state,globalRows={},packs=[],tier=null,activeCharacterIds=null,worldId=null,conditionResults={},registry=tagRegistryFor(state,globalRows,packs)}={}){
- tier??=preferenceProjectionTier(state,globalRows);if(!TIERS.has(tier))throw Error('未知标签投影档位：'+tier);const offsets=readingOffsets(state,globalRows),characters=Object.entries(state?.tables?.T_CHAR_DOSSIER??{}).filter(([id])=>!activeCharacterIds||activeCharacterIds.includes(id)),relations=Object.values(state?.tables?.T_DYN_RELATION_AXES??{}),preferences=tagPreferenceRows(state,globalRows),selected=new Map(),hits=[];
- const add=(tag,source,strength=2,scope='story')=>{if(!tag||tag.status==='disabled'||strength<=0||tag.trigger?.condition_ref&&conditionResults[tag.id]!=='matched')return;const key=tag.id+'|'+source.owner+'|'+source.subject+'|'+scope,old=selected.get(key);selected.set(key,{tag,source,strength:Math.min(3,Math.max(strength,old?.strength??0)),scope});};
+function selectTagSources({state,globalRows,registry,activeCharacterIds,worldId,conditionResults},candidates=null){
+ const offsets=readingOffsets(state,globalRows),characters=Object.entries(state?.tables?.T_CHAR_DOSSIER??{}).filter(([id])=>!activeCharacterIds||activeCharacterIds.includes(id)),preferences=tagPreferenceRows(state,globalRows),selected=new Map();
+ const add=(tag,source,strength=2,scope='story')=>{
+  if(!tag||tag.status==='disabled'||strength<=0)return;
+  if(candidates){if(tag.trigger?.condition_ref)candidates.add(tag.id);return;}
+  if(tag.trigger?.condition_ref&&conditionResults[tag.id]!=='matched')return;
+  const key=tag.id+'|'+source.owner+'|'+source.subject+'|'+scope,old=selected.get(key);
+  selected.set(key,{tag,source,strength:Math.min(3,Math.max(strength,old?.strength??0)),scope});
+ };
  // Coordinates and tag membership are independent of the matching tag.
  const actors=characters.map(([id,row])=>({id,own:parse(row.values?.character_tag_ids,[]),coords:characterCoordinates(row,{readingOffset:offsets})}));
  const pairs=Object.entries(state?.tables?.T_DYN_RELATION_AXES??{}).map(([id,row])=>({
@@ -96,27 +115,42 @@ export function compileTagProjection({state,globalRows={},packs=[],tier=null,act
  const worlds=Object.entries(state?.tables?.T_STATIC_WORLDS??{}).filter(([id])=>!worldId||id===worldId).map(([id,row])=>({id,own:parse(row.values?.world_tag_ids,[]),pack:parse(row.values?.tag_pack_json)}));
  // Coordinates can support a style. They cannot establish past events,
  // kinship or dark content. Explicit membership takes priority within a slot.
- const best=new Map(),explicit=new Set();
+ const best=new Map(),explicit=new Set(),pending=[];
  function matchSubject(tag,owner,scope,{id,own,coords}){
   const source={owner,subject:id},key=JSON.stringify([owner,id,tag.slot||tag.id]);
-  if(Array.isArray(own)&&own.includes(tag.id)){explicit.add(key);add(tag,source,3,scope);return;}
+  if(Array.isArray(own)&&own.includes(tag.id)){if(!candidates||!tag.trigger?.condition_ref)explicit.add(key);add(tag,source,3,scope);return;}
   if(!tag.trigger?.types?.includes('coordinate')||tag.status==='disabled')return;
   const builtIn=builtinIds.has(tag.id);
   if(builtIn&&!['persona','dynamic'].includes(tag.category))return;
   const match=coordinateMatch(tag.trigger,coords);
   if(!match.matched||builtIn&&(match.known<2||match.known!==match.total||match.score<.5))return;
   const score=match.score*match.confidence,old=best.get(key);
+  if(candidates&&tag.trigger?.condition_ref){
+   // A previous definite winner can exclude a weaker match. A later winner
+   // cannot: the first match also fixes this slot's position in the Map.
+   if(!old||score>=old.score)pending.push({tag,key});
+   return;
+  }
   if(!old||score>old.score)best.set(key,{score,tag,source,scope});
   else if(score===old.score)old.tied=true;
  }
  for(const tag of registry.tags.values()){
-  if(tag.trigger?.condition_ref&&conditionResults[tag.id]!=='matched')continue;
+  if(tag.trigger?.condition_ref&&!candidates&&conditionResults[tag.id]!=='matched')continue;
   if(tag.owners.includes('world'))for(const {id,own,pack}of worlds){if(tag.trigger?.types?.includes('world')&&(Array.isArray(own)&&own.includes(tag.id)||pack.tags?.some(t=>t.id===tag.id)))add(tag,{owner:'world',subject:id},3,'story');}
   if(tag.owners.includes('character'))for(const actor of actors)matchSubject(tag,'character','character',actor);
   if(tag.owners.includes('relation'))for(const pair of pairs)matchSubject(tag,'relation','pair',pair);
  }
- for(const [key,item]of best)if(!item.tied&&!explicit.has(key))add(item.tag,item.source,2,item.scope);
+ // A conditional winner can fail. Keep its alternatives unless an explicit
+ // unconditional choice already owns the slot.
+ if(candidates){
+  for(const {tag,key}of pending)if(!explicit.has(key))candidates.add(tag.id);
+ }else for(const [key,item]of best)if(!item.tied&&!explicit.has(key))add(item.tag,item.source,2,item.scope);
  for(const row of preferences){const tag=registry.tags.get(row.tag_id);if(!tag||!scopeMatches(row,worldId))continue;add(tag,{owner:row.owner_type||'user',subject:row.subject_ref||'user'},preferenceStrength(row.strength??row.preference),row.scope_type||'story');}
+ return {selected,actors,relations:pairs};
+}
+export function compileTagProjection({state,globalRows={},packs=[],tier=null,activeCharacterIds=null,worldId=null,conditionResults={},registry=tagRegistryFor(state,globalRows,packs)}={}){
+ tier??=preferenceProjectionTier(state,globalRows);if(!TIERS.has(tier))throw Error('未知标签投影档位：'+tier);
+ const {selected,actors,relations}=selectTagSources({state,globalRows,registry,activeCharacterIds,worldId,conditionResults});
  const resources=new Map(),slots=new Map(),chains=new Map();
  for(const item of selected.values()){for(const type of RESOURCE_TYPES)for(const id of item.tag.resources?.[type]??[]){const resource=registry[type].get(id);if(!resource)continue;const stage=type==='chains'?(resource.stages?.[0]?.id??'start'):'—',key=id+'|'+item.scope+'|'+stage,slot=resource.slot||item.tag.slot||type,old=resources.get(key);if(old){old.sources.push(item.source);old.strength=Math.max(old.strength,item.strength);continue;}const entry={type,id,slot,resource,scope:item.scope,stage,strength:item.strength,sources:[item.source]};resources.set(key,entry);if(!slots.has(slot))slots.set(slot,entry);if(type==='chains'&&!chains.has(id))chains.set(id,entry);}}
  const lines=['[TAG.SYSTEM]','投影档位：'+tier+'；坐标由基础值、事件成长与阅读偏移合成。'];
@@ -137,3 +171,10 @@ export function buildWorldTagPack(world,{namespace='custom.world',author='缇斯
  return {manifest:{package:prefix,name:name+'配套 Tags',version:'1.0.0',schema_version:1,author,description:'由创世字段确定性组装的配套标签；世界规则常驻，类型技法按场景候选。',depends:[],namespace:prefix},poles:[],axes:[],corpora:[corpus],techniques:[technique],chains:[],tags:[tag,candidate]};
 }
 export function worldTagChanges(changes,state){return changes.map(c=>{if(c.tableId!=='T_STATIC_WORLDS'||!c.values)return c;const old=state?.tables?.T_STATIC_WORLDS?.[c.recordId]?.values??{};if(old.tag_pack_user_edits||c.values.tag_pack_user_edits||c.values.tag_pack_json)return c;const pack=buildWorldTagPack({...old,...c.values,id:c.recordId});return {...c,values:{...c.values,tag_pack_json:JSON.stringify(pack),tag_pack_status:'enabled',tag_pack_user_edits:old.tag_pack_user_edits??''}};});}
+
+export function legacyTagPack(value,{id,name}={}){
+ const errors=value?.format==='tisya.workshop-pack/1'?[]:(awaitlessValidate(value));if(errors.length)fail('WORKSHOP_LEGACY','旧标签包格式无效：'+errors.join('；'));
+ const manifest=value.manifest,packageId=id??String(manifest.package??'legacy.tags').replace(/[^a-zA-Z0-9_.-]/g,'-');
+ return {format:'tisya.workshop-pack/1',manifest:{id:packageId,version:String(manifest.version??'1.0.0'),name:name??manifest.name??'迁移的标签包',host_range:'*',capabilities:['tag.pack'],dependencies:[],publisher:'legacy-migration'},contributions:[{id:'complete-pack',point:'tag.pack',target:'tags',data:{pack_ref:'entry:complete'}}],entries:{complete:value}};
+}
+function awaitlessValidate(value){return value&&typeof value==='object'&&value.manifest&&['poles','axes','corpora','techniques','chains','tags'].every(key=>Array.isArray(value[key]))?[]:['缺少完整标签包结构'];}

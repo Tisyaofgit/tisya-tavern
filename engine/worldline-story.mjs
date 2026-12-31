@@ -87,7 +87,7 @@ export function createWorldlineStoryRuntime({workspace,reader,read,mediaAtlas,re
    const context={fields,scene:block.title||place,worldline:config.worldline_ref};
    let conditionStates={};
    if(refs.length&&evaluateConditions){
-    conditions??=evaluateConditions({conditionRefs:refs});
+    conditions??=evaluateConditions({conditionRefs:refs},bundle);
     conditionStates=(await conditions).results??{};
     if(stale())return null;
    }

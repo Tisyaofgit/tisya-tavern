@@ -1,4 +1,6 @@
 import {clone,fail,stable,digest} from './common.mjs';
+import {legacyTagPack} from './tag-system.mjs';
+export {legacyTagPack};
 import {preferenceTextChanges,preferenceTextRows} from './preference-editor.mjs';
 import {preferenceTextKey} from './preferences.mjs';
 import {preflightNativePlugin} from './native-plugin.mjs';
@@ -81,12 +83,6 @@ export function legacyPreferencePack(value,{id='legacy.preferences',name='迁移
  if(!contributions.length)fail('WORKSHOP_LEGACY','旧偏好包在此作用域没有条目');
  return {pack:{format:'tisya.workshop-pack/1',manifest:{id:id+(scope?'.'+scope:''),version:'1.0.0',name:name+(scope==='story'?'（当前故事）':scope==='global'?'（全局）':''),host_range:'*',capabilities:[...new Set(contributions.map(row=>row.point))],dependencies:[],publisher:'legacy-migration'},contributions,entries},mapping};
 }
-export function legacyTagPack(value,{id,name}={}){
- const errors=value?.format==='tisya.workshop-pack/1'?[]:(awaitlessValidate(value));if(errors.length)fail('WORKSHOP_LEGACY','旧标签包格式无效：'+errors.join('；'));
- const manifest=value.manifest,packageId=id??String(manifest.package??'legacy.tags').replace(/[^a-zA-Z0-9_.-]/g,'-');
- return {format:'tisya.workshop-pack/1',manifest:{id:packageId,version:String(manifest.version??'1.0.0'),name:name??manifest.name??'迁移的标签包',host_range:'*',capabilities:['tag.pack'],dependencies:[],publisher:'legacy-migration'},contributions:[{id:'complete-pack',point:'tag.pack',target:'tags',data:{pack_ref:'entry:complete'}}],entries:{complete:value}};
-}
-function awaitlessValidate(value){return value&&typeof value==='object'&&value.manifest&&['poles','axes','corpora','techniques','chains','tags'].every(key=>Array.isArray(value[key]))?[]:['缺少完整标签包结构'];}
 export function migratePreferenceChoices(config,mapping){
  const next=clone(config);for(const scope of [next.playDefaults??{},next.story?.play??{}])for(const [group,selection]of Object.entries(scope.choices??{})){
   const map=value=>mapping[value]??value;scope.choices[group]=Array.isArray(selection)?selection.map(map):map(selection);
@@ -112,6 +108,51 @@ export function createWorkshopPackageService({assembler,store,storyStore=null,na
  let base=null,storyBase=null,records=[],draft=null,projection=null,refreshId=0;
 
  const release={checks:0,blocked:0,restores:0,code:'OK'};
+ // The live projection follows the current workspace. A restored save can
+ // reuse a revision. Keep the editor's stamps and original package strings
+ // without a second database snapshot or another round of JSON parsing.
+ function packageInputs(source){
+  const rows=new Map();
+  for(const [id,{values}]of Object.entries(source?.state?.tables?.T_PREF_SCOPES??{})){
+   if(!INTERNAL_OWNERS.has(values?.owner_type))continue;
+   const {owner_type,scope_type,enabled,tag_config_json}=values;
+   rows.set(id,{owner_type,scope_type,enabled,tag_config_json});
+  }
+  return rows;
+ }
+ const stamp=source=>source&&({contextKey:source.contextKey,revision:source.revision,inputs:packageInputs(source)});
+ function matches(a,b){
+  if(a===b)return true;
+  if(a?.contextKey!==b?.contextKey||a?.revision!==b?.revision)return false;
+  const prior=a?.inputs??packageInputs(a),next=b?.inputs??packageInputs(b);
+  if(prior.size!==next.size)return false;
+  for(const [id,row]of prior){
+   const current=next.get(id);
+   if(!current||row.enabled!==current.enabled||row.owner_type!==current.owner_type||
+     row.scope_type!==current.scope_type||row.tag_config_json!==current.tag_config_json)return false;
+  }
+  return true;
+ }
+ function conflict(message){
+  release.blocked++;release.code='SAVE_CONFLICT';
+  fail('SAVE_CONFLICT',message);
+ }
+ function checkOrigin(globalReceipt=null,storyReceipt=null){
+  if(!draft)return;
+  release.checks++;
+  const {global,story}=draft.origin;
+  if(global?.contextKey!==base?.contextKey||story?.contextKey!==storyBase?.contextKey)
+   conflict('故事已切换，请返回原故事继续编辑，或放弃草稿后重新打开。');
+  if((!globalReceipt&&!matches(global,base))||(!storyReceipt&&!matches(story,storyBase)))
+   conflict('扩展包已被另一页面更新，请刷新后重试');
+  release.code='OK';
+ }
+ function edit(fields){
+  checkOrigin();
+  const origin=draft?.origin??{global:stamp(base),story:stamp(storyBase)};
+  draft={...draft,...fields,origin};
+  delete draft.pendingProjection;
+ }
  function checkRelease(next,prior,story,storyEdited=false){
   const worlds=next.draft.worldlinePacks??[];
   const changed=stable(worlds)!==stable(prior?.draft?.worldlinePacks??[]);
@@ -156,25 +197,21 @@ export function createWorkshopPackageService({assembler,store,storyStore=null,na
   }
  }
  async function refresh({current:stillCurrent=()=>true,summary=true}={}){
-  if(draft&&!onRules)return summary?list():undefined;
-  const request=++refreshId,editing=draft;
-  const live=()=>request===refreshId&&stillCurrent()&&draft===editing;
+  const request=++refreshId,initial=base;
+  const live=()=>request===refreshId&&stillCurrent();
   const next=await Promise.all([store.read(),storyStore?.packages?.()??storyStore?.read()??Promise.resolve(null)]);
   if(!live())return summary?list():undefined;
   const loaded=[...workshopPackageRows(next[0].state),...workshopPackageRows(next[1]?.state,'story')];
   const checked=await project(loaded);
   if(!live())return summary?list():undefined;
+  // A native write may have landed while this story was being assembled.
+  if(base!==initial&&base?.contextKey===next[0].contextKey&&base.revision>next[0].revision)
+   return refresh({current:stillCurrent,summary});
   checkRelease(checked,projection,next[1]);
-  if(editing){
-   // The editor keeps the old draft and its original CAS fence. A new chat
-   // must still restore its own committed definitions, never the draft.
-   await publishRules(checked,next[0],next[1],live);
-  }else{
-   const prior=[base,storyBase,records];
-   [base,storyBase]=next;records=loaded;
-   try{await publish(records,checked,live);}
-   catch(error){if(records===loaded)[base,storyBase,records]=prior;throw error;}
-  }
+  const prior=[base,storyBase,records];
+  [base,storyBase]=next;records=loaded;
+  try{await publish(records,checked,live);}
+  catch(error){if(records===loaded)[base,storyBase,records]=prior;throw error;}
   return summary?list():undefined;
  }
  function current(){return clone(draft?.records??records);}
@@ -209,10 +246,9 @@ export function createWorkshopPackageService({assembler,store,storyStore=null,na
   }
   const replacing=kind==='content'?[old,staged].filter(Boolean):[];
   const rows=current().filter(row=>row.recordId!==id);rows.push(next);const result=await project(rows,replacing,projection?.draft?.worldlinePacks);
-  if(priorDraft!==draft||base!==priorBase||storyBase!==priorStory)fail('SAVE_CONFLICT','核对期间包清单已改变，请重新导入。');
+  if(priorDraft!==draft||!matches(base,priorBase)||!matches(storyBase,priorStory))conflict('核对期间包清单已改变，请重新导入。');
   checkRelease(result,projection);
-  refreshId++;
-  draft={records:rows,preflights:{...(draft?.preflights??{}),[id]:preflight},projection:result,operationId:'workshop:'+digest({base:base?.revision??0,rows:rows.map(row=>({id:row.recordId,enabled:row.enabled,sourceDigest:row.sourceDigest,authorization:row.authorization}))})};
+  edit({records:rows,preflights:{...(draft?.preflights??{}),[id]:preflight},projection:result,operationId:'workshop:'+digest({base:base?.revision??0,rows:rows.map(row=>({id:row.recordId,enabled:row.enabled,sourceDigest:row.sourceDigest,authorization:row.authorization}))})});
   const differences=[...preflight.differences];
   if(next.previous&&worldPack(next.pack)&&old.sourceDigest!==next.sourceDigest)
    differences.push('世界包 '+old.pack.manifest.version+' → '+next.pack.manifest.version+'。保存后保留替换前的一版，故事进度和已填数据不回退。');
@@ -238,21 +274,22 @@ export function createWorkshopPackageService({assembler,store,storyStore=null,na
   release.restores++;
   return result;
  }
- function setEnabled(id,enabled){const rows=current(),row=rows.find(row=>row.recordId===id);if(!row)fail('WORKSHOP_MISSING','扩展包不存在');if(row.kind==='native'&&enabled){if(!hasNativeGrant(row))fail('NATIVE_PLUGIN_AUTHORIZATION','请先核对代码摘要与权限并明确授权');nativeHost?.check?.(row.pack);}row.enabled=!!enabled;draft={...(draft??{}),records:rows,operationId:'workshop:'+digest({base:base?.revision??0,rows:rows.map(row=>({id:row.recordId,enabled:row.enabled,sourceDigest:row.sourceDigest,authorization:row.authorization}))})};}
- function authorize(id,accepted){const rows=current(),row=rows.find(row=>row.recordId===id);if(!row||row.kind!=='native')fail('NATIVE_PLUGIN_MISSING','程序包不存在');row.authorization=accepted===true?{accepted:true,sourceDigest:row.sourceDigest,permissionDigest:row.permissionDigest}:null;if(accepted!==true)row.enabled=false;draft={...(draft??{}),records:rows};}
- function remove(id){const rows=current();workshopImpact(rows,id);const removed=new Set([id]);let changed=true;while(changed){changed=false;for(const row of rows)if(!removed.has(row.recordId)&&row.pack.manifest.dependencies?.some(dependency=>removed.has(packageId(typeof dependency==='string'?dependency:dependency.id)))){removed.add(row.recordId);changed=true;}}draft={...(draft??{}),records:rows.filter(row=>!removed.has(row.recordId))};}
+ function setEnabled(id,enabled){const rows=current(),row=rows.find(row=>row.recordId===id);if(!row)fail('WORKSHOP_MISSING','扩展包不存在');if(row.kind==='native'&&enabled){if(!hasNativeGrant(row))fail('NATIVE_PLUGIN_AUTHORIZATION','请先核对代码摘要与权限并明确授权');nativeHost?.check?.(row.pack);}row.enabled=!!enabled;edit({records:rows,operationId:'workshop:'+digest({base:base?.revision??0,rows:rows.map(row=>({id:row.recordId,enabled:row.enabled,sourceDigest:row.sourceDigest,authorization:row.authorization}))})});}
+ function authorize(id,accepted){const rows=current(),row=rows.find(row=>row.recordId===id);if(!row||row.kind!=='native')fail('NATIVE_PLUGIN_MISSING','程序包不存在');row.authorization=accepted===true?{accepted:true,sourceDigest:row.sourceDigest,permissionDigest:row.permissionDigest}:null;if(accepted!==true)row.enabled=false;edit({records:rows});}
+ function remove(id){const rows=current();workshopImpact(rows,id);const removed=new Set([id]);let changed=true;while(changed){changed=false;for(const row of rows)if(!removed.has(row.recordId)&&row.pack.manifest.dependencies?.some(dependency=>removed.has(packageId(typeof dependency==='string'?dependency:dependency.id)))){removed.add(row.recordId);changed=true;}}edit({records:rows.filter(row=>!removed.has(row.recordId))});}
  function discard(){draft=null;}
  function legacyList(){return [['global',base],['story',storyBase]].flatMap(([scope,source])=>Object.entries(source?.state?.tables?.T_PREF_SCOPES??{}).filter(([,row])=>row.values?.owner_type==='extension_pack').map(([id,row])=>({id,scope,name:row.values.name??id,enabled:row.values.enabled!==false})));}
- async function migrateLegacy(recordId,scope='global'){const source=scope==='story'?storyBase:base,row=source?.state?.tables?.T_PREF_SCOPES?.[recordId]?.values;if(row?.owner_type!=='extension_pack')fail('WORKSHOP_LEGACY','旧扩展记录不存在');let pack;try{pack=JSON.parse(row.tag_config_json);}catch{fail('WORKSHOP_LEGACY','旧扩展记录不是有效 JSON');}const result=await stage(pack,scope);draft={...(draft??{}),records:current(),removeLegacy:[...(draft?.removeLegacy??[]),{recordId,scope}]};return result;}
+ async function migrateLegacy(recordId,scope='global'){const source=scope==='story'?storyBase:base,row=source?.state?.tables?.T_PREF_SCOPES?.[recordId]?.values;if(row?.owner_type!=='extension_pack')fail('WORKSHOP_LEGACY','旧扩展记录不存在');let pack;try{pack=JSON.parse(row.tag_config_json);}catch{fail('WORKSHOP_LEGACY','旧扩展记录不是有效 JSON');}const result=await stage(pack,scope);edit({records:current(),removeLegacy:[...(draft?.removeLegacy??[]),{recordId,scope}]});return result;}
  async function prepareSave(config){
   if(!draft)return null;
+  checkOrigin();
   const editing=draft,original=base,originalStory=storyBase;
   const [latest,latestStory]=await Promise.all([store.read(),storyStore?.read()??Promise.resolve(null)]);
   const checkCurrent=()=>{
-   if(editing!==draft||original!==base||originalStory!==storyBase||latest.contextKey!==base.contextKey||latestStory?.contextKey!==storyBase?.contextKey)
-    fail('SAVE_CONFLICT','故事或草稿已改变，请核对原故事和草稿后重试。');
-   if(latest.revision!==base.revision||latestStory?.revision!==storyBase?.revision)
-    fail('SAVE_CONFLICT','扩展包已被另一页面更新，请刷新后重试');
+   if(editing!==draft||!matches(original,base)||!matches(originalStory,storyBase)||latest.contextKey!==base.contextKey||latestStory?.contextKey!==storyBase?.contextKey)
+    conflict('故事或草稿已改变，请核对原故事和草稿后重试。');
+   if(!matches(latest,base)||!matches(latestStory,storyBase))
+    conflict('扩展包已被另一页面更新，请刷新后重试');
   };
   checkCurrent();
   const previousProjection=await project(records),projection=await project(editing.records,[],previousProjection.draft.worldlinePacks);
@@ -269,25 +306,32 @@ export function createWorkshopPackageService({assembler,store,storyStore=null,na
  async function committed(result,storyResult,{finalize=true}={}){
   // A replay may return the current database, not the edition we proposed.
   // Never publish a stale projection into another visit or over a newer package.
+  checkOrigin(result,storyResult);
+  if(!draft?.pendingProjection)conflict('保存中的草稿已改变，请重读当前故事。');
   const accept=(value,prior)=>{
    if(!value)return prior;
    if(value.contextKey!==prior?.contextKey||value.revision<prior.revision)
-    fail('SAVE_CONFLICT','保存回执与当前工作区不符，请重读当前故事。');
+    conflict('保存回执与当前工作区不符，请重读当前故事。');
    return {state:clone(value.state),revision:value.revision,contextKey:value.contextKey};
   };
   const currentBase=accept(result,base),currentStory=accept(storyResult,storyBase);
   const saved=[...workshopPackageRows(currentBase.state),...workshopPackageRows(currentStory?.state,'story')];
   for(const scope of ['global','story']){
    if(!finalize&&!(scope==='story'?storyResult:result))continue;
-   if(packageChanges(saved,draft?.records??records,scope).length)
-    fail('SAVE_CONFLICT','回执里的包与待保存版本不同，未切换版本。请重新核对。');
+   if(packageChanges(saved,draft.records,scope).length)
+    conflict('回执里的包与待保存版本不同，未切换版本。请重新核对。');
   }
-  const pendingProjection=draft?.pendingProjection??projection;
+  const pendingProjection=draft.pendingProjection;
   base=currentBase;storyBase=currentStory;records=saved;
   if(finalize){
    draft=null;
    const request=++refreshId;
-   await publish(records,pendingProjection,()=>request===refreshId&&records===saved);
+   // Plugin activation may write its own data. Only a new publication can
+   // supersede the content projection and its associated rules.
+   await publish(records,pendingProjection,()=>request===refreshId);
+  }else{
+   if(result)draft.origin.global=stamp(base);
+   if(storyResult)draft.origin.story=stamp(storyBase);
   }
  }
  async function projectState(state,storyState=null){return project([...workshopPackageRows(state),...workshopPackageRows(storyState,'story')]);}
@@ -295,7 +339,27 @@ export function createWorkshopPackageService({assembler,store,storyStore=null,na
   const latest=await store.read(),recordId=packageId(id),rows=workshopPackageRows(latest.state),row=rows.find(item=>item.recordId===recordId&&item.kind==='native');checkLive();if(!row||row.enabled!==true||!hasNativeGrant(row)||!row.pack.permissions.includes('storage'))fail('NATIVE_PLUGIN_AUTHORIZATION','程序包存储授权已失效');
   if(operation==='read')return clone(row.data??{});if(operation!=='write'||!values||typeof values!=='object'||Array.isArray(values))fail('NATIVE_PLUGIN_STORAGE','程序包存储必须是普通对象');
   const next={...row,data:clone(values)},changes=[{tableId:'T_PREF_SCOPES',recordId,values:rowFor(next)}],result=await store.commit({operationId:'tisya-native-storage:'+id+':'+digest({revision:latest.revision,values}),expectedRevision:latest.revision,contextKey:latest.contextKey,changes});
-  if(base?.revision===latest.revision){base={state:clone(result.state),revision:result.revision,contextKey:result.contextKey};records=[...workshopPackageRows(base.state),...workshopPackageRows(storyBase?.state,'story')];}return clone(next.data);
+  // Replays can return a newer database. Only rebase the single unchanged
+  // native row on a direct successor, never a removal, revocation or upgrade.
+  const saved=workshopPackageRows(result.state),written=saved.find(item=>item.recordId===recordId);
+  release.checks++;
+  if(result.contextKey!==latest.contextKey||result.revision!==latest.revision+1||
+    !written||stable(rowFor(written))!==stable(changes[0].values))
+   conflict('程序包存储回执已过期，请重新读取。');
+  if(matches(base,latest)){
+   base={revision:result.revision,contextKey:result.contextKey,state:clone(result.state)};
+   records=[...saved,...records.filter(item=>item.scope==='story')];
+  }
+  if(draft&&matches(base,result)&&matches(draft.origin.global,latest)){
+   const staged=draft.records.find(item=>item.recordId===recordId&&item.scope==='global');
+   if(staged&&stable(rowFor(staged))===stable(rowFor(row))&&
+     !packageChanges(rows,saved,'global').some(change=>change.recordId!==recordId)){
+    draft={...draft,origin:{...draft.origin,global:stamp(result)},
+     records:draft.records.map(item=>item===staged?{...item,data:clone(written.data)}:item)};
+   }
+  }
+  release.code='OK';
+  return clone(written.data);
  }
  return {refresh,list,restorePrevious,releaseReport:()=>({...release}),legacyList,migrateLegacy,stage,setEnabled,authorize,remove,discard,prepareSave,committed,projectState,nativeStorage,registrations:id=>nativeHost?.registrations(id)??[],invoke:(key,input,signal)=>nativeHost.invoke(key,input,signal),hasChanges:()=>!!draft,appearance:()=>clone(projection?.draft?.appearance??{}),themes:()=>clone(projection?.draft?.themes??[]),fonts:()=>clone(projection?.draft?.fonts??[]),effects:()=>clone(projection?.draft?.effects??[]),tagPacks:()=>[...(projection?.draft?.tagPacks??[]),...(projection?.tagPack?[projection.tagPack]:[])].map(clone),impact:id=>workshopImpact(current(),id)};
 }

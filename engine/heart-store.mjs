@@ -1,5 +1,5 @@
 import { stableId, clone, stable, fail } from './common.mjs';
-import { readWorldlineConfig } from './worldline-config.mjs';
+import { readWorldlineConfig, worldlineRoleConditions } from './worldline-config.mjs';
 import { matrixRecordVisible, matrixRecordIndex, matrixFieldVisible } from './prompt-boundary.mjs';
 import { characterAge } from './character-age.mjs';
 import { mediaTargets } from '../media-atlas.js';
@@ -286,10 +286,8 @@ export async function openHeartStore({ world, global, getScope, assertCurrent, c
   const [local, base] = await Promise.all([world.read(), global.read()]);
   assertCurrent();
   if (!local?.state) fail('HEART_DATABASE', '请先接入当前会话。');
-  const refs = readWorldlineConfig(local)
-    .role_rules.filter((r) => r.presence === 'conditional' && r.condition_ref)
-    .map((r) => r.condition_ref);
-  const conditionStates = refs.length && conditions ? await conditions(refs) : {};
+  const refs = worldlineRoleConditions(readWorldlineConfig(local));
+  const conditionStates = refs.size && conditions ? await conditions([...refs], local) : {};
   assertCurrent();
   const scope = heartScope(local, { ...getScope(), conditionStates }),
     sources = { local, base };

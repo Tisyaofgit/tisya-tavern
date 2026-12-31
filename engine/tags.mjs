@@ -1,6 +1,6 @@
 import {clone,fail} from './common.mjs';
 import {xmlTokens} from '../reader-core.js';
-import {opaqueBlockEnd,groupedExtraSlots} from '../native-mvu-wire.js';
+import {opaqueBlockEnd,groupedExtraSlots,collapseEmptyReplySlots} from '../native-mvu-wire.js';
 import {protectCode} from '../markdown-code.js';
 export const DEFAULT_TAGS=Object.freeze(Object.fromEntries(['reply','task','anchor','title','body','extra','cells','vars','archive','actions'].map(k=>[k,k])));
 const blocked=new Set(['script','style','iframe','html','head','meta','link','svg','math','template','object','embed','img','input','button','a','div','span','p']);
@@ -79,4 +79,28 @@ export function isMatrixReply(source){
  // A sparse reply can omit anchors. Its grouped cells alias still identifies
  // Matrix; quoted alias text inside vars must not change protocol routing.
  const names=envelopeTags(raw);return !!names&&names.cells!=='cells'&&/<cells(?:\s|\/|>)/i.test(groupedExtraSlots(s,xmlTokens,names));
+}
+
+export function envelope(raw){
+ const normalized=collapseEmptyReplySlots(normalizeEnvelope(raw),xmlTokens),text=groupedExtraSlots(normalized.source,xmlTokens,envelopeTags(raw)??undefined,normalized),blocks={},attrs={},stack=[],taskLiterals=[];let slot=null,end=null;
+ for(const t of xmlTokens(text,{literalAmpersands:true,rawVarsJSON:true})){
+  // Only direct reply children are protocol. Task prose keeps every nested tag
+  // literally, including unclosed cells and closing-only pseudo tags.
+  if(slot?.key==='task'){
+   if(t.kind==='open'){if(!t.selfClose)taskLiterals.push(t.name);continue;}
+   if(t.kind==='close'&&taskLiterals.at(-1)===t.name){taskLiterals.pop();continue;}
+   if(t.kind==='close'&&t.name!=='task')continue;
+  }
+  if(t.kind==='open'){
+   if(!stack.length){if(t.name!=='reply'||t.selfClose||end!==null)fail('REPLY_ROOT','需要完整回复外壳');}
+   else if(stack.length===1&&!slot){const tag=t.name.toLowerCase(),key=tag==='anchor'?t.attrs.phase:tag;if(!['task','before','after','title','body','extra','cells','vars','archive','proposals','actions'].includes(key))fail('REPLY_BLOCK','未知回复区块',{tag});if(Object.hasOwn(blocks,key))fail('REPLY_DUPLICATE_BLOCK','回复区块重复',{block:key});blocks[key]='';attrs[key]=t.attrs;slot=t.selfClose?null:{key,tag:t.name,start:t.end};}
+   if(!t.selfClose)stack.push(t.name);
+  }else if(t.kind==='close'){
+   if(stack.at(-1)!==t.name)fail('REPLY_BLOCK','回复区块未正确闭合',{tag:t.name});if(stack.length===2&&slot&&slot.tag===t.name){blocks[slot.key]=text.slice(slot.start,t.start);slot=null;if(t.name==='task')taskLiterals.length=0;}stack.pop();if(!stack.length){end=t.end;break;}
+  }else if(stack.length<2&&t.kind!=='comment'&&t.value.trim())fail('REPLY_BLOCK','区块之间有未识别内容',{offset:t.start});
+ }
+ if(end!==null&&/^\s*<reply(?:\s|>)/.test(text.slice(end)))fail('REPLY_ROOT','同一消息出现多份回复，表单未采纳。请核对原卡变量后重新生成。');
+ const ending=replyEnding(text);
+ if(end===null||stack.length||!ending||ending.index+ending[1].length!==end)fail('REPLY_ROOT','需要完整回复外壳');
+ if(!blocks.body?.trim())fail('BODY_EMPTY','正文为空');return {blocks,attrs,raw,canonical:text,nativeAudio:Boolean(ending[2]),emptyWrappers:normalized.count,extraBoundary:normalized.extraBoundary??0,varsBoundary:normalized.varsBoundary??0};
 }

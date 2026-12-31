@@ -9,6 +9,7 @@ import {createWorkshopPackageService,workshopPackageRows,legacyPreferencePack,mi
 import {preferenceTextRows} from '../engine/preference-editor.mjs';
 import {validateExtensionPack} from '../engine/tag-system.mjs';
 import {worldlinePackAsWorkshop} from '../engine/worldline-package.mjs';
+import {safeRuntimeInspection} from '../inspection-report.js';
 
 function memoryStore(scope='global'){
  let bundle={state:initializeState(catalog,{session_ref:scope,branch_ref:'main'}),local_revision:0,database_operations:{}};
@@ -73,6 +74,82 @@ test('story content requires an attached story workspace',async()=>{
 
 test('visual refresh follows only actual appearance projection changes',async()=>{
  let draws=0;const {service,global}=setup({onProjection:()=>{draws++;}});await service.refresh();await service.refresh();assert.equal(draws,0,'empty package scans must not reformat history');await service.stage(content());await saveGlobal(service,global);assert.equal(draws,1);await service.refresh();assert.equal(draws,1,'identical appearance must remain quiet');service.setEnabled('workshop:studio.rain',false);await saveGlobal(service,global);assert.equal(draws,2);
+});
+
+test('a draft stays in its story while the active visuals, tags, worlds and rules follow a switch',async()=>{
+ const global=memoryStore(),first=memoryStore('first'),second=memoryStore('second');
+ let active=first;
+ const seen=[],rules=[];
+ const service=createWorkshopPackageService({assembler:createWorkshopAssembler({hostVersion:'0.2.0'}),store:global,
+  storyStore:{read:()=>active.read()},onRules:(_,meta)=>rules.push(meta.storyContextKey),
+  onProjection:(p,meta)=>seen.push([p.draft.worldlinePacks.length,meta.worldlineChanged])});
+ await service.refresh();
+ await service.stage(content(),'story');
+ await service.stage(world(),'story');
+ await service.committed(null,await first.commit((await service.prepareSave({})).story));
+ assert.equal(service.appearance().body.装饰程度,'丰富');
+ assert.equal(service.tagPacks()[0].corpora.length,1);
+ service.setEnabled('workshop:studio.rain',false);
+ const plan=await service.prepareSave({});
+ active=second;
+ const untouched=second.dump();
+ await service.refresh({summary:false});
+ assert.deepEqual(service.appearance(),{});
+ assert.equal(service.tagPacks()[0].corpora.length,0);
+ assert.deepEqual(seen,[[1,true],[0,true]]);
+ assert.equal(rules.at(-1),'second');
+ assert(service.hasChanges());
+ await assert.rejects(service.prepareSave({}),{code:'SAVE_CONFLICT'});
+ await assert.rejects(service.committed(null,await first.commit(plan.story)),{code:'SAVE_CONFLICT'});
+ assert.equal(rules.at(-1),'second');
+ assert.deepEqual(second.dump(),untouched);
+ service.discard();
+ assert.deepEqual(service.list(),[]);
+ await service.stage(content('second.only'),'story');
+ const fresh=await service.prepareSave({});
+ assert.equal(fresh.story.contextKey,'second');
+ assert(!fresh.story.changes.some(item=>item.remove));
+ await service.committed(null,await second.commit(fresh.story));
+ assert.deepEqual(service.list().map(row=>row.pack.manifest.id),['second.only']);
+});
+
+test('without a rule consumer the draft survives a round trip and can only save to the original story',async()=>{
+ const first=memoryStore('first'),second=memoryStore('second');
+ let active=first;
+ const service=createWorkshopPackageService({assembler:createWorkshopAssembler({hostVersion:'0.2.0'}),store:memoryStore(),
+  storyStore:{read:()=>active.read()}});
+ await service.refresh();
+ await service.stage(content(),'story');
+ const prior=service.list();
+ active=second;
+ await service.refresh();
+ assert.deepEqual(service.list(),prior);
+ await assert.rejects(service.prepareSave({}),{code:'SAVE_CONFLICT'});
+ active=first;
+ await service.refresh();
+ assert.deepEqual(service.list(),prior);
+ assert.deepEqual(service.appearance(),{});
+ const plan=await service.prepareSave({});
+ assert.equal(plan.story.contextKey,'first');
+ await service.committed(null,await first.commit(plan.story));
+ assert.equal(service.appearance().body.装饰程度,'丰富');
+});
+test('a restored package at the same story key and revision is protected before and after a rescan',async()=>{
+ const {service,current}=setup();
+ await service.refresh();
+ const {recordId}=await service.stage(world(),'story');
+ await service.committed(null,await current.commit((await service.prepareSave({})).story));
+ await service.stage(content(),'story');
+ const restored=await current.read();
+ restored.state.tables.T_PREF_SCOPES[recordId].values.enabled=false;
+ current.read=async()=>clone(restored);
+ await assert.rejects(service.prepareSave({}),{code:'SAVE_CONFLICT'});
+ await service.refresh();
+ await assert.rejects(service.prepareSave({}),{code:'SAVE_CONFLICT'});
+ assert.equal(service.list().find(item=>item.recordId===recordId).enabled,true);
+ service.discard();
+ assert.equal(service.list().length,1);
+ assert.equal(service.list()[0].enabled,false);
 });
 
 test('a completed global commit is not repeated when the story half needs retry',async()=>{
@@ -182,6 +259,91 @@ async function installedProgram(permissions){
  service.authorize(recordId,true);service.setEnabled(recordId,true);await saveGlobal(service,global);
  return {global,service,recordId,pack};
 }
+test('a native write updates just the unchanged plugin in an unrelated package draft',async()=>{
+ const {global,service,recordId,pack}=await installedProgram(['storage']);
+ const id=pack.manifest.id;
+ await service.nativeStorage(id,'write',{line:1});
+ await service.stage(content());
+ await service.nativeStorage(id,'write',{line:2});
+ assert.deepEqual(service.list().find(item=>item.recordId===recordId).data,{line:2});
+ const plan=await saveGlobal(service,global);
+ assert(!plan.changes.some(item=>item.recordId===recordId));
+ assert.deepEqual(await service.nativeStorage(id,'read'),{line:2});
+ await service.refresh();
+ assert.deepEqual(service.list().find(item=>item.recordId===recordId).data,{line:2});
+});
+test('native writes cannot rebase a revoked, removed or replaced plugin or expose private storage in diagnostics',async()=>{
+ const {global,service,recordId,pack}=await installedProgram(['storage']);
+ for(const change of [
+  ()=>service.authorize(recordId,false),
+  ()=>service.remove(recordId),
+  ()=>service.stage({...pack,manifest:{...pack.manifest,version:'1.1.0'}})
+ ]){
+  await change();
+  const before=service.list(),blocked=service.releaseReport().blocked;
+  const data={PRIVATE_VALUE:blocked};
+  await service.nativeStorage(pack.manifest.id,'write',data);
+  await service.refresh();
+  const saved=global.dump();
+  await assert.rejects(service.prepareSave({}),{code:'SAVE_CONFLICT'});
+  assert.deepEqual(service.list(),before);
+  const release=safeRuntimeInspection({worldline:{release:service.releaseReport()}}).worldline.release;
+  assert.equal(release.code,'SAVE_CONFLICT');
+  assert.equal(release.blocked,blocked+1);
+  assert.doesNotMatch(JSON.stringify(release),/PRIVATE_VALUE|test\.line|票背/);
+  assert.deepEqual(global.dump(),saved);
+  service.discard();
+  assert.deepEqual(service.list()[0].data,data);
+  assert.equal(service.list()[0].enabled,true);
+ }
+});
+test('a concurrent external edit and a later native write cannot advance an old draft baseline',async()=>{
+ const {global,service,pack}=await installedProgram(['storage']);
+ await service.stage(content());
+ const before=await global.read();
+ await global.commit({operationId:'another-editor',expectedRevision:before.revision,contextKey:before.contextKey,
+  changes:[{tableId:'T_PREF_SCOPES',recordId:'other-user',values:{name:'其他写入',compiled_directive:'保留',enabled:true}}]});
+ await service.refresh();
+ await service.nativeStorage(pack.manifest.id,'write',{line:3});
+ await assert.rejects(service.prepareSave({}),{code:'SAVE_CONFLICT'});
+ assert(service.hasChanges());
+ assert.deepEqual(await service.nativeStorage(pack.manifest.id,'read'),{line:3});
+});
+test('a delayed package refresh cannot rewind a native write or invalidate a clean draft rebase',async()=>{
+ const {global,service,pack,recordId}=await installedProgram(['storage']);
+ await service.stage(content());
+ const read=global.read,started=Promise.withResolvers(),gate=Promise.withResolvers();
+ global.read=async()=>{
+  global.read=read;
+  const older=await read();
+  started.resolve();
+  await gate.promise;
+  return older;
+ };
+ const refreshing=service.refresh();
+ await started.promise;
+ await service.nativeStorage(pack.manifest.id,'write',{line:4});
+ gate.resolve();
+ await refreshing;
+ const plan=await saveGlobal(service,global);
+ assert(!plan.changes.some(item=>item.recordId===recordId));
+ assert.deepEqual(await service.nativeStorage(pack.manifest.id,'read'),{line:4});
+});
+test('native activation can initialize storage without suppressing the committed rule publication',async()=>{
+ const global=memoryStore(),pack=program(['storage']),published=[];
+ const service=createWorkshopPackageService({assembler:createWorkshopAssembler({hostVersion:'0.2.0'}),store:global,
+  onRules:(_,meta)=>published.push(meta.globalRevision),
+  nativeHost:{reconcile:async rows=>{
+   if(rows.length)await service.nativeStorage(pack.manifest.id,'write',{line:5});
+  }}});
+ await service.refresh();
+ const {recordId}=await service.stage(pack);
+ service.authorize(recordId,true);
+ service.setEnabled(recordId,true);
+ await saveGlobal(service,global);
+ assert.deepEqual(published,[0,(await global.read()).revision]);
+ assert.deepEqual(service.list()[0].data,{line:5});
+});
 test('an exact reimport retains local data and never overrides a staged revocation or removal',async()=>{
  const {global,service,recordId,pack}=await installedProgram(['storage']);
  await service.nativeStorage(pack.manifest.id,'write',{line:2});

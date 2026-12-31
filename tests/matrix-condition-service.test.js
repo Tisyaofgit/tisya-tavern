@@ -4,6 +4,12 @@ import fs from 'node:fs';
 import {createMatrixHost} from '../engine/host.mjs';
 import {characterOriginChanges} from '../engine/character-identity.mjs';
 import {createConditionService} from '../tables/condition-service.js';
+import {buildWorldTagPack,evaluateTagConditions,compileTagProjection} from '../engine/tag-system.mjs';
+import {openHeartStore} from '../engine/heart-store.mjs';
+import {createWorldlineConfigService} from '../engine/worldline-config.mjs';
+import {createWorldlineWorkspace} from '../engine/worldline-workspace.mjs';
+import {createWorldlineStoryRuntime} from '../engine/worldline-story.mjs';
+import {createJourneyMailSource} from '../journey-mail-source.js';
 import {createWorldbookConditionGate} from '../worldbook-conditions.js';
 import {CONDITION_PROVIDER} from '../tables/condition-runtime.js';
 
@@ -30,7 +36,7 @@ async function fixture({oldSchema=false,policy={}}={}){
  const ref=async()=>{const rule=(await service.describeConditionRules()).find(r=>r.id==='gate');assert(rule.valid,rule.diagnostic);return {bookRef:'世界书',uid:7,provider:CONDITION_PROVIDER,ruleRef:rule.id,ruleVersion:rule.revision};};
  const run=async(options={})=>service.evaluateConditionEntries({requestId:'scan',entryRefs:[await ref()],dryRun:false,...options});
  const next=async()=>{ctx.chat.push({is_user:false,mes:'<reply><body>继续第 '+(ctx.chat.length+1)+' 轮。</body></reply>'});await host.sync();};
- return {ctx,host,service,make,save,ref,run,next,disk,reads:()=>host.readDatabase(),writes:()=>writes,draws:()=>draws,setDraw:n=>drawValue=n,setBusy:v=>busy=v,setFailure:v=>failCommit=v};
+ return {ctx,host,options,service,make,save,ref,run,next,disk,reads:()=>host.readDatabase(),writes:()=>writes,draws:()=>draws,setDraw:n=>drawValue=n,setBusy:v=>busy=v,setFailure:v=>failCommit=v};
 }
 
 test('canonical gate reads standard cells and records one chance through the actual Matrix owner',async()=>{
@@ -134,7 +140,62 @@ test('a condition anchor exports every row in the same any/all group',async()=>{
   {tableId:'M_CONDITIONS',recordId:'gate-condition-second',values:{owner_table:'T_SYS_SOURCE_ROUTES',owner_row_uuid:'gate',owner_field:'activation_condition',group_key:'eligible',sequence:1,combine:'any',predicate_kind:'comparison',lhs_ref:'stamina-ref',comparator:'ge',rhs_kind:'number',rhs_number:10,value_state:'known'}}
  ]);
  assert.equal((await f.run()).results[0].state,'matched','The second row must satisfy any even when the anchor row is false');
+ const db=await f.reads(),request={conditionRefs:['gate']};
+ assert.equal(f.service.projectConditionReferences(request,db).results.gate,'matched');
+ db.state.tables.M_FIELD_REFERENCES['stamina-ref'].values.owner_row_uuid='foreign';
+ assert.equal(f.service.projectConditionReferences(request,db).results.gate,'not_matched');
  await f.save([{tableId:'T_DYN_ENTITY_GAUGES',recordId:'stamina',values:{value:5}}]);assert.equal((await f.run()).results[0].state,'not_matched');
+});
+
+test('a one-use tag spends nothing before assignment and remains available on its first eligible turn',async()=>{
+ const f=await fixture({policy:{condition_limit:1}});
+ const pack=buildWorldTagPack({id:'tag-world',name:'合成测试世界'}),tag=pack.tags[0];
+ pack.enabled=true;tag.trigger.condition_ref='gate';
+ const world={world_tag_ids:[]},state={tables:{T_STATIC_WORLDS:{one:{values:world}}}};
+ const input={state,packs:[pack],service:f.service},before=f.writes();
+ assert.deepEqual(await evaluateTagConditions(input),{});
+ assert.equal(f.writes(),before);assert.equal(f.draws(),0);
+ await f.next();world.world_tag_ids.push(tag.id);
+ const conditionResults=await evaluateTagConditions(input);
+ assert.equal(conditionResults[tag.id],'matched');assert.equal(f.draws(),1);
+ assert.equal(compileTagProjection({...input,conditionResults}).hits[0].tag.id,tag.id);
+ assert.deepEqual(f.service.referenceReport(),{batches:0,references:0,rejected:0,code:null,tagCandidates:1,tagSkipped:1});
+});
+
+test('media routes and activation anchors share a read-only projection including expiry, grants and scope',async()=>{
+ const f=await fixture({policy:{condition_chance:0,condition_limit:0}});
+ await f.host.mutate(engine=>{
+  for(const [id,ref]of [['route','gate'],['node','gate-condition']])engine.newRecord('T_SYS_MEDIA_ASSETS',{kind:'图像',purpose:'条件CG',trigger_condition:ref,asset_locator:'tisya-media://'+id},id);
+  engine.newRecord('M_CONDITIONS',{owner_table:'T_SYS_SOURCE_ROUTES',owner_row_uuid:'gate',owner_field:'expiry_condition',group_key:'expiry',sequence:0,combine:'all',predicate_kind:'observed_boolean',observed_result:false,value_state:'known'},'expired');
+  engine.set(['T_SYS_SOURCE_ROUTES','gate','expiry_condition',[]],'expired','known');
+ });
+ const db=await f.reads(),tables=db.state.tables,n=f.writes();let reads=0;
+ const service=createConditionService({database:{read:async()=>{reads++;return db;},commitGate:()=>assert.fail('media committed')},getContext:()=>f.ctx,draw:()=>assert.fail('media drew chance')});
+ async function checkPair(state,reasonCode){
+  const recordIds=['node','route'],before=reads,{results}=await service.evaluateMediaConditions({recordIds});
+  assert.equal(reads,before+1);assert.deepEqual(results.map(row=>row.recordId),recordIds);
+  assert.deepEqual(results.map(row=>[row.state,row.reasonCode]),recordIds.map(()=>[state,reasonCode]));
+  const projected=service.projectConditions(db,['gate']).get('gate');
+  for(const row of results)assert.equal(row.conditionRevision,projected?.revision);
+  return results[0].conditionRevision;
+ }
+ const active=await checkPair('matched','ready');
+ tables.M_CONDITIONS.expired.values.observed_result=true;
+ assert.notEqual(await checkPair('not_matched','unmatched'),active);
+ tables.M_CONDITIONS.expired.values.value_state='unknown';
+ await checkPair('unknown','unknown');
+ Object.assign(tables.M_CONDITIONS.expired.values,{value_state:'known',observed_result:false});
+ (tables.M_ACCESS_RULES??={}).deny={values:{owner_table:'M_CONDITIONS',owner_row_uuid:'expired',owner_field:'observed_result',audience_kind:'public',permission:'read',decision:'deny',value_state:'known'}};
+ await checkPair('not_matched','private');delete tables.M_ACCESS_RULES.deny;
+ tables.M_ACCESS_RULES.deny={values:{owner_table:'T_SYS_MEDIA_ASSETS',owner_row_uuid:'node',owner_field:'trigger_condition',audience_kind:'public',permission:'read',decision:'deny',value_state:'known'}};
+ assert.deepEqual((await service.evaluateMediaConditions({recordIds:['node','route']})).results.map(r=>r.reasonCode),['private','ready']);
+ delete tables.M_ACCESS_RULES.deny;
+ tables.T_SYS_MEDIA_ASSETS.node.values.trigger_condition='expired';
+ assert.equal((await service.evaluateMediaConditions({recordIds:['node']})).results[0].reasonCode,'invalid_condition');
+ tables.T_SYS_MEDIA_ASSETS.node.values.trigger_condition='gate-condition';
+ const meta=Object.values(tables.X_RECORD_META).find(row=>row.values.table_id==='T_SYS_SOURCE_ROUTES'&&row.values.record_id==='gate');
+ meta.values.record_status='归档';await checkPair('not_matched','out_of_scope');
+ assert.equal(f.writes(),n);assert.equal(f.draws(),0);
 });
 
 test('media CG reads the same canonical condition groups without writes, chance, or permissive fallback',async()=>{
@@ -156,4 +217,66 @@ test('read-only condition references serve worldline and journey projections wit
  await f.save([{tableId:'T_DYN_ENTITY_GAUGES',recordId:'stamina',values:{value:2}}]);assert.equal((await f.service.evaluateConditionReferences({conditionRefs:['gate']})).results.gate,'not_matched');
  await f.save([{tableId:'T_DYN_ENTITY_GAUGES',recordId:'stamina',values:{value:null},states:{value:'unknown'}}]);assert.equal((await f.service.evaluateConditionReferences({conditionRefs:['gate']})).results.gate,'unknown');
  const missing=await f.service.evaluateConditionReferences({conditionRefs:['missing']});assert.equal(missing.results.missing,'not_matched');assert.equal(f.draws(),draws);
+});
+
+test('shared role gates use each consumer’s bound view once with no second read or opportunity',async()=>{
+ const f=await fixture({policy:{condition_chance:0}});
+ const role_rules=['person','other'].map(entity_ref=>({entity_ref,presence:'conditional',condition_ref:'gate'}));
+ await f.save([
+  {tableId:'T_CHAR_DOSSIER',recordId:'other-profile',values:{name:'小满'}},
+  ...characterOriginChanges({entityId:'other',dossierId:'other-profile',originId:'other-origin'})
+ ]);
+ await createWorldlineConfigService({read:f.reads,commit:f.host.commitDatabase}).save({role_rules});
+ const db=await f.reads(),before=clone(db.state),writes=f.writes(),getContext=()=>f.ctx;
+ let reads=0;
+ const database={read:async()=>{reads++;return db;},commitGate:()=>assert.fail('no receipt')};
+ const service=createConditionService({database,getContext,draw:()=>assert.fail('no draw')});
+ const conditions=(conditionRefs,snapshot)=>{
+  assert.equal(snapshot,db);assert.deepEqual(conditionRefs,['gate']);
+  return service.projectConditionReferences({conditionRefs},snapshot).results;
+ };
+ const heart=await openHeartStore({world:database,global:{read:async()=>({})},getScope:()=>({}),assertCurrent(){},conditions});
+ assert.deepEqual(heart.scope.people.map(p=>p.entity).sort(),['other','person']);assert.equal(reads,1);
+ const mail=createJourneyMailSource({getContext,getConditions:conditions});
+ const contacts=await mail.read(db,{contactsOnly:true});
+ assert.deepEqual(contacts.contacts.map(p=>p.id).sort(),['other','person']);assert.equal(reads,1);
+ const workspace=createWorldlineWorkspace();
+ workspace.importPackage({id:'world.gate',version:'1.0.0',characters:[],resources:[{id:'sun',kind:'background'}],
+  bindings:[{condition_ref:'gate',use:'sun'}],effects:[],panels:[],forms:[],blocks:[]});
+ const story=createWorldlineStoryRuntime({workspace,read:database.read,reader:{},evaluateConditions:service.projectConditionReferences,resolveResource:r=>'blob:'+r.id});
+ const resolve=story.createBlockResolver({includeAudio:false});
+ const blocks=await Promise.all([resolve({}),resolve({})]);
+ assert(blocks.every(b=>b.images[0]?.id==='world.gate:sun'));assert.equal(reads,2);
+ const host=createMatrixHost({...f.options,conditionService:service});
+ const response=await host.sync({preview:true});
+ host.controller.run=async()=>{f.ctx.chatId='different-chat';return response;};
+ assert.equal(await host.sync(),response);
+ assert.equal(reads,2);
+ assert.deepEqual(service.referenceReport(),{batches:4,references:4,rejected:0,code:'CONDITION_PROJECTION_OK'});
+ assert.equal(f.writes(),writes);assert.deepEqual(db.state,before);
+});
+
+test('bound references reject mismatched views and fail closed on private, missing or unknown data',async()=>{
+ const f=await fixture(),db=await f.reads(),request={conditionRefs:['gate','PRIVATE-REF-CANARY']};
+ const project=(view=db)=>f.service.projectConditionReferences(request,view);
+ const changed=clone(db);
+ let unrelated=0;
+ Object.defineProperty(db.state.tables,'T_CHAR_SECRETS',{enumerable:true,get(){unrelated++;return {};}});
+ assert.deepEqual(f.service.referenceReport(),{batches:0,references:0,rejected:0,code:null});
+ const first=project();assert.equal(first.revision,db.revision);assert.equal(first.contextKey,db.contextKey);
+ assert.deepEqual(first.results,{gate:'matched','PRIVATE-REF-CANARY':'not_matched'});
+ assert.equal(unrelated,0);
+ changed.state.tables.T_DYN_ENTITY_GAUGES.stamina.states.value='unknown';
+ assert.equal(project(changed).results.gate,'unknown');
+ changed.state.tables.T_DYN_ENTITY_GAUGES.stamina.states.value='known';
+ changed.state.tables.M_ACCESS_RULES={private:{values:{owner_table:'T_DYN_ENTITY_GAUGES',owner_row_uuid:'stamina',owner_field:'value',
+  audience_kind:'character',permission:'read',decision:'allow',value_state:'known'}}};
+ assert.equal(project(changed).results.gate,'not_matched');
+ assert.throws(()=>f.service.projectConditionReferences({conditionRefs:['gate','gate']},db),/引用请求无效/);
+ assert.equal(f.service.referenceReport().code,'CONDITION_REFERENCE_INVALID');
+ assert.throws(()=>project({...db,revision:undefined}),/来源未准备/);
+ f.ctx.chatId='another-chat';
+ assert.throws(()=>project(),/聊天已变化/);
+ assert.deepEqual(f.service.referenceReport(),{batches:3,references:6,rejected:3,code:'CONDITION_SOURCE_STALE'});
+ assert.equal(f.draws(),0);
 });

@@ -409,3 +409,19 @@ test('dice target diagnostics expose only aggregate counts and the fixed type er
   assert.doesNotMatch(JSON.stringify(report),/PRIVATE|654321/);
  }
 });
+
+test('condition projections, watchlist edits and repeated delivery report only fixed codes and counts',()=>{
+ const bad='PRIVATE_DRAFT';
+ const data=safeDataInspection({conditionReferences:{batches:3,references:2,rejected:1,code:'CONDITION_SOURCE_STALE',refs:[bad]},
+  mediaConditions:{unavailable:1,out_of_scope:2,ready:3,matched:bad,unknown:-2}});
+ assert.deepEqual(data.conditionReferences,{batches:3,references:2,rejected:1,code:'CONDITION_SOURCE_STALE'});
+ assert.deepEqual(data.mediaConditions,{unavailable:1,out_of_scope:2,ready:3,unknown:0,unmatched:0,private:0,invalid_condition:0,missing_condition:0});
+ const status=safeRuntimeInspection({worldline:{watchlist:{dirty:true,restores:1,failures:1,code:'WORLDLINE_STALE',selected:[bad]}},
+  nativeGeneration:{history:{deliveryReuses:2,deliveryPayloads:bad}}});
+ assert.deepEqual(status.worldline.watchlist,{dirty:true,restores:1,failures:1,code:'WORLDLINE_STALE'});
+ assert.equal(status.nativeGeneration.history.deliveryReuses,2);
+ const tags=safeDataInspection({conditionReferences:{tagCandidates:2,tagSkipped:3,tags:[bad]}}).conditionReferences;
+ assert.deepEqual(tags,{batches:0,references:0,rejected:0,code:null,tagCandidates:2,tagSkipped:3});
+ const invalid=[safeDataInspection({conditionReferences:{code:bad,references:bad}}),safeRuntimeInspection({worldline:{watchlist:{code:bad,dirty:bad}}})];
+ assert.doesNotMatch(JSON.stringify([status,data,invalid]),/PRIVATE_DRAFT/);
+});

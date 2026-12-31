@@ -61,9 +61,16 @@ async function verify(saveFirst){
   assert.equal(state.user_ref,'player');assert.equal(state.interaction_target_ref,target.entity);
   const saved=state.focus_character_refs.includes(target.entity);
   if(saveFirst)assert.ok(saved&&check().checked,'Explicitly saved selection is missing');
-  const lost=!saved&&!check().checked&&prompts===0;
-  console.log(JSON.stringify({saveFirst,code:lost?'WATCHLIST_DRAFT_DROPPED':'OK',commits,prompts}));
-  if(lost)process.exitCode=1;
+  assert.equal(prompts,0);assert.equal(saved,saveFirst,'Unexpected implicit save');
+  assert.equal(check().checked,true,'WATCHLIST_DRAFT_DROPPED');
+  if(!saveFirst){
+   const commit=[...document.querySelectorAll('button')].find(b=>b.textContent==='保存关注角色');
+   await commit.onclick();
+   const after=await worldline.read();
+   assert.deepEqual(after.focus_character_refs,[target.entity]);assert.equal(after.interaction_target_ref,target.entity);
+  }
+  assert.equal(commits,2);assert.equal(prompts,0);
+  console.log(JSON.stringify({saveFirst,code:'OK',commits,prompts}));
  }finally{drawer.dispose();await window.happyDOM.close();}
 }
 await verify(false);

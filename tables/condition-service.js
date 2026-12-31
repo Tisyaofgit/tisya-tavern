@@ -22,7 +22,8 @@ function databaseConditions({database,getContext,draw}){
  check(typeof getContext==='function','条件服务缺少当前聊天来源');
  let queue=Promise.resolve();
  const serial=fn=>{const work=queue.then(fn);queue=work.catch(()=>{});return work;};
- const chatStamp=()=>{const context=getContext();check((context.chat??[]).every(m=>m.extra?.[NS]?.uid),'聊天消息尚未登记，先完成本轮表单准备');return matrixDigest(captureMessages(context));};
+ const requireMessages=context=>check((context.chat??[]).every(m=>m.extra?.[NS]?.uid),'聊天消息尚未登记，先完成本轮表单准备');
+ const chatStamp=()=>{const context=getContext();requireMessages(context);return matrixDigest(captureMessages(context));};
  const rowValues=(state,table,id)=>state.tables?.[table]?.[id]?.values;
  const metadata=(state,table,id,index)=>index?index.get(table+'#'+id)??{}:Object.values(state.tables?.X_RECORD_META??{}).find(r=>r.values.table_id===table&&r.values.record_id===id)?.values??{};
  const scopeAllowed=(state,table,id,index)=>{
@@ -73,14 +74,18 @@ function databaseConditions({database,getContext,draw}){
   const revision=parseInt(matrixDigest({route,groups,refs,acl,fieldDefinitions}).slice(0,12),16)+1;
   return {id,name:route.source_name||id,revision,mode:'gate',policy,route,groups,refs,acl};
  }
- function mediaDefinition(db,id){
-  const media=rowValues(db.state,'T_SYS_MEDIA_ASSETS',id),ref=media?.trigger_condition;
+ // The atlas selects routes while a Matrix CHILD_REF points at an activation
+ // node. Both identify the same live route, never an independent predicate.
+ function mediaDefinition(state,ref){
+  const table='T_SYS_SOURCE_ROUTES',field='activation_condition';
   check(typeof ref==='string'&&ref,'条件媒体没有规范条件引用');
-  const route=rowValues(db.state,'T_SYS_SOURCE_ROUTES',ref);if(route)check(scopeAllowed(db.state,'T_SYS_SOURCE_ROUTES',ref),'媒体条件来源不属于当前生效作用域');
-  const first=rowValues(db.state,'M_CONDITIONS',route?route.activation_condition:ref);check(first,'条件媒体引用的条件组不存在');
-  const owner={table:first.owner_table,id:first.owner_row_uuid,field:first.owner_field},{groups,refs}=conditionGroups(db,owner.table,owner.id,[owner.field]);
-  check(groups.length===1&&groups[0].first.group_key===first.group_key,'条件媒体必须引用一个完整条件组');
-  return {id:'media:'+id,owner,groups,refs,revision:parseInt(matrixDigest({media,groups,refs}).slice(0,12),16)+1};
+  const route=rowValues(state,table,ref),node=rowValues(state,'M_CONDITIONS',ref);
+  check(!(route&&node),'媒体条件引用有歧义');
+  const id=route?ref:node?.owner_row_uuid,owner=route??rowValues(state,table,id);
+  const first=rowValues(state,'M_CONDITIONS',owner?.[field]);
+  check(id&&first?.owner_table===table&&first.owner_row_uuid===id&&first.owner_field===field&&first.group_key,'媒体条件缺少有效的激活组');
+  if(node)check(node.owner_table===table&&node.owner_field===field&&node.group_key===first.group_key,'媒体条件节点不属于当前激活组');
+  return id;
  }
  function publicSource(state,table,id,field='',index){
   const row=state.tables?.[table]?.[id],schema=state.schema?.[table],m=metadata(state,table,id,index);
@@ -170,29 +175,71 @@ function databaseConditions({database,getContext,draw}){
  async function evaluateMediaConditions({recordIds=[]}={}){
   check(Array.isArray(recordIds)&&recordIds.length<=512&&new Set(recordIds).size===recordIds.length&&recordIds.every(id=>typeof id==='string'&&id),'媒体条件请求无效');
   const key=chatKey(getContext()),db=await database.read();check(db?.state&&db.contextKey===key&&key===chatKey(getContext()),'媒体条件来源不属于当前聊天');
-  const results=[],prepared={};
-  for(const recordId of recordIds){
-   const media=rowValues(db.state,'T_SYS_MEDIA_ASSETS',recordId);
-   if(!media||!scopeAllowed(db.state,'T_SYS_MEDIA_ASSETS',recordId)){results.push({recordId,state:'not_matched',reasonCode:'out_of_scope'});continue;}
-   if(!media.trigger_condition){results.push({recordId,state:'not_matched',reasonCode:'missing_condition'});continue;}
+  const table='T_SYS_MEDIA_ASSETS',routes=new Set(),access=recordIds.length?readerAccess(db):null;
+  const field=db.state.schema?.[table]?.fields?.find(f=>f.key==='trigger_condition');
+  const requests=recordIds.map(recordId=>{
+   const media=db.state.tables?.[table]?.[recordId],blocked=reasonCode=>({recordId,state:'not_matched',reasonCode});
+   if(!media||!scopeAllowed(db.state,table,recordId,access.meta))return blocked('out_of_scope');
    try{
-    const rule=mediaDefinition(db,recordId),result=evaluate(db,rule,prepared);
-    results.push({recordId,state:result.status==='ready'?'matched':result.status==='unknown'?'unknown':'not_matched',reasonCode:result.status,conditionRevision:rule.revision});
-   }catch(error){results.push({recordId,state:'not_matched',reasonCode:'invalid_condition',diagnostic:error.message});}
-  }
+    const visible=access.filter(table,recordId,media);
+    if(!visible||field?.lock_level||Object.hasOwn(media.values,'trigger_condition')&&!Object.hasOwn(visible.values,'trigger_condition'))return blocked('private');
+    if(!visible.values.trigger_condition)return blocked('missing_condition');
+    if(!['known','derived'].includes(media.states?.trigger_condition??'known'))return blocked('invalid_condition');
+    const route=mediaDefinition(db.state,visible.values.trigger_condition);
+    if(!scopeAllowed(db.state,'T_SYS_SOURCE_ROUTES',route,access.meta))return blocked('out_of_scope');
+    routes.add(route);return {recordId,route};
+   }catch{return blocked('invalid_condition');}
+  });
+  const decisions=projectConditions(db,[...routes]);
+  const results=requests.map(request=>{
+   if(!request.route)return request;
+   const {recordId,route}=request,decision=decisions.get(route);
+   if(!decision)return {recordId,state:'not_matched',reasonCode:'private'};
+   const {matched,revision}=decision;
+   return {recordId,state:matched===true?'matched':matched===null?'unknown':'not_matched',reasonCode:matched===true?'ready':matched===null?'unknown':'unmatched',conditionRevision:revision};
+  });
   check(key===chatKey(getContext()),'媒体条件求值期间聊天已变化');return {contextKey:key,revision:db.revision,results};
  }
  function compileMediaCondition(state,input){
-  check(!Object.entries(state.tables.T_SYS_SOURCE_ROUTES??{}).some(([,row])=>row.values.source_name===input.name?.trim()&&scopeAllowed(state,'T_SYS_SOURCE_ROUTES',input.id)), '条件名称重复');
+  check(!Object.entries(state.tables.T_SYS_SOURCE_ROUTES??{}).some(([id,row])=>row.values.source_name===input.name?.trim()&&scopeAllowed(state,'T_SYS_SOURCE_ROUTES',id)), '条件名称重复');
   const cells=conditionCells(state,(t,r,f)=>publicSource(state,t,r,f)),compiled=compileConditionForm(state,normalizeMediaCondition(input,cells),cells);policyOf(compiled.route);return compiled;
  }
- async function evaluateConditionReferences({conditionRefs=[]}={}){
-  check(Array.isArray(conditionRefs)&&conditionRefs.length<=512&&new Set(conditionRefs).size===conditionRefs.length&&conditionRefs.every(id=>typeof id==='string'&&id),'条件引用请求无效');
-  const {db}=await current(),results={},prepared={};
-  for(const id of conditionRefs){try{const rule=definition(db,id),result=evaluate(db,rule,prepared);results[id]=result.status==='ready'?'matched':result.status==='unknown'?'unknown':'not_matched';}catch{results[id]='not_matched';}}
-  return {contextKey:db.contextKey,revision:db.revision,results};
+ const referenceStats={batches:0,references:0,rejected:0,code:null};
+ const referenceReport=()=>({...referenceStats});
+ function reportTagCandidates(candidates,skipped){
+  if(![candidates,skipped].every(n=>Number.isSafeInteger(n)&&n>=0))return;
+  referenceStats.tagCandidates=(referenceStats.tagCandidates??0)+candidates;
+  referenceStats.tagSkipped=(referenceStats.tagSkipped??0)+skipped;
  }
- // Macro conditions borrow the caller's snapshot. Neither listing nor testing
+ function validateReferences(refs){
+  check(Array.isArray(refs)&&refs.length<=512&&new Set(refs).size===refs.length&&refs.every(id=>typeof id==='string'&&id),'条件引用请求无效');
+ }
+ // The owner pins a single Matrix view and checks its lifetime across awaits.
+ // Projection is synchronous so no other read, opportunity or receipt can intervene.
+ function projectConditionReferences({conditionRefs=[]},db){
+  let code='CONDITION_REFERENCE_INVALID';
+  try{
+   validateReferences(conditionRefs);
+   code='CONDITION_SOURCE_STALE';
+   const context=getContext(),key=chatKey(context);
+   check(key&&db?.state&&db.contextKey===key&&Number.isSafeInteger(db.revision)&&db.revision>=0,'条件表单来源未准备或聊天已变化');
+   requireMessages(context);
+   code='CONDITION_PROJECTION_FAILED';
+   const decisions=projectConditions(db,conditionRefs);
+   const results=Object.fromEntries(conditionRefs.map(id=>{
+    const matched=decisions.get(id)?.matched;
+    return [id,matched===true?'matched':matched===null?'unknown':'not_matched'];
+   }));
+   referenceStats.batches++;referenceStats.references+=conditionRefs.length;referenceStats.code='CONDITION_PROJECTION_OK';
+   return {contextKey:key,revision:db.revision,results};
+  }catch(error){referenceStats.rejected++;referenceStats.code=code;throw error;}
+ }
+ async function evaluateConditionReferences({conditionRefs=[]}={}){
+  validateReferences(conditionRefs);
+  const {db}=await current();
+  return projectConditionReferences({conditionRefs},db);
+ }
+ // Read-only conditions borrow the caller's snapshot. Neither listing nor testing
  // a gate consumes a worldbook opportunity, even for a probabilistic route.
  function projectConditions(db,refs){
   const panel=refs===undefined,out=panel?[]:new Map(),state=db?.state;
@@ -251,7 +298,10 @@ function databaseConditions({database,getContext,draw}){
      Object.assign(cell(nodes,nid),node);
      for(const key of ['lhs_ref',...(node.rhs_kind==='reference'?['rhs_ref']:[])])if(node[key]){
       const rid=node[key],ref=rowValues(state,links,rid);
-      check(visible(links,rid)&&ref.owner_table===nodes&&ref.owner_row_uuid===nid&&ref.owner_field===key&&
+      // Two comparisons can share their anchor's cell within this same verified group.
+      const owner=rowValues(state,nodes,ref.owner_row_uuid);
+      check(visible(links,rid)&&ref.owner_table===nodes&&ref.owner_field===key&&owner?.[key]===rid&&
+       (ref.owner_row_uuid===nid||group.includes(owner))&&
        ref.resolution_status==='resolved'&&ref.reference_kind==='cell','条件引用不可用');
       const {target_table:t,target_row_uuid:r,target_field:k}=ref;
       check(typeof k==='string'&&!!k&&visible(t,r,k),'条件格位不可用');
@@ -281,5 +331,5 @@ function databaseConditions({database,getContext,draw}){
   }
   return out;
  }
- return {canonicalConditions:true,describeConditionRules,listConditionRules,saveConditionRule,compileMediaCondition,evaluateConditionEntries,evaluateMediaConditions,evaluateConditionReferences,projectConditions};
+ return {canonicalConditions:true,describeConditionRules,listConditionRules,saveConditionRule,compileMediaCondition,evaluateConditionEntries,evaluateMediaConditions,evaluateConditionReferences,projectConditionReferences,referenceReport,reportTagCandidates,projectConditions};
 }

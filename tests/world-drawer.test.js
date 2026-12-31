@@ -253,3 +253,78 @@ test('L05 opening checklist is lazy, editable and requires one explicit final co
  assert.deepEqual(starts,[previews.at(-1).view]);assert.deepEqual(starts[0].items,[]);
  assert.match(d.body.textContent,/已开演/);f.drawer.dispose();
 });
+
+async function focusFixture(t){
+ const window=new Window(),{document}=window,errors=[],writes=[];
+ const state={owner:{},chat:'first',key:'story',config:{worldline_ref:'line',archive_ref:'archive',opening_ref:'opening',
+  user_ref:'player',revision:1,interaction_target_ref:'',focus_character_refs:[]}};
+ const worldline={
+  readSnapshot:async()=>({config:structuredClone(state.config),contextKey:state.key}),
+  save:async(next,{contextKey})=>{
+   assert.equal(contextKey,state.key);
+   if(next.revision!==state.config.revision)throw Object.assign(new Error('版本变化'),{code:'WORLDLINE_STALE'});
+   if(state.block)await state.block;
+   writes.push(next);state.config={...next,revision:next.revision+1};
+  }
+ };
+ const drawer=mountWorldDrawer(document,{workspace:{report:()=>({packages:0})},worldline,
+  chatOwner:()=>state.owner,chatKey:()=>state.chat,onError:e=>errors.push(e.code),
+  mediaAtlas:{view:()=>({targets:['a','b'].map(entity=>({entity,label:entity,table:'T_CHAR_DOSSIER'}))})}});
+ t.after(async()=>{drawer.dispose();await window.happyDOM.close();});
+ await drawer.open();
+ const check=()=>document.querySelector('.tisya-world-watchlist input');
+ const save=()=>button(document,'保存关注角色');
+ return {window,document,state,drawer,check,save,writes,errors};
+}
+
+test('focus edits survive redraw as a delta and cannot overwrite a newer world revision',async t=>{
+ const {document,state,drawer,check,save,writes,errors}=await focusFixture(t);
+ check().click();
+ const target=document.querySelector('select[aria-label="当前互动 NPC"]');
+ target.value='b';await target.onchange();
+ assert.equal(writes.length,1);assert.deepEqual(writes[0].focus_character_refs,[]);
+ assert.equal(check().checked,true);assert.equal(drawer.report().watchlist.restores,1);
+ state.config.revision++;state.config.focus_character_refs=['PRIVATE_HIDDEN_REF','b'];
+ await save().onclick();
+ assert.deepEqual(errors,['WORLDLINE_STALE']);assert.equal(check().checked,true);
+ assert.equal(drawer.report().watchlist.code,'WORLDLINE_STALE');
+ await drawer.refresh();
+ assert.doesNotMatch(document.body.textContent+JSON.stringify(drawer.report()),/PRIVATE_HIDDEN_REF/);
+ await save().onclick();
+ assert.equal(writes.length,2);assert.equal(state.config.interaction_target_ref,'b');
+ assert.deepEqual(state.config.focus_character_refs,['PRIVATE_HIDDEN_REF','b','a']);
+ assert.equal(drawer.report().watchlist.dirty,false);
+ assert.equal(drawer.report().watchlist.code,'WATCHLIST_SAVED');
+});
+
+test('discarding focus edits is explicit and previous controls cannot change another story',async t=>{
+ const {window,document,state,drawer,check,save,writes}=await focusFixture(t);
+ window.confirm=()=>false;
+ check().click();assert.equal(drawer.requestLeave().allowed,false);
+ assert.equal(await drawer.open('overview'),true);assert.equal(check().checked,true);
+ assert.equal(await drawer.close(),false);assert.equal(check().checked,true);
+ await button(document,'放弃关注修改').onclick();assert.equal(check().checked,false);
+ assert.equal(drawer.requestLeave().allowed,true);
+ for(const key of ['worldline_ref','archive_ref','opening_ref']){
+  check().click();state.config[key]+='2';await drawer.refresh();
+  assert.equal(check().checked,false);
+ }
+ check().click();state.key='story-two';await drawer.refresh();assert.equal(check().checked,false);
+ const old=check(),submit=save();old.click();
+ state.owner={};drawer.chatChanged();assert.equal(drawer.report().open,false);
+ await drawer.open();old.onchange();await submit.onclick();
+ assert.equal(check().checked,false);assert.equal(save().disabled,true);assert.equal(writes.length,0);
+ check().click();window.confirm=()=>true;assert.equal(await drawer.close(),true);
+ await drawer.open();assert.equal(check().checked,false);
+});
+
+test('a redraw during focus save keeps one commit and releases the replacement controls',async t=>{
+ const {state,drawer,check,save,writes}=await focusFixture(t);
+ let release;state.block=new Promise(done=>{release=done;});
+ check().click();const saving=save().onclick();await drawer.refresh();
+ assert.equal(await drawer.close(),false);
+ await save().onclick();release();await saving;
+ assert.equal(writes.length,1);assert.equal(check().checked,true);
+ assert.equal(check().closest('fieldset').disabled,false);
+ assert.equal(drawer.requestLeave().allowed,true);
+});

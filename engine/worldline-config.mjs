@@ -93,6 +93,11 @@ export function worldlineFromValues(values){
  return normalizeWorldlineConfig({worldline_ref:values.worldline_ref,archive_ref:values.archive_ref,opening_ref:values.opening_ref,user_ref:values.user_ref,interaction_target_ref:values.interaction_target_ref,focus_character_refs:parse('focus_character_refs',[]),theater:parse('theater',DEFAULT_THEATER),extra_placement:parse('extra_placement',{}),feature_gates:parse('feature_gates',{}),role_rules:parse('role_rules',[]),role_bindings:parse('role_bindings',{}),binding_rules:parse('binding_rules',[]),status_profile:parse('status_profile',DEFAULT_JOURNEY_PROFILE),revision:values.revision??1});
 }
 export function readWorldlineConfig(bundle){return worldlineFromValues(bundle?.state?.tables?.[WORLDLINE_TABLE]?.[WORLDLINE_RECORD]?.values);}
+export function worldlineRoleConditions(config){
+ const refs=new Set();
+ for(const rule of config.role_rules)if(rule.presence==='conditional'&&rule.condition_ref)refs.add(rule.condition_ref);
+ return refs;
+}
 
 export function projectWorldlineConfig(bundle,{conditionStates={}}={}){
  const state=bundle?.state??bundle,config=readWorldlineConfig({state}),entities=state?.tables?.T_SYS_ENTITIES??{},active=[],excluded=[],conditional=[];

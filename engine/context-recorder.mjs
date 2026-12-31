@@ -28,7 +28,7 @@ export function createMatrixContextRecorder({getKey,getScope=()=>null,transport=
   const key=getKey(),scope=getScope();
   return snapshots.filter(row=>row.session===key&&scopes.get(row)===scope);
  };
- function capture(payload,session=getKey(),{sections=false,compatible=true}={}){
+ function capture(payload,session=getKey(),{sections=false,compatible=true,bindMessages=null}={}){
  if(!Array.isArray(payload?.messages))fail('CONTEXT_RECORD_MESSAGES','上下文记录缺少完整消息列表');
  const at=now().toISOString(),expectedMessages=clone(payload.messages),expectedTools=clone(payload.tools??[]),snapshot={
   at,session,world:session,task:'main',contextOwner:'matrix',observedOnly:true,
@@ -44,10 +44,13 @@ export function createMatrixContextRecorder({getKey,getScope=()=>null,transport=
   compatible?{status:'collecting',code:'PENDING'}:{status:'unavailable',code:'INCOMPATIBLE'});
  snapshot.requestNumber=ticket;
  responses.set(snapshot,wire);
+ // Reuse the private, immutable-by-ownership copy for a host retry. Never
+ // expose the original messages through the (sanitized) inspection snapshot.
+ const matchesMessages=messages=>belongs()&&JSON.stringify(messages??[])===JSON.stringify(expectedMessages);
+ bindMessages?.(matchesMessages);
  const observed=transport?.observeRequest?.(payload,{kind:OBSERVATION_KIND,capture:wire,
  adapt:sections&&compatible?body=>prepareSections(body,delivery,isCurrent):null,
- match:body=>belongs()&&
-  JSON.stringify(body.messages??[])===JSON.stringify(expectedMessages)
+ match:body=>matchesMessages(body.messages)
   &&JSON.stringify(body.tools??[])===JSON.stringify(expectedTools),
  onResponse:receipt=>{
   if(!isCurrent())return;

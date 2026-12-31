@@ -193,6 +193,25 @@ test('generic stickers and heart candidate lists work without a character target
  }finally{atlas.dispose();}
 });
 
+test('media condition report counts only current cached outcomes and never includes record content',async()=>{
+ const base=stableObjectFixture(),db=mutableBundle(base),store=createMediaAssetStore({indexedDB:new IDBFactory(),URL:urlApi(),crypto:webcrypto});
+ let requests=0;
+ const atlas=createChatMediaAtlas({peek:db.peek,mutate:db.mutate,store,evaluateConditions:async({recordIds})=>{
+  requests++;return {results:recordIds.map((recordId,i)=>({recordId,state:'not_matched',reasonCode:i?'private':'canary-name'}))};
+ }});
+ try{
+  assert.equal(atlas.conditionReport(base.contextKey),null);
+  await atlas.refresh();assert.equal(atlas.conditionReport(base.contextKey).ready,0);
+  const target=mediaTargets(base).find(row=>row.entity==='entity-hall');
+  for(const title of ['canary-one','canary-two'])await atlas.importImage({file:file(title),target,use:'cg',variant:title,sceneDescription:'canary-scene',triggerCondition:'cgCondition'});
+  const before=structuredClone(db.get()),count=requests;
+  assert.equal(atlas.conditionReport('different chat'),null);
+  assert.deepEqual(atlas.conditionReport(base.contextKey),{ready:0,unmatched:0,unknown:0,private:1,invalid_condition:0,out_of_scope:0,missing_condition:0,unavailable:1});
+  assert.equal(requests,count);assert.deepEqual(db.get(),before);
+ }finally{atlas.dispose();}
+ assert.equal(atlas.conditionReport(base.contextKey),null);
+});
+
 test('CG selection consumes only the condition service result and requires its exact registered scene',async()=>{
  const base=stableObjectFixture(),db=mutableBundle(base),store=createMediaAssetStore({indexedDB:new IDBFactory(),URL:urlApi(),crypto:webcrypto});let matched=false;
  const atlas=createChatMediaAtlas({peek:db.peek,mutate:db.mutate,store,evaluateConditions:async({recordIds})=>({results:recordIds.map(recordId=>({recordId,state:matched?'matched':'not_matched',reasonCode:'test'}))})}),target=mediaTargets(base).find(row=>row.entity==='entity-hall');

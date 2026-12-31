@@ -2371,3 +2371,24 @@ test('an observation change still rolls once if the target source switches in th
  await changeRows(host,[row('stock',2)]);
  await swap(2);
 });
+
+test('a repeated host callback without macro output rechecks the original inputs and does not duplicate delivery',async()=>{
+ const {host,ctx,payload}=await fixture();
+ await host.before('normal');
+ const actual=payload(),previous=actual.messages;
+ await host.payloadReady(actual);
+ const delivered=structuredClone(actual.messages);
+ previous.push({role:'user',content:'STALE_EXTERNAL_ALIAS'});
+ await host.payloadReady(actual);
+ assert.deepEqual(actual.messages,delivered);
+ assert.deepEqual(host.contextPreview().messages,delivered);
+ assert.equal(host.historyPerformanceReport().deliveryReuses,1);
+ const copy=structuredClone(actual);
+ await assert.rejects(host.payloadReady(copy),{code:'PROMPT_MATCH'});
+ actual.messages[0].content='changed after delivery';
+ await assert.rejects(host.payloadReady(actual),{code:'PROMPT_MATCH'});
+ actual.messages=delivered;ctx.chatId='second-chat';
+ await assert.rejects(host.payloadReady(actual),{code:'PREPARATION_STALE'});
+ assert.equal(host.historyPerformanceReport().deliveryReuses,1);
+ await host.event('GENERATION_STOPPED');
+});

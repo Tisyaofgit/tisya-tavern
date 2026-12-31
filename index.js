@@ -57,7 +57,7 @@ import {configureRenderingMedia} from './rendering-resources.js';
 import {createMediaCache} from './engine/media-cache.mjs';
 import {createAudioController} from './engine/audio-controller.mjs';
 import {createEffectRuntime} from './engine/effect-runtime.mjs';
-import {createWorldlineConfigService,readWorldlineConfig,DEFAULT_EXTRA_PLACEMENT} from './engine/worldline-config.mjs';
+import {createWorldlineConfigService,readWorldlineConfig,worldlineRoleConditions,DEFAULT_EXTRA_PLACEMENT} from './engine/worldline-config.mjs';
 import {createWorldlineWorkspace} from './engine/worldline-workspace.mjs';
 import {createWorldlinePanelRuntime} from './engine/worldline-panel-runtime.mjs';
 import {createPanelRendererRegistry} from './engine/worldline-registries.mjs';
@@ -474,11 +474,11 @@ const conditionService=createConditionService({database:matrixHost.createConditi
 const worldlineConfig=createWorldlineConfigService({read:()=>matrixDatabase.read(),readSettings:matrixHost.readWorldlineSettings,commit:input=>matrixDatabase.commit(input)});
 const audioController=createAudioController({cache:mediaCache,resolveLocal:url=>chatMedia.resolveLocal(url),win:window,settings:settings().音频??{},persist:async value=>saveInterfaceSettings({...settings(),音频:value}),onError:visualError});
 const effectRuntime=createEffectRuntime({document,win:window});
-async function currentJourneyStatus(bundle){
- const config=readWorldlineConfig(bundle),refs=new Set();
- for(const rule of config.role_rules)if(rule.presence==='conditional'&&rule.condition_ref)refs.add(rule.condition_ref);
+const readConditionStates=(conditionRefs,bundle)=>conditionService.projectConditionReferences({conditionRefs},bundle).results;
+function currentJourneyStatus(bundle){
+ const config=readWorldlineConfig(bundle),refs=worldlineRoleConditions(config);
  for(const section of config.status_profile.sections){for(const owner of [section,...section.fields])if(typeof owner.visible_if==='string')refs.add(owner.visible_if);else if(typeof owner.visible_if?.condition_ref==='string')refs.add(owner.visible_if.condition_ref);}
- const conditionStates=refs.size?(await conditionService.evaluateConditionReferences({conditionRefs:[...refs]})).results:{};
+ const conditionStates=refs.size?readConditionStates([...refs],bundle):{};
  return {...projectJourneyStatus(bundle,config,config.status_profile,{conditionStates}),worldName:journeyWorldName(bundle)};
 }
 const currentStoryBinding=()=>matrixHost.config.activeBinding();
@@ -489,7 +489,7 @@ async function resolveWorldlineAsset(reference){
  await refreshWorldlineConfiguration();const selected=worldlineWorkspace.selectResource(reference);if(selected.resource?.locator)return cachedMediaStore.load(selected.resource.locator);
  if(reference?.role){const bundle=await matrixDatabase.read(),entity=resolveWorldlineRole(bundle.state,reference.role,worldlineWorkspace,readWorldlineConfig(bundle)),target=chatMedia.view().targets.find(row=>row.entity===entity&&row.table==='T_CHAR_DOSSIER');if(target)return chatMedia.avatar(target.label).url??'';}return '';
 }
-const worldlineStory=createWorldlineStoryRuntime({getScope:()=>context().chatMetadata,workspace:worldlineWorkspace,reader:worldlineMatrixReader,read:()=>worldlineWorkspace.listPackages().length?matrixDatabase.read():matrixHost.readWorldlineSettings(),mediaAtlas:chatMedia,resolveResource:async resource=>resource?.locator?cachedMediaStore.load(resource.locator):'',evaluateConditions:input=>conditionService.evaluateConditionReferences(input),audio:audioController,getStoryBinding:currentStoryBinding});
+const worldlineStory=createWorldlineStoryRuntime({getScope:()=>context().chatMetadata,workspace:worldlineWorkspace,reader:worldlineMatrixReader,read:()=>worldlineWorkspace.listPackages().length?matrixDatabase.read():matrixHost.readWorldlineSettings(),mediaAtlas:chatMedia,resolveResource:async resource=>resource?.locator?cachedMediaStore.load(resource.locator):'',evaluateConditions:conditionService.projectConditionReferences,audio:audioController,getStoryBinding:currentStoryBinding});
 const createPanelView=root=>createWorldlinePanelRuntime({root,workspace:worldlineWorkspace,readFields:target=>worldlineMatrixReader.readFields(target),renderers:worldlinePanelRenderers,resolveAsset:resolveWorldlineAsset,frontendLoader:async panel=>({mount:context=>nativePluginHost.mount(panel.frontend,context)}),onAction:async()=>({ok:false,code:'WORLDLINE_ACTION_DISABLED'})});
 const worldlinePanelRuntime=createPanelView(worldlinePanelRoot);
 const openPanels=new Set([worldlinePanelRuntime]);
@@ -532,7 +532,7 @@ const packagePanels={
 };
 const worldlineBindingEditor=mountWorldlineBindingEditor(document,{workspace:worldlineWorkspace,worldline:worldlineConfig,reader:worldlineMatrixReader,mediaAtlas:chatMedia,audio:audioController,listTargets:()=>chatMedia.view().targets??[],onChange:()=>schedulePanels(),onError:visualError});
 function currentWorldExtraSource(){const chat=context().chat??[],assistant=[...chat].reverse().find(message=>message&&!message.is_user&&typeof message.mes==='string');return (chat.filter(message=>message&&!message.is_user&&typeof message.mes==='string'&&message.mes.includes('<extra')).at(-1)??assistant)?.mes??'';}
-const journeyMailSource=createJourneyMailSource({document,getContext:context,readEnvelope:readJourneyEnvelope,getBinding:currentStoryBinding,getWorld:()=>extensionSourceScope().worldId,getConditions:async conditionRefs=>(await conditionService.evaluateConditionReferences({conditionRefs})).results});
+const journeyMailSource=createJourneyMailSource({document,getContext:context,readEnvelope:readJourneyEnvelope,getBinding:currentStoryBinding,getWorld:()=>extensionSourceScope().worldId,getConditions:readConditionStates});
 const journeyMailTurn=createJourneyMailTurn({getContext:context,getBinding:currentStoryBinding,getWorld:()=>extensionSourceScope().worldId,readSource:bundle=>journeyMailSource.read(bundle)});
 const makeJourneyMail=()=>createJourneyMailService({database:matrixDatabase,readSource:journeyMailSource.read});
 const mailboxes=new Set();
@@ -551,7 +551,7 @@ function mountWorldEmbedded(tab,container,{onIdentitySummary}={}){
   const url=new URL('./status/view.js',import.meta.url);
   return mountHeartHost(container,{
    load:()=>import(url.href),prepare:messages=>configHost.prepareGenesis(messages),getScope:extensionSourceScope,chatKey:()=>context().chatMetadata,
-   conditions:async conditionRefs=>(await conditionService.evaluateConditionReferences({conditionRefs})).results,
+   conditions:readConditionStates,
    world:{read:async()=>await matrixDatabase.read()??matrixHost.ensureDatabase(),commit:(input,guard)=>matrixHost.commitDatabase(input,guard)},
    global:{read:()=>matrixHost.readGlobalPreferences(),commit:input=>matrixHost.commitGlobalPreferences(input)},
    avatar:p=>{const a=chatMedia.avatar(p.name);return a.entity===p.entity?a.url:''},assertIdle
@@ -1480,14 +1480,14 @@ async function showCompleteInspection(){
    if(!target)return null;const view=messageDisplayInspection(target.token,target.node),inspections=await view.collect();
    return {messageIndex:target.token.id,messageAssistant:target.token.message.is_user===false&&target.token.message.is_system!==true,...view.inspect(),...inspections};
   },
-  readData:async()=>safeDataInspection({objectTypes:matrixHost.objectTypes.report(),recordMacros:matrixHost.recordMacros.report(),archiveShelf:matrixHost.archiveShelf.report(),dispatch:matrixHost.dispatchReport(),influences:matrixHost.influenceReport(),storyBinding:currentStoryBinding(),actionEntries:matrixHost.actionEntryReport(),archiveVariables:matrixHost.archiveVariableReport(),worldAtlas:worldDrawer.report().atlas,statusControls:worldDrawer.report().statusControls,chapterHistory:readerLibrary.report(),phoneHistory:phoneHistoryReads,automaticLinks:extensionPresentation.automaticLinkDiagnostic(),identity:{
+  readData:async()=>safeDataInspection({mediaConditions:chatMedia.conditionReport(phoneChatKey(context())),conditionReferences:conditionService.referenceReport(),objectTypes:matrixHost.objectTypes.report(),recordMacros:matrixHost.recordMacros.report(),archiveShelf:matrixHost.archiveShelf.report(),dispatch:matrixHost.dispatchReport(),influences:matrixHost.influenceReport(),storyBinding:currentStoryBinding(),actionEntries:matrixHost.actionEntryReport(),archiveVariables:matrixHost.archiveVariableReport(),worldAtlas:worldDrawer.report().atlas,statusControls:worldDrawer.report().statusControls,chapterHistory:readerLibrary.report(),phoneHistory:phoneHistoryReads,automaticLinks:extensionPresentation.automaticLinkDiagnostic(),identity:{
    ...identityService.creationDiagnostic(),
    ...worldDrawer.report().identity,
    personaCount:Object.keys(context().powerUserSettings?.personas??{}).length,
    creationPending:identityService.hasCreationPending(),selectionPending:identityService.hasPending(),
    nativeAvailable:!!drawerPart(drawerEntries(document).find(entry=>entry.key==='persona-management-button')?.element,'toggle')
   },binding:context().chatMetadata?.tisya_engine,currentKey:phoneChatKey(context()),mail:{...journeyMailSource.diagnostic(),settings:worldDrawer.report().mailSettings},selection:chatSelectionDiagnostic(),database:await matrixDatabase.peek(),workspace:{...matrixHost.projectionCacheReport(),...worldlineStory.report(),...globalFonts?.report()},paragraphQuotes:paragraphQuoteReport(),archive:matrixHost.archiveStatus(),worldbookEntryCommit:worldbookConsole?.entryCommitReport?.(),sharedDirectory:matrixHost.sharedDirectoryReport()}),
-  readRuntime:async()=>safeRuntimeInspection({scene:matrixHost.latest()?.promptAudit?.scene,replyHealth:replyHealth.report(),contextReading:worldDrawer.report().reading,workshop:worldDrawer.report().workshop,placements:placementsByChat.get(context().chatMetadata),reading:chatEffects?.report?.(),operation:uiOperations.state(),tasks:tableService.state(),services:configHost.serviceReport(),initialization:initializationService.openingReport(),nativeGeneration:{...nativeGenerationDiagnostics,decorations:assemblyVisuals.report(),response:matrixHost.responseDiagnostic(),delivery:matrixHost.deliveryDiagnostic(),capture:matrixHost.captureStatus(),effort:context().chatCompletionSettings?.reasoning_effort,history:matrixHost.historyPerformanceReport(),displayRules:nativeDisplay?.report()},worldline:{manifest:workshop.report(),release:workshopPackages.releaseReport(),lifecycle:openingSummary(),programs:nativePluginHost.report(),workspace:{...worldlineWorkspace.report(),...worldlineStory.soundReport(),receiptReads:worldlineReceiptReads},panel:worldlinePanelRuntime.report(),audio:audioController.report(),effects:effectRuntime.report()}})
+  readRuntime:async()=>safeRuntimeInspection({scene:matrixHost.latest()?.promptAudit?.scene,replyHealth:replyHealth.report(),contextReading:worldDrawer.report().reading,workshop:worldDrawer.report().workshop,placements:placementsByChat.get(context().chatMetadata),reading:chatEffects?.report?.(),operation:uiOperations.state(),tasks:tableService.state(),services:configHost.serviceReport(),initialization:initializationService.openingReport(),nativeGeneration:{...nativeGenerationDiagnostics,decorations:assemblyVisuals.report(),response:matrixHost.responseDiagnostic(),delivery:matrixHost.deliveryDiagnostic(),capture:matrixHost.captureStatus(),effort:context().chatCompletionSettings?.reasoning_effort,history:matrixHost.historyPerformanceReport(),displayRules:nativeDisplay?.report()},worldline:{watchlist:worldDrawer.report().watchlist,manifest:workshop.report(),release:workshopPackages.releaseReport(),lifecycle:openingSummary(),programs:nativePluginHost.report(),workspace:{...worldlineWorkspace.report(),...worldlineStory.soundReport(),receiptReads:worldlineReceiptReads},panel:worldlinePanelRuntime.report(),audio:audioController.report(),effects:effectRuntime.report()}})
  });
  if(epoch!==renderEpoch)return;
  const status=query('#tisya-complete-inspection-status'),output=query('#tisya-complete-inspection');if(!status||!output)return;

@@ -31,7 +31,8 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',get
  const player=audio?.settings&&mountTopPlayer(document,musicOptions);
  async function go(tab,child=null){
   const version=generation;
-  if(!await leaveEmbedded()||version!==generation||!alive)return false;
+  if(!(tab==='overview'&&active===tab&&embedded===watchEditor)&&!await leaveEmbedded())return false;
+  if(version!==generation||!alive)return false;
   if(tab==='extras'&&(child==='handset'||child==='schedule')&&openHandset){
    const opened=await openHandset(child);
    if(opened&&generation===version)invalidate();
@@ -216,20 +217,76 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',get
   if(!theaterPage)host.append(intro);
   host.append(theaterPage?controls:placement,actions);
  }
- function watchlist(config,contextKey,targets){
-  const selected=new Set(config.focus_character_refs??[]),people=new Map(targets.filter(row=>row.table==='T_CHAR_DOSSIER'&&row.entity).map(row=>[row.entity,row.label]));
-  for(const ref of selected)if(!people.has(ref))people.set(ref,'档案暂不可见 · '+ref);
+ // Only pending checkbox deltas belong to this drawer. A redraw must pick up
+ // the fresh revision, interaction target and all other committed selections.
+ let watchDraft=null;
+ const watchStats={restores:0,failures:0,code:null};
+ function discardWatch(){
+  if(watchDraft)watchStats.code='WATCHLIST_DISCARDED';
+  watchDraft=null;
+ }
+ const watchEditor={
+  requestLeave:()=>watchDraft?{allowed:false,reason:'还有未保存的关注修改'}:{allowed:true},
+  confirmLeave(){
+   if(!watchDraft)return true;
+   if(watchDraft.saving||win.confirm('放弃尚未保存的关注修改？')!==true)return false;
+   discardWatch();return true;
+  }
+ };
+ function watchlist(config,contextKey,targets,isCurrent){
+  const scope=[owner,chat,contextKey,config.worldline_ref,config.archive_ref,config.opening_ref];
+  if(watchDraft&&scope.some((v,i)=>v!==watchDraft.scope[i]))discardWatch();
+  const saved=new Set(config.focus_character_refs??[]),selected=new Set(saved);
+  const draft=watchDraft??{scope,edits:new Map(),saving:false};
+  for(const [ref,checked] of draft.edits){
+   if(checked===saved.has(ref))draft.edits.delete(ref);
+   else if(checked)selected.add(ref);else selected.delete(ref);
+  }
+  if(draft.edits.size)watchStats.restores++;
+  const people=new Map(targets.filter(row=>row.table==='T_CHAR_DOSSIER'&&row.entity).map(row=>[row.entity,row.label]));
+  for(const ref of selected)if(!people.has(ref))people.set(ref,'档案暂不可见');
   const field=el('fieldset',null,'tisya-world-watchlist'),legend=el('legend','关注重要角色'),options=el('div',null,'tisya-world-watchlist-options');
-  field.append(legend);
-  if(!people.size){field.append(el('p','当前世界暂无可关注的角色档案。'));return field;}
-  const save=button('保存关注角色',()=>worldline.save({...config,focus_character_refs:[...selected]},{contextKey}));
-  save.disabled=true;
+  const live=()=>isCurrent()&&owner===chatOwner()&&chat===chatKey()&&field.isConnected;
+  const save=button('保存关注角色',async()=>{
+   if(!live()||watchDraft!==draft||draft.saving)return;
+   draft.saving=true;sync();
+   let savedHere=false;
+   try{
+    await worldline.save({...config,focus_character_refs:[...selected]},{contextKey});
+    if(watchDraft===draft){watchDraft=null;savedHere=true;watchStats.code='WATCHLIST_SAVED';}
+   }catch(error){
+    if(watchDraft===draft){
+     watchStats.failures++;
+     watchStats.code=['SAVE_CONFLICT','WORLDLINE_STALE'].includes(error?.code)?error.code:'WATCHLIST_SAVE_FAILED';
+    }
+    throw error;
+   }finally{
+    draft.saving=false;
+    if(live())field.disabled=false;
+    else if((savedHere||watchDraft===draft)&&alive&&!panel.hidden&&active==='overview')await draw();
+   }
+  });
+  const cancel=button('放弃关注修改',()=>{if(live()&&watchDraft===draft&&!draft.saving)discardWatch();});
+  function sync(){
+   const dirty=draft.edits.size>0;
+   watchDraft=dirty?draft:null;embedded=dirty?watchEditor:null;
+   if(dirty)watchStats.code='WATCHLIST_DIRTY';else if(watchStats.code==='WATCHLIST_DIRTY')watchStats.code=null;
+   legend.textContent=dirty?'关注重要角色（尚未保存）':'关注重要角色';
+   field.disabled=draft.saving;save.disabled=!dirty;cancel.hidden=!dirty;
+  }
+  sync();field.append(legend);
+  if(!people.size)field.append(el('p','当前世界暂无可关注的角色档案。'));
   for(const [ref,name]of people){
    const check=el('input');check.type='checkbox';check.checked=selected.has(ref);
-   check.onchange=()=>{if(check.checked)selected.add(ref);else selected.delete(ref);save.disabled=false;};
+   check.onchange=()=>{
+    if(!live()||draft.saving)return;
+    if(check.checked)selected.add(ref);else selected.delete(ref);
+    if(saved.has(ref)===check.checked)draft.edits.delete(ref);else draft.edits.set(ref,check.checked);
+    sync();
+   };
    const label=el('label');label.append(check,document.createTextNode(name));options.append(label);
   }
-  field.append(options,save);return field;
+  field.append(options,save,cancel);return field;
  }
  function openingControls(host,isCurrent,contextKey,configRevision){
   const panel=el('div'),items=new Map();
@@ -280,6 +337,7 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',get
   },false),panel);
  }
  async function overview(isCurrent){
+  if(watchDraft)embedded=watchEditor;
   const latest=getLatest();
   const surface=mountWorldOverview({body,el,assetBase,latest,pending:true,
    onBack:fn=>{backOverview=fn},
@@ -307,7 +365,7 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',get
    const {config,contextKey,openings,world}=summary,report=workspace.report(),targets=mediaAtlas.view().targets??[],name=ref=>targets.find(row=>row.entity===ref)?.label??(ref?'未登记对象':''),mainName=protagonist?.name||name(config.user_ref),currentOpening=openings.find(row=>config.opening_ref&&row.opening_ref===config.opening_ref&&(row.archive_ref??'')===(config.archive_ref??''));const current=card('当前世界线与历史',el('p','世界线：'+(currentOpening?.label??(config.worldline_ref?'当前世界线':'尚未确认'))),el('p','历史存档：'+(currentOpening?.label??(config.archive_ref?'已选择历史存档':'尚未选择'))));
   if(!isCurrent())return;
   const who=el('p','主控：'+(mainName||'尚未选择')+(protagonist?.source?' · '+protagonist.source:''));
-  const opening=el('select');opening.setAttribute('aria-label','历史／时代开局线');const empty=el('option','选择存档、时代或世界包开局线');empty.value='';opening.append(empty);openings.forEach((row,index)=>{const option=el('option',row.label+(row.era?' · '+row.era:''));option.value=String(index);opening.append(option);});const selected=openings.findIndex(row=>config.opening_ref&&row.opening_ref===config.opening_ref&&(row.archive_ref??'')===(config.archive_ref??''));opening.value=selected>=0?String(selected):'';opening.onchange=run(async()=>{if(opening.value==='')return;const row=openings[Number(opening.value)];await worldline.save({...config,worldline_ref:row.worldline_ref,archive_ref:row.archive_ref??'',opening_ref:row.opening_ref},{contextKey});});current.append(el('label','历史／时代开局线'),opening);if(selected>=0&&openings[selected].description)current.append(el('p',openings[selected].description));
+  const opening=el('select');opening.setAttribute('aria-label','历史／时代开局线');const empty=el('option','选择存档、时代或世界包开局线');empty.value='';opening.append(empty);openings.forEach((row,index)=>{const option=el('option',row.label+(row.era?' · '+row.era:''));option.value=String(index);opening.append(option);});const selected=openings.findIndex(row=>config.opening_ref&&row.opening_ref===config.opening_ref&&(row.archive_ref??'')===(config.archive_ref??''));opening.value=selected>=0?String(selected):'';opening.onchange=run(async()=>{if(!isCurrent()||opening.value===''||!watchEditor.confirmLeave())return;const row=openings[Number(opening.value)];await worldline.save({...config,worldline_ref:row.worldline_ref,archive_ref:row.archive_ref??'',opening_ref:row.opening_ref},{contextKey});});current.append(el('label','历史／时代开局线'),opening);if(selected>=0&&openings[selected].description)current.append(el('p',openings[selected].description));
   if(selected>=0&&getInitialization)openingControls(current,isCurrent,contextKey,config.revision);
   const interaction=el('select');interaction.setAttribute('aria-label','当前互动 NPC');for(const [value,label]of [['','未选择'],...targets.filter(row=>row.table==='T_CHAR_DOSSIER').map(row=>[row.entity,row.label])]){const option=el('option',label);option.value=value;interaction.append(option);}interaction.value=config.interaction_target_ref;interaction.onchange=run(async()=>{await worldline.save({...config,interaction_target_ref:interaction.value},{contextKey});});
   const physiology=card('生理与繁育'),gates=config.feature_gates??{};
@@ -325,9 +383,9 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',get
    onConfigure:run(()=>onOpenSettings('worldline')),
    controls:{
     line:[current],identity:[who,button('选择本世界／跨世界／基点书主控',()=>onSelectProtagonist())],
-    target:[inputLabel('切换互动对象（不改变主控）',interaction)],watch:watchlist(config,contextKey,targets),
+    target:[inputLabel('切换互动对象（不改变主控）',interaction)],watch:watchlist(config,contextKey,targets,isCurrent),
     appearance,bio:physiology,assets:[card('已载入整合包',el('p',report.packages+' 个包 · '+report.resources+' 项资源 · '+report.panels+' 个面板')),
-     card('手动与包资源共存',el('p','本地上传、Git 和整合包进入同一资源库，手动钉选优先。'),button('整理资源',()=>{active='resources';}))]
+     card('手动与包资源共存',el('p','本地上传、Git 和整合包进入同一资源库，手动钉选优先。'),button('整理资源',()=>{if(isCurrent()&&watchEditor.confirmLeave())active='resources';}))]
    }
   });
   // A character book can require network IO. It only refines the
@@ -455,16 +513,19 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',get
  async function leaveEmbedded(){
   const editor=embedded;
   if(!editor)return true;
-  if(!await onRequestLeave(editor)||editor!==embedded)return false;
+  const version=generation;
+  if(!await onRequestLeave(editor)||editor!==embedded||version!==generation)return false;
+  if(editor===watchEditor&&!watchEditor.confirmLeave())return false;
   editor.dispose?.();embedded=null;return true;
  }
  function invalidate(){
-  owner=chat=null;generation++;backOverview=null;atlasStats={status:'unavailable'};restoreAtlasBar();embedded?.dispose?.();embedded=null;body.replaceChildren();detail=null;scroll=0;
+  discardWatch();owner=chat=null;generation++;backOverview=null;atlasStats={status:'unavailable'};restoreAtlasBar();embedded?.dispose?.();embedded=null;body.replaceChildren();detail=null;scroll=0;
   panel.hidden=true;toggle.setAttribute('aria-expanded','false');status.textContent='';
  }
  async function requestClose(){if(!await leaveEmbedded())return false;invalidate();return true;}
  async function draw(reentry=null){
   if(!alive)return;
+  if(watchDraft&&(owner!==chatOwner()||chat!==chatKey()))discardWatch();
   const version=++generation,current=()=>alive&&version===generation;
   embedded?.dispose?.();embedded=null;body.replaceChildren();status.textContent='';
   backOverview=null;owner=chatOwner();chat=chatKey();body.scrollTop=0;body.classList.remove('tw-grid');restoreAtlasBar();navigation.route(active,active==='extras'&&!unifiedExtras?detail:null);
@@ -495,5 +556,5 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',get
   if(user!==chatOwner()||key!==chatKey()||await this.open('atlas')===false||panel.hidden||active!=='atlas'||!embedded?.openShelfPerson)return false;
   if(user!==chatOwner()||key!==chatKey())return false;
   return embedded.openShelfPerson(ticket);
- },async openRecord(target){if(!target)return this.open('atlas');const key=typeof target==='string'?target:target.tableId+'#'+target.recordId;if(await this.open('atlas')===false||panel.hidden||active!=='atlas'||!embedded?.openRecord)return false;if(!embedded.openRecord(key)){status.textContent='档案不存在或当前不可见';return false}return true;},invalidate,chatChanged(){player?.chatChanged();if(!panel.hidden&&(owner!==chatOwner()||chat!==chatKey()))invalidate();},refresh:()=>active==='workshop'&&embedded?embedded.ready:draw(),close:requestClose,ready:()=>embedded?.ready??Promise.resolve(),settled:()=>embedded?.settled?.()??Promise.resolve(),requestLeave:()=>embedded?.requestLeave?.()??{allowed:true},confirmLeave:()=>embedded?.confirmLeave?.()??Promise.resolve(true),report:()=>({open:!panel.hidden,tab:active,detail,workspace:workspace.report(),atlas:{...atlasStats},statusControls:active==='status'?embedded?.diagnostic?.():undefined,reading:active==='context'?embedded?.diagnostic?.():undefined,workshop:active==='workshop'?embedded?.diagnostic?.():undefined,identity:active==='identity'?embedded?.diagnostic?.():undefined,mailSettings:embedded?.settingsReport?.()}),dispose(){alive=false;player?.dispose();alignmentObserver?.disconnect();resizeObserver?.disconnect();win?.removeEventListener?.('resize',alignToggle);embedded?.dispose?.();bindingEditor?.dispose();root.remove();}};
+ },async openRecord(target){if(!target)return this.open('atlas');const key=typeof target==='string'?target:target.tableId+'#'+target.recordId;if(await this.open('atlas')===false||panel.hidden||active!=='atlas'||!embedded?.openRecord)return false;if(!embedded.openRecord(key)){status.textContent='档案不存在或当前不可见';return false}return true;},invalidate,chatChanged(){player?.chatChanged();if(!panel.hidden&&(owner!==chatOwner()||chat!==chatKey()))invalidate();},refresh:()=>active==='workshop'&&embedded?embedded.ready:draw(),close:requestClose,ready:()=>embedded?.ready??Promise.resolve(),settled:()=>embedded?.settled?.()??Promise.resolve(),requestLeave:()=>embedded?.requestLeave?.()??{allowed:true},confirmLeave:()=>embedded?.confirmLeave?.()??Promise.resolve(true),report:()=>({open:!panel.hidden,tab:active,detail,workspace:workspace.report(),watchlist:{...watchStats,dirty:!!watchDraft},atlas:{...atlasStats},statusControls:active==='status'?embedded?.diagnostic?.():undefined,reading:active==='context'?embedded?.diagnostic?.():undefined,workshop:active==='workshop'?embedded?.diagnostic?.():undefined,identity:active==='identity'?embedded?.diagnostic?.():undefined,mailSettings:embedded?.settingsReport?.()}),dispose(){discardWatch();alive=false;player?.dispose();alignmentObserver?.disconnect();resizeObserver?.disconnect();win?.removeEventListener?.('resize',alignToggle);embedded?.dispose?.();bindingEditor?.dispose();root.remove();}};
 }

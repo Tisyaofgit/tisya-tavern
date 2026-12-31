@@ -333,5 +333,15 @@ export function createChatMediaAtlas({peek,peekHead,mutate,store,cardContext=()=
   const locator=row.source_locator??row.asset_locator??row.url,url=await store.load(locator);if(disposed)throw Error('媒体库已关闭');
   if(!url)throw Error('音频原件尚未载入');project();return url;
  }
- return {view:()=>current,profile:t=>profileAt(bundle,t),profileChange:(t,v,fields)=>profileChange(bundle,t,v,fields),request,afterCommit,refresh,resolveAudio,resolveLocal:locator=>store.load(locator),importAsset,importImage,importRemoteImage,importAudio,importExternal,update,remove,listConditions:()=>listConditions?.()??Promise.resolve({cells:[],rules:[]}),avatar,portrait,sticker,cg,heart,rendering,catalog,audioCatalog,dispose(){disposed=true;store.dispose();}};
+ // Only count results already present in the current chat's projection.
+ function conditionReport(contextKey){
+  if(disposed||!contextKey||current.contextKey!==contextKey)return null;
+  const counts={ready:0,unmatched:0,unknown:0,private:0,invalid_condition:0,out_of_scope:0,missing_condition:0,unavailable:0};
+  for(const row of current.rows)if(row.binding_scope==='chat'&&row.trigger_condition){
+   const code=current.conditions[row.id]?.reasonCode;
+   counts[Object.hasOwn(counts,code)?code:'unavailable']++;
+  }
+  return counts;
+ }
+ return {view:()=>current,conditionReport,profile:t=>profileAt(bundle,t),profileChange:(t,v,fields)=>profileChange(bundle,t,v,fields),request,afterCommit,refresh,resolveAudio,resolveLocal:locator=>store.load(locator),importAsset,importImage,importRemoteImage,importAudio,importExternal,update,remove,listConditions:()=>listConditions?.()??Promise.resolve({cells:[],rules:[]}),avatar,portrait,sticker,cg,heart,rendering,catalog,audioCatalog,dispose(){disposed=true;store.dispose();}};
 }

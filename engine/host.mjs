@@ -67,7 +67,7 @@ import {createConfiguration,materialNames,identitySlots,compilePrompts,compilePr
 import {narrativeRoster} from './narrative-material.mjs';
 import {planMailDelivery} from './companion-prompt.mjs';
 import {formDeliveryCheck} from './reply-form-ownership.mjs';
-import {worldlinePromptMaterial,readWorldlineConfig,WORLDLINE_TABLE,WORLDLINE_RECORD} from './worldline-config.mjs';
+import {worldlinePromptMaterial,readWorldlineConfig,worldlineRoleConditions,WORLDLINE_TABLE,WORLDLINE_RECORD} from './worldline-config.mjs';
 import {configureTags,tagConfiguration} from './tags.mjs';
 import {createWorkspaceTasks} from '../workspace-tasks.js';
 import {journeyWorldId} from './journey-mail-store.mjs';
@@ -649,12 +649,15 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   const profile=account(),story=macroStory();
   const routes=readDefinitions(globalDatabase,profile,story,{delivery:true});
   const automation=routes?.config.triggers?.length?programFor(globalDatabase,profile,story):null;
-  return {next,preferenceRows,globalHead,globalRevision:globalDatabase.revision,profile,routes,automation};
+  // Match preferenceWishSlot's tag inputs without changing the serialized user rows.
+  return {next,preferenceRows:{...settings.playDefaults?.textOverrides,...preferenceRows},globalHead,globalRevision:globalDatabase.revision,profile,routes,automation};
  }
  // Keep names and free-form preferences in world context. Only the fixed format travels to delivery.
  const theaterBySlots=new WeakMap();
  async function present(r,base=null,turn=null){
+  const visit=controller.captureVisit();
   const inputs=base??await preparePresentation(r);
+  if(!visit())return r;
   const {preferenceRows}=inputs,next=base?{...base.next}:inputs.next;
   if(config.playerBinding()?.database&&next.tisya_material_player_archive&&promptEnabled(getSource(),'tisya_material_player_archive'))next.tisya_user_identity='[USER.IDENTITY]\n故事主角：'+next.tisya_user_name+'\n详档见 PlayerArchive。\n[/USER.IDENTITY]';
   combineDossiers(next,id=>promptEnabled(getSource(),id),r?.dossierLinks);
@@ -662,9 +665,15 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   if(conditions){
    const tagPacks=next.tisya_workshop_tag_packs?JSON.parse(next.tisya_workshop_tag_packs):[];
    next.tisya_tag_condition_results=JSON.stringify(await evaluateTagConditions({state:r?.bundle?.state,globalRows:preferenceRows,packs:tagPacks,service:conditions,onError}));
+   if(!visit())return r;
   }
   if(r?.bundle?.state?.tables?.[WORLDLINE_TABLE]?.[WORLDLINE_RECORD]){
-   const worldline=readWorldlineConfig(r.bundle),refs=worldline.role_rules.filter(rule=>rule.presence==='conditional').map(rule=>rule.condition_ref),states=refs.length&&conditions?await conditions.evaluateConditionReferences({conditionRefs:[...new Set(refs)]}):{results:{}};
+   const worldline=readWorldlineConfig(r.bundle),refs=worldlineRoleConditions(worldline);
+   let states={results:{}};
+   if(refs.size&&conditions){
+    const snapshot={state:r.bundle.state,journal:{scope:r.bundle.journal?.scope},contextKey:chatKey(ctx()),revision:r.bundle.local_revision??0};
+    states=conditions.projectConditionReferences({conditionRefs:[...refs]},snapshot);
+   }
    const settings=config.read(),scope={...(r.bundle.journal?.scope??r.bundle.state.runtime?.scope),playerBinding:settings.story.userBinding};
    const route=hasCompanion(r.bundle)?.views?.theater;
    const omitTheater=route==='aux'||route==='off';
@@ -764,7 +773,15 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   historyDiagnostics.preassemblyHits++;
   return candidate;
  }
- async function sync(options={},turn=null){busy=true;try{return await present(await controller.run(options),null,turn);}finally{busy=false;}}
+ async function sync(options={},turn=null){
+  const visit=controller.captureVisit();
+  busy=true;
+  try{
+   const result=await controller.run(options);
+   // Settlement may finish for a departed owner. Never bind its snapshot to the next chat.
+   return visit()?await present(result,null,turn):result;
+  }finally{busy=false;}
+ }
  // A successful CAS commit is already the authoritative result. Reuse its
  // journal/state and compute materials once instead of reading and reconciling
  // the identical turn a second time for the button's visual refresh.
@@ -940,8 +957,8 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   const nativeLayerAudit=captured.nativePresetLayers?.lastFinalization();
   // Repeated delivery of this exact object must still pass every freshness
   // and authority check. Start from the pre-projection input on that retry.
-  const prior=captured.recordPayloads?.get(payload);
-  const incoming=prior&&prior.output===JSON.stringify(payload.messages)?prior.input:payload.messages;
+  const prior=captured.deliveryPayloads?.get(payload);
+  const incoming=prior?.matches(payload.messages)?prior.input:payload.messages;
   const compiledMessages=nativeLayerAudit?clone(incoming):applyCompiledMessages(incoming,captured.source,compile(),expand);const layerProjection=nativeSources?(nativeLayerAudit?{messages:compiledMessages,audit:nativeLayerAudit}:applyRequestLayers(compiledMessages,compile(),{expand})):null;const narrativeProjection=layerProjection?{messages:layerProjection.messages,audit:{status:'source-envelopes',removed:[],reason:'whole-native-source-preserved'}}:{messages:compiledMessages,audit:{status:'source-text-preserved',removed:[],reason:'role-consolidation-without-card-cleanup'}};const consolidated=contractorMessages(narrativeProjection.messages,ctx(),persona(),expand),authorityProjection=projectSystemAuthority(consolidated,captured.nativePresetLayers?.compiled()??compile(),{expand});
   const messages=authorityProjection.messages;
   const displayProjection=captured.displayFormats&&messages.some(m=>typeof m.content==='string'?m.content.includes('&lt;'):Array.isArray(m.content)&&m.content.some(part=>part?.type==='text'&&typeof part.text==='string'&&part.text.includes('&lt;')))
@@ -970,7 +987,9 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    appendDeliveryMaterial(payload.messages,[{role:'user',content:xmlSection('WorldContext',captured.inputs.recordText)}]);
   }
   if(captured.sharedExtension)historyDiagnostics.sharedHeadReads++;
+  let matches;
   lockDeliveryTail(payload.messages);assertDeliveryTail(payload.messages,captured.nativePresetLayers?.compiled?.()??compiled);assertFinalRequestHygiene(payload.messages);contextRecorder.capture(payload,captured.key,{
+   bindMessages:check=>{matches=check;},
    sections:captured.settings.story.sectionDelivery===true,
    compatible:['normal','swipe','regenerate'].includes(captured.type)&&Object.entries(captured.settings.tags).every(([key,value])=>key===value),
   });
@@ -980,10 +999,10 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    captured.replyTarget={chat:c.chat,metadata:c.chatMetadata,user:c.chat.at(-1),index:c.chat.length};
    if(captured.warmed)captured.mediaPrefix=turnEvidence(c);
   }
-  if(captured.inputs.recordText){
-   captured.recordPayloads??=new WeakMap();
-   captured.recordPayloads.set(payload,{input:incoming===prior?.input?incoming:clone(incoming),output:JSON.stringify(payload.messages)});
-  }
+  captured.deliveryPayloads??=new WeakMap();
+  const reused=prior&&incoming===prior.input;
+  captured.deliveryPayloads.set(payload,{input:reused?incoming:clone(incoming),matches});
+  if(reused)historyDiagnostics.deliveryReuses=(historyDiagnostics.deliveryReuses??0)+1;
   captured.accepted=true;
   const trace=captured.reviewHistory?.recallTrace;
   historyDiagnostics.recallCandidates=trace?.candidates??0;
