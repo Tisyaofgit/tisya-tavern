@@ -4,15 +4,40 @@ import {typeOptions} from './object-registry.mjs';
 import {readerAccess} from './archive-reader.mjs';
 import {createRecordSource} from './record-source.mjs';
 import {commandOptions,validateOperand,validateStateValues,runRecordCommand} from './record-commands.mjs';
-import {checkProgram,compileRecordRoutes,evaluateRecordRules,programFor,readConditionFrame,readDefinitions,renderRecordRoutes,routeChange} from './record-macros.mjs';
+import {calendarUnit,checkProgram,compileRecordRoutes,isRecordValue,readRecordSelection,validMacroName,programFor,readConditionFrame,readDefinitions,renderRecordRoutes,routeChange} from './record-macros.mjs';
 import {GLOBAL_PREFERENCE_CONTEXT} from './global-preferences.mjs';
 
 const key=(table,id)=>JSON.stringify([table,id]);
 const stale=()=>fail('MACRO_STALE','当前故事或配置已变化，请重新读取。');
-const fixedCode=code=>['MACRO_CALENDAR','MACRO_EVENT_CONFLICT','MACRO_STATE','MACRO_STATE_CONFLICT','MACRO_TIME','MACRO_TIME_CONFLICT','MACRO_TIME_LIMIT'].includes(code)?code:
+const fixedCode=code=>['MACRO_VALUE','MACRO_CALENDAR','MACRO_EVENT_CONFLICT','MACRO_STATE','MACRO_STATE_CONFLICT','MACRO_TIME','MACRO_TIME_CONFLICT','MACRO_TIME_LIMIT'].includes(code)?code:
  /STALE|CONFLICT|CHANGED|DETACHED|MESSAGE_IDENTITY_MISSING/.test(code)?'MACRO_STALE':
  /ACCESS|DENIED/.test(code)?'MACRO_ACCESS':/COMMAND|WORK/.test(code)?'MACRO_COMMAND':
  ['MACRO_RULE_CYCLE','MACRO_RULE_LIMIT','MACRO_RULE'].includes(code)?code:/TYPE_/.test(code)?'MACRO_DEFINITION':/TRIGGER/.test(code)?'MACRO_TRIGGER':/DEFINITION|FORMAT|REFERENCE|COMPOSITION|MACRO_NAME/.test(code)?'MACRO_DEFINITION':'MACRO_FAILED';
+
+// Take copies synchronously, before joining the next workspace batch.
+function selection(kind,request){
+ const invalid=()=>fail(kind==='rules'?'MACRO_RULE':'MACRO_VALUE',
+  kind==='rules'?'请检查共享条件引用。':'请检查资料宏名称和目标累计量。');
+ if(!Array.isArray(request)||request.length>512)invalid();
+ const keys=[],positions=new Map();
+ for(let i=0;i<request.length;i++){
+  const item=Object.getOwnPropertyDescriptor(request,String(i))?.value;
+  if(kind==='boundaries'){
+   if(!item||Object.getPrototypeOf(item)!==Object.prototype||
+    !Reflect.ownKeys(item).every(k=>k==='name'||k==='total'))invalid();
+   const name=Object.getOwnPropertyDescriptor(item,'name')?.value;
+   const total=Object.getOwnPropertyDescriptor(item,'total')?.value;
+   if(!validMacroName(name)||Object.hasOwn(item,'total')&&(!Number.isSafeInteger(total)||total<0))invalid();
+   const id=key(name,total??null);
+   keys.push(id);
+   positions.set(id,{name,total});
+  }else{
+   if(!(kind==='rules'?validRuleId(item):validMacroName(item)))invalid();
+   keys.push(item);
+  }
+ }
+ return {keys,positions};
+}
 
 function choices(snapshot){
  const access=readerAccess(snapshot),writes=new Map(),tables=createRecordSource(snapshot,{access}).options().map(table=>{
@@ -63,14 +88,15 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
  }
  // Requests issued together by different modules share one snapshot and
  // one projection per rule. Only each caller's own selection leaves here.
- async function queryRules(request){
-  if(request!==undefined&&(!Array.isArray(request)||request.length>512||!Array.from(request).every(validRuleId)))
-   return monitor(()=>true,()=>fail('MACRO_RULE','请检查共享条件引用。'));
-  const ids=request===undefined?null:[...new Set(request)];
+ async function query(kind,request=[]){
+  let selectionCopy;
+  try{selectionCopy=selection(kind,request);}
+  catch(e){return monitor(()=>true,()=>{throw e;});}
+  const {keys,positions}=selectionCopy;
   if(!queued?.current()){
    const owner=account(),id=story(),live=visit(),stamp=visitId;
    const current=()=>stamp===visitId&&live()&&account()===owner&&story()===id;
-   const batch=queued={ids:new Set(),list:false,current};
+   const batch=queued={ids:new Set(),names:new Set(),boundaries:new Map(),current};
    batch.job=monitor(current,async valid=>{
     await Promise.resolve();
     if(queued===batch)queued=null;
@@ -86,24 +112,31 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
     const stats={sharedRules:config.rules?.length??0};
     const result=await select(async(snapshot,mark)=>{
      if(!valid()||!mark?.token||snapshot.state.runtime?.scope?.owner_ref!==owner)stale();
-     const values=batch.ids.size?await evaluateRecordRules(config,batch.ids,{
-      snapshot,queries,projectConditions,playerBinding:player(),current:valid,stats
-     }):new Map();
-     return {values,storyToken:mark.token};
+     const reads=batch.ids.size||batch.names.size||batch.boundaries.size?
+      await readRecordSelection(config,batch,{snapshot,queries,projectConditions,playerBinding:player(),current:valid,stats}):
+      {verdicts:new Map(),values:new Map(),positions:new Map()};
+     return {...reads,storyToken:mark.token};
     });
     const end=await heads(id);
     if(!valid()||pending.size||basis!==evidence()||!result||end.token!==result.storyToken||end.global!==token)stale();
-    stats.unknown=[...result.values.values()].filter(v=>v===null).length;
-    const list=batch.list?(config.rules??[]).map(({id,name})=>({id,name})):[];
-    return {value:{list,values:result.values},stats:{...stats,empty:!list.length&&stats.unknown===result.values.size}};
+    const rules=batch.listRules?(config.rules??[]).map(({id,name})=>({id,name})):[];
+    const values=batch.listValues?config.macros.filter(isRecordValue).map(({name,mode})=>({name,mode})):[];
+    const empty=!rules.length&&!values.length&&[result.verdicts,result.values,result.positions]
+     .every(map=>[...map.values()].every(v=>v===null));
+    return {value:{result,rules,values},stats:{...stats,empty}};
    });
   }
   const batch=queued;
-  if(ids)for(const id of ids)batch.ids.add(id);
-  else batch.list=true;
-  const {list,values}=await batch.job;
+  if(kind==='listRules'||kind==='listValues')batch[kind]=true;
+  else if(kind==='boundaries')for(const [id,item] of positions)batch.boundaries.set(id,item);
+  else for(const id of keys)(kind==='rules'?batch.ids:batch.names).add(id);
+  const {result,rules,values}=await batch.job;
   if(!batch.current())stale();
-  return ids?new Map(ids.map(id=>[id,values.get(id)??null])):clone(list);
+  if(kind==='listRules')return clone(rules);
+  if(kind==='listValues')return clone(values);
+  if(kind==='boundaries')return keys.map(id=>result.positions.get(id)??null);
+  const chosen=kind==='rules'?result.verdicts:result.values;
+  return new Map(keys.map(id=>[id,chosen.get(id)??null]));
  }
  function open(){
   const generation=++epoch,live=visit(),owner=account(),id=story();
@@ -185,6 +218,31 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
     return {value:text,stats:{...counts,empty:!text}};
    });
   }
+  // Editor trials share the same projector but are pinned to the open
+  // selection. Draft values never enter another module's saved read batch.
+  function testValue(name,inputMacros,draftFields){
+   return run(async valid=>{
+    const origin=versioned(selected?.version,valid);
+    if(!validMacroName(name))fail('MACRO_VALUE','请检查资料宏名称。');
+    const config=inputMacros===undefined?origin.config:checkProgram({
+     macros:inputMacros,calendarFields:draftFields??[],commands:[],templates:[]});
+    const macro=config.macros.find(m=>m.name===name);
+    if(!macro||!isRecordValue(macro))fail('MACRO_VALUE','请选择可单独读取的资料宏。');
+    const timed=macro.mode==='calendar'&&macro.output==='total';
+    const requested={ids:new Set(),names:new Set([name]),boundaries:timed?new Map([[name,{name}]]):new Map()};
+    return onSelection(origin,valid,async snapshot=>{
+     const stats={};
+     const {values,positions}=await readRecordSelection(config,requested,
+      {snapshot,queries,projectConditions,playerBinding:player(),current:valid,stats});
+     const value={value:values.get(name)};
+     if(timed){
+      value.boundary=positions.get(name);
+      value.unit=calendarUnit(config,macro);
+     }
+     return {value,stats:{...stats,empty:value.value===null}};
+    });
+   });
+  }
   function testCondition(row,inputMacros,draftRules,draftFields){
    return run(async valid=>{
     const origin=versioned(selected?.version,valid);
@@ -231,7 +289,7 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
     return {value:result,stats:{commands:1,changed:result.changed,replayed:Number(result.replayed)}};
    }));
   }
-  return Object.freeze({current,read:()=>run(read),save,execute,preview,testCondition,
+  return Object.freeze({current,read:()=>run(read),save,execute,preview,testCondition,testValue,
    commandOptions:(table,recordId)=>current()?selected?.writes.get(key(table,recordId))??[]:[],
    dispose(){selected=null;if(epoch===generation){epoch++;if(report.stage==='collecting')update('unavailable');}}});
  }
@@ -248,5 +306,8 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
    return {value:text,stats};
   });
  }
- return {open,invalidate,listRules:()=>queryRules(),evaluateRules:ids=>queryRules(ids??null),decide:monitor,deliver,wait,pending:()=>pending.size,report:()=>({...report})};
+ return {open,invalidate,listRules:()=>query('listRules'),evaluateRules:ids=>query('rules',ids??null),
+  listValues:()=>query('listValues'),readValues:names=>query('values',names??null),
+  readBoundaries:items=>query('boundaries',items??null),
+  decide:monitor,deliver,wait,pending:()=>pending.size,report:()=>({...report})};
 }

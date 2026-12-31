@@ -21,6 +21,11 @@ const routeId=(owner,story)=>stableId([ROUTES,owner,story]);
 const address=(a,b)=>JSON.stringify([a,b]);
 const validKey=x=>typeof x==='string'&&x.length<=200&&!!x.trim()&&!Object.hasOwn(Object.prototype,x);
 const validName=s=>validKey(s)&&/^[\p{L}\p{N}_-]{1,36}$/u.test(s);
+export {validName as validMacroName};
+// Cardinality belongs to the declaration. A list with one result remains
+// a list, and narrative formatting never grants access to a raw value.
+export const isRecordValue=m=>m.mode==='calendar'||
+ (m.mode==='value'||m.mode==='membership')&&singleSubject(m.subject);
 const shape=(o,keys)=>o&&Object.getPrototypeOf(o)===Object.prototype&&Object.keys(o).every(k=>keys.includes(k));
 const check=(ok,code='MACRO_DEFINITION')=>{if(!ok)fail(code,'请检查宏的名称、绑定和模板引用');};
 const blank=()=>({macros:[],templates:[],commands:[]});
@@ -70,6 +75,7 @@ function calendarIndex(config){
  if(Object.isFrozen(config))calendarIndexes.set(config,index);
  return index;
 }
+export const calendarUnit=(config,macro)=>calendarIndex(config).root(macro.field)?'tick':'minute';
 function calendarProjection(index,snapshot,stats){
  let minute;
  const values=new Map(),seen=new Set();
@@ -295,7 +301,7 @@ function observe(source,m,stats,targets){
 // Resolve only active operands. The same authorized scalar can serve several
 // bindings; the workspace coalesces aliases by their physical coordinate.
 export async function readTriggerInputs(config,{snapshot,playerBinding,current,queries,stats={},targets,
- sources=triggerSources(config.triggers,config.rules),cache,calendar=calendarProjection(calendarIndex(config),snapshot,stats)}){
+ sources=triggerSources(config.triggers,config.rules),cache,counts,calendar=calendarProjection(calendarIndex(config),snapshot,stats)}){
  const names=new Set(sources.macros),values=new Map();
  const outputs=config.macros.filter(m=>m.mode==='calendar'&&names.has(m.name));
  for(const m of outputs){
@@ -351,6 +357,10 @@ export async function readTriggerInputs(config,{snapshot,playerBinding,current,q
    }
   }
   if(cache)cache.report=pipeline.report();
+  if(counts){
+   const {fields,batches}=pipeline.report();
+   Object.assign(counts,{fields,batches});
+  }
   return finish();
  }finally{pipeline.close();}
 }
@@ -375,13 +385,51 @@ export async function readConditionFrame(config,scope){
  return {facts,groups,decisions,calendar,shared:sources.shared,byTrigger:sources.byTrigger};
 }
 
-// Reusable read-only lookup for modules and narrative sections. The caller
-// supplies a verified story program. Unknown IDs never select a default.
+// All read-only consumers use the same evidence frame. The caller owns the
+// validated story program. Internal dependencies never become result keys.
+export async function readRecordSelection(config,{ids,names,boundaries},scope){
+ const rules=config.rules??[],stats=scope.stats??{};
+ const consumers=rules.filter(r=>ids.has(r.id)).map(r=>({enabled:true,ruleRef:r.id}));
+ const sources=triggerSources(consumers,rules);
+ const readable=new Map(config.macros.filter(isRecordValue).map(m=>[m.name,m]));
+ for(const name of names)if(readable.has(name))sources.macros.add(name);
+ const cumulative=name=>{
+  const m=readable.get(name);
+  return m?.mode==='calendar'&&m.output==='total'?m:null;
+ };
+ for(const {name} of boundaries.values())if(cumulative(name))sources.macros.add(name);
+ const {facts,decisions,calendar}=await readConditionFrame(config,{...scope,sources,stats,counts:stats});
+ const values=new Map(),verdicts=new Map(),positions=new Map();
+ for(const name of names)values.set(name,readable.has(name)?facts.get(name)??null:null);
+ for(const id of ids)verdicts.set(id,decisions.get(id)??null);
+ // Inverse projection is only available after an authorized observation.
+ // Multiple aliases and next/explicit requests can share the same boundary.
+ const resolved=new Map();
+ for(const [key,{name,total}] of boundaries){
+  const m=cumulative(name),now=facts.get(name);
+  const n=total??now+1;
+  if(!m||!Number.isSafeInteger(now)||!Number.isSafeInteger(n)){
+   positions.set(key,null);
+   continue;
+  }
+  const target=address(m.field,n);
+  if(!resolved.has(target)){
+   try{resolved.set(target,calendar.boundary(m.field,n));}
+   catch(e){
+    if(e?.code!=='MACRO_CALENDAR')throw e;
+    resolved.set(target,null);
+   }
+  }
+  positions.set(key,resolved.get(target));
+ }
+ const missing=map=>[...map.values()].filter(v=>v===null).length;
+ Object.assign(stats,{unknown:missing(verdicts),valueRequests:values.size,valueUnknown:missing(values),
+  boundaryRequests:positions.size,boundaryUnknown:missing(positions),boundaries:resolved.size});
+ return {verdicts,values,positions};
+}
+
 export async function evaluateRecordRules(config,ids,scope){
- const requested=new Set(ids),rules=config.rules??[];
- const triggers=rules.filter(r=>requested.has(r.id)).map(r=>({enabled:true,ruleRef:r.id}));
- const {decisions}=await readConditionFrame({macros:config.macros,rules,triggers,calendarFields:config.calendarFields},scope);
- return new Map([...requested].map(id=>[id,decisions.get(id)??null]));
+ return (await readRecordSelection(config,{ids:new Set(ids),names:[],boundaries:new Map()},scope)).verdicts;
 }
 
 // Dice are transient typed cells in the same render plan. They never become

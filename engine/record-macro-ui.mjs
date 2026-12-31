@@ -73,6 +73,7 @@ const byName=rows=>rows.map(r=>({id:r.name,label:r.name}));
 const dieOutputs=r=>['点数','合计','修正',...(r.target?['结果']:[])];
 const warning='正式普通回合发送前，启用的触发器可能自动修改存档。已结算的改动在取消发送或断网后仍会保留。预览不掷骰、不写入，重试不重掷。';
 const ruleErrors={
+ MACRO_VALUE:'请检查资料宏名称，选择单个对象的原值、判断结果或历法读数。',
  MACRO_EVENT_CONFLICT:'变化触发器不能改写自身的观测来源。请重新选择指令的目标字段。',
  MACRO_CALENDAR:'请检查历法字段的来源、引用和分段。起点用非负整数，分组大小和段长用正整数。',
  MACRO_TIME:'请核对时间来源，时长和间隔至少填一项，均用正整数。间隔需配一条加法指令。',
@@ -114,7 +115,7 @@ export function mountRecordMacros(main,{service}){
  function live(){try{return present()&&session?.current()===true;}catch{return false;}}
  function hidePreview(trialResult){
   preview.hidden=true;preview.textContent='';
-  for(const item of body.querySelectorAll('.rm-condition-result'))if(!trialResult||item===trialResult)item.textContent='';
+  for(const item of body.querySelectorAll('[data-macro-result]'))if(!trialResult||item===trialResult)item.textContent='';
  }
  function expire(){
   if(!present())return;
@@ -537,22 +538,44 @@ export function mountRecordMacros(main,{service}){
   const op=membership(draft.macros.find(m=>m.name===node.macro))?'为':comparisons[node.compare];
   return '「'+node.macro+'」'+op+'「'+(node.value||'待填')+'」';
  }
- function trial(row,label=''){
-  if(typeof session.testCondition!=='function')return;
-  const result=el('p',null,'rm-condition-result');
+ function trialAction(kind,title,read,label){
+  const condition=kind==='testCondition';
+  const result=el('p',null,condition?'rm-condition-result':undefined);
+  result.dataset.macroResult=condition?'condition':'value';
   result.setAttribute('aria-live','polite');
-  const check=button('试判条件','testCondition',()=>{
+  const check=button(title,kind,()=>{
    if(!active()||blocked)return;
-   run('testCondition',async()=>{
-    const verdict=await session.testCondition(structuredClone(row),structuredClone(draft.macros),
-     structuredClone(draft.rules??[]),structuredClone(draft.calendarFields??[]));
+   run(kind,async()=>{
+    const text=await read();
     if(!live()){expire();return;}
-    result.textContent=verdict===true?'满足':verdict===false?'不满足':'暂时无法确认';
+    result.textContent=text??'暂时无法确认';
     status.textContent=dirty?'有尚未保存的修改。':'';
    },result);
   });
-  if(label)check.setAttribute('aria-label','试判'+label);
-  body.append(actions(check,result),note('只看当前条件，不判定是否触发，不掷骰或执行指令。'));
+  if(label)check.setAttribute('aria-label',label);
+  body.append(actions(check,result));
+ }
+ function trial(row,label=''){
+  if(typeof session.testCondition!=='function')return;
+  trialAction('testCondition','试判条件',async()=>{
+   const verdict=await session.testCondition(structuredClone(row),structuredClone(draft.macros),
+    structuredClone(draft.rules??[]),structuredClone(draft.calendarFields??[]));
+   return verdict===true?'满足':verdict===false?'不满足':null;
+  },label&&'试判'+label);
+  body.append(note('只看当前条件，不判定是否触发，不掷骰或执行指令。'));
+ }
+ function trialValue(row){
+  if(typeof session.testValue!=='function'||!eligible(row,'macro'))return;
+  trialAction('testValue','试读当前值',async()=>{
+   const {value,boundary,unit}=dirty?
+    await session.testValue(row.name,structuredClone(draft.macros),structuredClone(draft.calendarFields??[])):
+    await session.testValue(row.name);
+   if(value==null)return null;
+   const text=value===true?'是':value===false?'否':String(value);
+   if(!calendar(row)||row.output!=='total'||boundary===undefined)return text;
+   if(boundary===null)return text+' · 下一边界暂时无法确认';
+   return text+' · 下一边界 · '+(unit==='minute'?'世界累计 '+boundary+' 分钟':'原始刻度 '+boundary);
+  });
  }
  function ruleFor(config,row){
   return config.rules?.find(r=>r.id===row.ruleRef);
@@ -1002,7 +1025,7 @@ export function mountRecordMacros(main,{service}){
    button(names[kind]+' · '+r.name+(r.enabled===false?'（已停用）':''),'viewUse',()=>jump(kind,i)))));
   if(controlled.length)body.append(note('删除前请先解除持续状态的引用。'),group('rm-pills',...controlled.map(t=>
    button('触发器 · '+t.name+(t.enabled?'':'（已停用）'),'viewUse',()=>jump('triggers',draft.triggers.indexOf(t))))));
-  if(tab==='macros')macroEditor(row);
+  if(tab==='macros'){macroEditor(row);trialValue(row);}
   else if(tab==='calendarFields')calendarEditor(row);
   else if(tab==='templates')templateEditor(row);
   else if(tab==='triggers')triggerEditor(row);
@@ -1194,10 +1217,10 @@ export function mountRecordMacros(main,{service}){
   base=structuredClone(result.config);draft=structuredClone(base);
   dirty=false;blocked=false;hidePreview();draw();status.textContent=message;
  }
- function run(kind,task,conditionResult){
+ function run(kind,task,trialResult){
   if(busy||!present())return pending;
-  busy=kind;status.textContent={read:'正在读取…',preview:'正在预览…',testCondition:'正在试判…',save:'正在保存…',execute:'正在执行…'}[kind];
-  hidePreview(conditionResult);sync();
+  busy=kind;status.textContent={read:'正在读取…',preview:'正在预览…',testCondition:'正在试判…',testValue:'正在试读…',save:'正在保存…',execute:'正在执行…'}[kind];
+  hidePreview(trialResult);sync();
   pending=(async()=>{
    try{await task();}
    catch(e){
@@ -1206,7 +1229,7 @@ export function mountRecordMacros(main,{service}){
     const code=String(e?.code??'');
     const stale=!Object.hasOwn(ruleErrors,code)&&/CONFLICT|STALE|CHANGED|ACCESS|DENIED|SCOPE|TIMEOUT|DETACHED/.test(code);
     if(stale||kind==='execute')blocked=true;
-    if(kind==='testCondition'&&conditionResult)conditionResult.textContent='暂时无法确认';
+    if(trialResult)trialResult.textContent='暂时无法确认';
     status.textContent=kind==='execute'?'未能核实执行结果。请重新读取并核对记录，避免重复执行。':
      stale?'权限或版本已变化。请重新读取，核对后再操作。':({
       MESSAGE_IDENTITY_MISSING:'聊天消息尚未保存，请等待载入后重新读取。',

@@ -1631,3 +1631,199 @@ test('calendar field captions do not recreate edges and a retry cannot use a die
  assert.doesNotMatch(changed,/凭证/);
  assert.equal((await host.readDatabase()).revision,version);
 });
+
+test('module values coalesce with shared rules, load one physical field and return independent slices without settlement',async()=>{
+ const projections=[],f=await gateFixture(projections),{host}=f,api=host.recordMacros;
+ const session=api.open(),draft=await session.read();
+ const program={...config,
+  calendarFields:[{id:'pair',name:'内部时标',source:'macro',ref:'次数',step:'2'}],
+  macros:[...config.macros,{...config.macros[1],name:'别名'},calendarOutput('双数','pair','total'),
+   {...binding,name:'未请求',mode:'value',field:'name'}],
+  rules:[showRule(1),depends('program','show')],
+  triggers:[{name:'自动巡查',enabled:true,mode:'turn',dice:'d6',onPass:command.name}]};
+ await session.save(program,draft.version);
+ const before=await host.readDatabase(),prefs=await host.readGlobalPreferences();
+ const request=['双数','双数','缺失'],pending=api.readValues(request);
+ request.splice(0,3,'未请求');
+ const [a,b,c,d,e,shared]=await Promise.all([pending,api.readValues(['次数','别名','双数']),
+  api.listValues(),api.listValues(),api.listRules(),api.evaluateRules(['program','show'])]);
+ assert.deepEqual(a,new Map([['双数',0],['缺失',null]]));
+ assert.deepEqual(b,new Map([['次数',0],['别名',0],['双数',0]]));
+ assert.deepEqual(c,[{name:'次数',mode:'value'},{name:'别名',mode:'value'},
+  {name:'双数',mode:'calendar'},{name:'未请求',mode:'value'}]);
+ assert.deepEqual(c,d);
+ assert.deepEqual(e,[{id:'show',name:'允许开演'},{id:'program',name:'program'}]);
+ assert.deepEqual(shared,new Map([['program',false],['show',false]]));
+ assert.deepEqual(projections,[['gate']]);
+ c[0].name='local';a.set('双数',40);
+ assert.equal(d[0].name,'次数');
+ assert.equal(b.get('双数'),0);
+ const safe=safeDataInspection({recordMacros:api.report()}).recordMacros;
+ assert.deepEqual([safe.valueRequests,safe.valueUnknown,safe.fields,safe.batches,safe.ruleChecks],[4,1,1,1,2]);
+ assert.doesNotMatch(JSON.stringify(safe),/双数|缺失|内部时标|别名|未请求|夜航|progress_current|watch|巡查|gate|次数/);
+ assert.equal(session.current(),true);
+ assert.deepEqual(await host.readDatabase(),before);
+ assert.deepEqual(await host.readGlobalPreferences(),prefs);
+ await f.write({progress_current:7});
+ const awake=f.create();
+ const resumed=await awake.readDatabase();
+ assert.deepEqual(await awake.recordMacros.readValues(['双数','未请求']),new Map([['双数',3],['未请求','夜航']]));
+ assert.deepEqual(await awake.readDatabase(),resumed);
+ assert.equal(await progress(awake),7);
+});
+
+test('module values distinguish false, zero and unknown, recheck type grants and never flatten a singleton list',async()=>{
+ const {host,session,deny,restore}=await performanceFixture(),api=host.recordMacros;
+ const types=[{id:'班次',label:'班次',parents:[],capabilities:['放行']}],editor=host.objectTypes.open();
+ const grant=async enabled=>editor.save({types,assignments:enabled?[{table,recordId,types:['班次']}]:[]},(await editor.read()).version);
+ await grant(false);
+ const requires={capabilities:['放行']};
+ const macros=[...config.macros,
+  {...binding,name:'可通行',mode:'membership',requires},
+  {...config.macros[1],name:'许可值',requires},
+  {table,subject:'matching',name:'名单',mode:'value',field,requires},
+  {...config.macros[1],name:'未填',field:'progress_target'},
+  calendarOutput('许可拍','phase','total')];
+ const calendarFields=[{id:'phase',name:'时标',source:'macro',ref:'许可值',step:'1'}];
+ await session.save({macros,calendarFields,templates:[],commands:[]},(await session.read()).version);
+ assert.deepEqual(await api.listValues(),[{name:'次数',mode:'value'},{name:'可通行',mode:'membership'},
+  {name:'许可值',mode:'value'},{name:'未填',mode:'value'},{name:'许可拍',mode:'calendar'}]);
+ const read=()=>api.readValues(['次数','可通行','许可值','许可拍','名单','未填','简报','计量']);
+ const expected=(raw,allowed,derived)=>new Map([['次数',raw],['可通行',allowed],['许可值',derived],['许可拍',derived],
+  ['名单',null],['未填',null],['简报',null],['计量',null]]);
+ assert.deepEqual(await read(),expected(0,false,null));
+ assert.equal(api.report().valueUnknown,6);
+ await grant(true);
+ assert.deepEqual(await read(),expected(0,true,0));
+ await changeRows(host,[deny(recordId)]);
+ assert.deepEqual(await read(),expected(null,true,null));
+ assert.deepEqual(await api.readValues(['次数','许可拍']),new Map([['次数',null],['许可拍',null]]));
+ assert.equal(api.report().stage,'empty');
+ await changeRows(host,[restore(recordId)]);
+ assert.deepEqual(await read(),expected(0,true,0));
+ await grant(false);
+ assert.deepEqual(await read(),expected(0,false,null));
+});
+
+test('module values reject malformed requests and invalidate a pending result before switching stories',async()=>{
+ const f=await fixture(),{host,session,ctx}=f,api=host.recordMacros;
+ await session.save(config,f.first.version);
+ for(const bad of [undefined,null,'次数',{},Array(1),[''],['非法 名称'],['__proto__'],['x'.repeat(37)],Array(513).fill('次数')]){
+  await assert.rejects(api.readValues(bad),{code:'MACRO_VALUE'});
+  assert.equal(safeDataInspection({recordMacros:api.report()}).recordMacros.code,'MACRO_VALUE');
+ }
+ assert.deepEqual(await api.readValues([]),new Map());
+ assert.equal(api.report().stage,'empty');
+ assert.deepEqual(await api.readValues(Array(512).fill('次数')),new Map([['次数',0]]));
+ const old={chatId:ctx.chatId,chatMetadata:ctx.chatMetadata,chat:ctx.chat};
+ const pending=api.readValues(['次数']),listing=api.listValues();
+ host.leaveChat();
+ Object.assign(ctx,{chatId:'second',chatMetadata:{integrity:'ok'},chat:[{is_user:true,mes:'同名测试。'}]});
+ await Promise.all([assert.rejects(pending,{code:'MACRO_STALE'}),assert.rejects(listing,{code:'MACRO_STALE'})]);
+ await host.initialize();
+ assert.deepEqual(await api.listValues(),[]);
+ assert.deepEqual(await api.readValues(['次数']),new Map([['次数',null]]));
+ await f.write({name:'第二场',progress_current:17});
+ const other=api.open();
+ await other.save({macros:[config.macros[1]],templates:[],commands:[]},(await other.read()).version);
+ assert.deepEqual(await api.readValues(['次数']),new Map([['次数',17]]));
+ host.leaveChat();Object.assign(ctx,old);
+ assert.deepEqual(await api.readValues(['次数']),new Map([['次数',0]]));
+});
+
+test('module values discard delayed delivery after a timeout or changed projection head',async()=>{
+ const blocker=Promise.withResolvers(),identity={account:()=>1,story:()=>2,visit:()=>()=>true};
+ const slow=createRecordMacroService({...identity,settled:()=>blocker.promise,timeout:15});
+ const pending=slow.readValues(['迟到']);
+ assert.equal(slow.report().stage,'collecting');
+ await assert.rejects(pending,{code:'MACRO_TIMEOUT'});
+ assert.equal(slow.report().stage,'timeout');
+ blocker.resolve();
+ await Promise.resolve();
+ assert.equal(slow.report().stage,'timeout');
+ const before=Promise.withResolvers(),resume=Promise.withResolvers();
+ const service=createRecordMacroService({...identity,settled:async()=>{},evidence:()=>0,
+  preferences:{read:async({onProjectionHead})=>{onProjectionHead({token:'prefs'});return {state:{tables:{}}};}},
+  select:async fn=>fn({state:{runtime:{scope:{owner_ref:1}}}},{token:'old'}),
+  player:()=>null,heads:async()=>{before.resolve();await resume.promise;return {token:'new',global:'prefs'};}});
+ const late=service.readValues(['迟到']),shared=service.listRules();
+ await before.promise;
+ resume.resolve();
+ await Promise.all([assert.rejects(late,{code:'MACRO_STALE'}),assert.rejects(shared,{code:'MACRO_STALE'})]);
+ assert.equal(service.report().code,'MACRO_STALE');
+});
+
+test('module values resolve ordered calendar boundaries only from readable registered cumulative outputs',async()=>{
+ const f=await calendarFixture(),{host,row,deny,restore}=f,api=host.recordMacros;
+ const before=await host.readDatabase();
+ const wanted=[{name:'潮次'},{name:'潮次',total:4},{name:'潮次',total:0},{name:'拍数'},{name:'潮次'},
+  {name:'轮数'},{name:'潮名'},{name:'剧场时刻'},{name:'wave'},{name:'未知'}];
+ const boundary=api.readBoundaries(wanted);
+ wanted[1].total=7;
+ wanted[2].name='另一个';
+ const [at,values,rules]=await Promise.all([boundary,api.readValues(['潮次','拍数']),api.evaluateRules(['flat'])]);
+ assert.deepEqual(at,[106,126,100,102,106,null,null,null,null,null]);
+ assert.deepEqual(values,new Map([['潮次',0],['拍数',0]]));
+ assert.deepEqual(rules,new Map([['flat',false]]));
+ assert.deepEqual([api.report().fields,api.report().batches,api.report().ruleChecks],[1,1,1]);
+ assert.deepEqual(await host.readDatabase(),before);
+ const request=[{name:'潮次'},{name:'潮次',total:4},{name:'拍数'}];
+ await changeRows(host,[row('cue',116)]);
+ assert.deepEqual(await api.readBoundaries(request),[120,126,118]);
+ // The implicit next boundary and an explicit target share an inverse.
+ // An unrepresentable position must not invalidate the rest of the batch.
+ assert.deepEqual(await api.readBoundaries([{name:'潮次'},{name:'潮次',total:3},
+  {name:'潮次',total:Number.MAX_SAFE_INTEGER},{name:'潮次'}]),[120,120,null,120]);
+ const stats=safeDataInspection({recordMacros:api.report()}).recordMacros;
+ assert.deepEqual([stats.boundaryRequests,stats.boundaries,stats.boundaryUnknown],[3,2,1]);
+ await changeRows(host,[deny('cue')]);
+ assert.deepEqual(await api.readBoundaries(request),[null,null,null]);
+ await changeRows(host,[restore('cue')]);
+ assert.deepEqual(await api.readBoundaries(request),[120,126,118]);
+ for(const bad of [null,'潮次',Array(1),['潮次'],[{}],[{name:'潮次',total:-1}],[{name:'潮次',total:1.2}],
+  [{name:'潮次',total:Number.MAX_SAFE_INTEGER+1}],[{name:'潮次',table}]]){
+  await assert.rejects(api.readBoundaries(bad),{code:'MACRO_VALUE'});
+ }
+});
+
+test('module values isolate editor draft readings from saved queries and reject a superseded selection',async()=>{
+ const {host,session,program,row,deny}=await calendarFixture(),api=host.recordMacros;
+ const before=await host.readDatabase(),prefs=await host.readGlobalPreferences();
+ assert.deepEqual(await session.testValue('潮名'),{value:'涨潮'});
+ assert.deepEqual(await session.testValue('潮次'),{value:0,boundary:106,unit:'tick'});
+ const draft=structuredClone(program.calendarFields);
+ draft.find(f=>f.id==='beat').step='3';
+ const [trial,saved]=await Promise.all([
+  session.testValue('潮次',program.macros,draft),
+  api.readBoundaries([{name:'潮次'}])
+ ]);
+ assert.deepEqual(trial,{value:0,boundary:109,unit:'tick'});
+ assert.deepEqual(saved,[106]);
+ assert.deepEqual(await session.testValue('潮次'),{value:0,boundary:106,unit:'tick'});
+ await assert.rejects(session.testValue('未注册'),{code:'MACRO_VALUE'});
+ assert.deepEqual(await host.readDatabase(),before);
+ assert.deepEqual(await host.readGlobalPreferences(),prefs);
+ await changeRows(host,[row('cue',116)]);
+ await assert.rejects(session.testValue('潮次'),{code:'MACRO_STALE'});
+ await session.read();
+ assert.deepEqual(await session.testValue('潮次'),{value:2,boundary:120,unit:'tick'});
+ await changeRows(host,[deny('cue')]);
+ await session.read();
+ assert.deepEqual(await session.testValue('潮次'),{value:null,boundary:null,unit:'tick'});
+ const safe=safeDataInspection({recordMacros:api.report()}).recordMacros;
+ assert.equal(safe.stage,'empty');
+ assert.doesNotMatch(JSON.stringify(safe),/潮次|cue|剧场时刻|涨潮|progress_current/);
+});
+
+test('module values editor trials use world minutes and return the raw cross-year boundary without saving',async()=>{
+ const {session,host}=await theatreClock();
+ await session.read();
+ const before=await host.readDatabase(),prefs=await host.readGlobalPreferences();
+ const macros=[calendarOutput('相位','light','total')];
+ const fields=[{id:'light',name:'灯时',source:'world',offset:'9598',parts:[
+  {label:'照明',size:'3'},{label:'熄灯',size:'1'}]}];
+ assert.deepEqual(await session.testValue('相位',macros,fields),{value:0,boundary:9601,unit:'minute'});
+ assert.deepEqual(await host.recordMacros.readBoundaries([{name:'相位'}]),[null]);
+ assert.deepEqual(await host.readDatabase(),before);
+ assert.deepEqual(await host.readGlobalPreferences(),prefs);
+});

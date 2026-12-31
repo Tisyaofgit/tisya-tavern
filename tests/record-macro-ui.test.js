@@ -1357,3 +1357,96 @@ test('历法输入校验拒绝越界、失效引用和循环，保留未知引�
  click('preview');assert.match(query('[role=status]').textContent,/历法字段/);
  assert.equal(seen.save.length,0);
 });
+
+test('单值宏按需试读，保留零、真假和未知，显示文本不解析为 HTML',async t=>{
+ const {session,panel,edit,tab,query,click,seen,button,main}=fixture(t,
+  {macros:[source,predicate],commands:[],templates:[]},catalog,undefined,objectTypes);
+ const result=()=>query('[data-macro-result=value]')?.textContent;
+ const calls=[];
+ let answer=0;
+ session.testValue=async(...args)=>{calls.push(args);return {value:answer};};
+ await panel.ready;
+ assert.equal(button('testValue').textContent,'试读当前值');
+ assert.equal(calls.length,0);
+ click('testValue');await panel.settled();
+ assert.deepEqual(calls,[['阅历']]);assert.equal(result(),'0');
+ edit('picker','1');assert.equal(result(),'');
+ assert.equal(calls.length,1);
+ for(const [value,expected] of [[true,'是'],[false,'否'],[null,'暂时无法确认']]){
+  answer=value;click('testValue');await panel.settled();
+  assert.equal(result(),expected);
+  assert.deepEqual(calls.at(-1),['能演出']);
+ }
+ edit('picker','0');answer='<img src=x> {{阅历}}';click('testValue');await panel.settled();
+ assert.equal(result(),answer);assert.ok(!main.querySelector('img'));
+ tab('templates');tab('macros');assert.equal(result(),'');
+ assert.equal(panel.requestLeave().allowed,true);
+ assert.equal(seen.save.length+seen.execute.length+seen.preview.length+seen.confirm.length,0);
+});
+
+test('列表、简表与表达不提供单值试读，改选和录入立即清除原值',async t=>{
+ const {panel,session,button,edit,click,query}=fixture(t,
+  {macros:[source],commands:[],templates:[]},catalog,undefined,objectTypes);
+ await panel.ready;assert.equal(button('testValue'),null);
+ session.testValue=async()=>({value:12});
+ edit('subject','focus');assert.equal(button('testValue'),null);
+ edit('subject','matching');assert.equal(button('testValue'),null);
+ edit('subject','record');click('testValue');await panel.settled();
+ assert.equal(query('[data-macro-result=value]').textContent,'12');
+ edit('name','更新名称');assert.equal(query('[data-macro-result=value]').textContent,'');
+ edit('mode','expression');assert.equal(button('testValue'),null);
+ edit('mode','form');assert.equal(button('testValue'),null);
+ edit('mode','value');assert.ok(button('testValue'));
+});
+
+test('历法试读按当前草稿取依赖并显示原始计量边界，未读到的值不带出边界',async t=>{
+ const {panel,session,tab,edit,click,query,seen,key}=calendarFixture(t);
+ const result=()=>query('[data-macro-result=value]').textContent;
+ const calls=[];
+ let answer={value:2,boundary:120,unit:'tick'};
+ session.testValue=async(...args)=>{calls.push(args);return answer;};
+ await panel.ready;edit('picker','4');
+ assert.equal(key('name').value,'换潮次数');
+ click('testValue');await panel.settled();
+ assert.deepEqual(calls,[['换潮次数']]);assert.equal(result(),'2 · 下一边界 · 原始刻度 120');
+ tab('calendarFields');edit('source','world');edit('step','4');
+ tab('macros');edit('name','次数');
+ answer={value:0,boundary:112,unit:'minute'};click('testValue');await panel.settled();
+ assert.equal(result(),'0 · 下一边界 · 世界累计 112 分钟');
+ const [name,macros,fields]=calls[1];
+ assert.equal(name,'次数');assert.equal(macros[4].name,name);assert.equal(fields[0].source,'world');
+ assert.equal(fields[0].step,'4');assert.equal(seen.config.calendarFields[0].source,'macro');
+ answer={value:2,boundary:null};click('testValue');await panel.settled();
+ assert.equal(result(),'2 · 下一边界暂时无法确认');
+ answer={value:null,boundary:12345};click('testValue');await panel.settled();
+ assert.equal(result(),'暂时无法确认');
+ edit('output','label');answer={value:'落潮',boundary:12345};click('testValue');await panel.settled();
+ assert.equal(result(),'落潮');assert.equal(macros[4].output,'total');
+ assert.equal(seen.save.length+seen.execute.length+seen.preview.length,0);
+});
+
+test('试读期间拦截重复点击，权限失效、切档或关闭均不保留值和异常详情',async t=>{
+ for(const finish of ['stale','switch','close']){
+  const {session,panel,click,query,seen,main}=fixture(t,{macros:[source],commands:[],templates:[]});
+  const deferred=Promise.withResolvers();
+  let calls=0;
+  session.testValue=async()=>++calls===1?{value:'旧数据'}:deferred.promise;
+  await panel.ready;click('testValue');await panel.settled();
+  const output=query('[data-macro-result=value]');
+  assert.equal(output.textContent,'旧数据');
+  click('testValue');click('testValue');
+  assert.equal(calls,2);assert.equal(output.textContent,'');
+  assert.equal(panel.requestLeave().allowed,false);
+  if(finish==='stale')deferred.reject(Object.assign(Error('private-canary'),{code:'MACRO_STALE'}));
+  else{
+   if(finish==='close')panel.dispose();else seen.live=false;
+   deferred.resolve({value:'private-canary'});
+  }
+  await panel.settled();
+  if(finish==='stale'){
+   assert.equal(output.textContent,'暂时无法确认');assert.match(main.textContent,/重新读取/);
+  }else assert.equal(output.textContent,'');
+  assert.doesNotMatch(main.textContent,/旧数据|private-canary/);
+  assert.equal(seen.save.length+seen.execute.length+seen.preview.length,0);
+ }
+});
