@@ -64,7 +64,7 @@ CRAFT-01 至 05 共用[四段对照](craft-retest.md)和[第二次对照](craft-
 | CORE-01 | 动态引用的提供方、解析时机和失败位置分散。 | 先补手机专表、普通表与执行器引用清单。统一报告只留类别、阶段、固定错误码与数量，不泄露资料。 |
 | CORE-02 | 状态、日志、手改与派生索引的更新粒度仍有全量工作。 | 接 PERF-03。按事务触达范围复用现有备份区、写区与 CAS，测删除、回退、损坏、并发和冷重开。 补同键删后重建与末次删除，增量图鉴须与全量重建一致。 |
 | CORE-03 | 多个目录、页签与表单各自枚举字段。 | 核调用图，在底层只共享纯目录读取。权限、角色与表单可写范围仍由原边界判定。 |
-| CORE-04 | [架构公约评审稿](architecture-contract.md)与 [A01](architecture-a01.md)。世界独立、写卡台创世，完成的功能归入叙事地图，允许同一历史多窗。[多窗口、平行世界与联机](architecture-a01.md#shared)纳入设计，保留单机、原素材和美化。 | [全库路线](architecture-roadmap.md) A01 至 A10 已纳入[重做计划](rebuild-plan.md)，[服务盘点](rebuild-services.md)已覆盖 38 组。[图鉴与总调度](atlas-dispatch.md)完成单历史隔离联测。[双线与权限](atlas-histories.md)、[同义名称](terms.md)完成隔离联测。按 [A10](architecture-a10.md)接续原生历史与恢复。依赖拆分和关注草稿另行验证。见[分项](#core-04)。重构分支已接通[字段分发、查询与统一结算](workspace-operations.md)、[本地存档库](archive-shelf.md)、[资料宏](record-macros.md)、[自动触发](record-triggers.md)、[对象类型与能力](object-types.md)、[组合条件](combined-conditions.md)、[共享条件](shared-conditions.md)、[持续状态](ongoing-state.md)、[历法字段](calendar-fields.md)、[跨模块读取](shared-readings.md)、[公式、逐期结算与分支](effective-history.md)、[指令按宏取值](command-values.md)和[条件两端取宏](macro-comparisons.md)。未切换先行版、部署或联机。 |
+| CORE-04 | [架构公约评审稿](architecture-contract.md)与 [A01](architecture-a01.md)。世界独立、写卡台创世，完成的功能归入叙事地图，允许同一历史多窗。[多窗口、平行世界与联机](architecture-a01.md#shared)纳入设计，保留单机、原素材和美化。 | [全库路线](architecture-roadmap.md) A01 至 A10 已纳入[重做计划](rebuild-plan.md)，[服务盘点](rebuild-services.md)已覆盖 38 组。[图鉴与总调度](atlas-dispatch.md)完成单历史隔离联测。[双线与权限](atlas-histories.md)、[同义名称](terms.md)完成隔离联测。按 [A10](architecture-a10.md)接续原生历史与恢复。依赖拆分和关注草稿另行验证。见[分项](#core-04)。重构分支已接通[字段分发、查询与统一结算](workspace-operations.md)、[本地存档库](archive-shelf.md)、[资料宏](record-macros.md)、[自动触发](record-triggers.md)、[对象类型与能力](object-types.md)、[组合条件](combined-conditions.md)、[共享条件](shared-conditions.md)、[持续状态](ongoing-state.md)、[历法字段](calendar-fields.md)、[跨模块读取](shared-readings.md)、[公式、逐期结算与分支](effective-history.md)、[指令按宏取值](command-values.md)、[条件两端取宏](macro-comparisons.md)和[通用参数与动态检定](record-parameters.md)。未切换先行版、部署或联机。 |
 | PERF-03 | 分区写入、旧档基线以及宿主世界书物理整书写入需分层验证。 | 比较单行更新的读取字节、写入分区、回放和完整导出。旧 head 拒绝、回滚且无分叉副本。 |
 | CAT-01 | 标签作为条件字段、结果和规则上下文尚需跨入口对齐。 | 在世界书、角色、物品和媒体对同一未知、停用、过期标签给出一致判断。 |
 | CAT-02 | 世界书的使用对象与来源版本需核对历史候选。 | 覆盖预览、采用、撤销、角色用途、作用域与条件变更，同一来源仅注入一次。 |
@@ -75,6 +75,12 @@ CRAFT-01 至 05 共用[四段对照](craft-retest.md)和[第二次对照](craft-
 
 <a id="core-04"></a>
 ### CORE-04 分项与验收依据
+
+**CORE-04 · 2026-12-31 · [重构分支 30e03d3a](https://github.com/Tisyaofgit/tisya-tavern/commit/30e03d3aad738458dddcc4d61277e52eed480094)**　[通用参数与动态检定](record-parameters.md)已接入条件比较、公式修正、指令和普通与逐期骰子。沿用授权读数和总调度器。只换目标不制造进出，旧骰点按原判定依据复核，无法确认时不补掷。
+
+**本次复验**　重构分支 18 个变更文件已独立回读。正式构建、产物校验与 38 组 689 脚本归属通过。54 份相邻测试 767 项，5 份宿主界面夹具 26 项，合计 793 项通过，新增 23 项，失败和跳过均为 0。Chromium 131 合成故事在 320、390、1080 像素宽分别完成普通和逐期目标切换、试读、保存及发送。6 组共 27 次模拟出站，目标改变后旧结果隐藏，重试没有重复写入。五期后演资 8、库存 5。所测页面无横向溢出或脚本错误。未跑全库、真实酒馆、外部模型或 Android 真机。
+
+**新增场景首错与修复**　加测「固定目标改为宏」时，首次出现角色仍在场却又投骰，`switching between a fixed and a macro target` 在切换后的下一回合多发「验票 2 · 失败」。上一版 6449d4d3 无宏目标，不能执行该切换。现分开记录进出观察和旧结果的依据，双向切换、同刻真实变化及离场后重入均复验通过。
 
 **CORE-04 · 2026-12-31 · [重构分支 6449d4d3](https://github.com/Tisyaofgit/tisya-tavern/commit/6449d4d393f1050c8b050e3702d07456ff942836)**　[条件两端取宏](macro-comparisons.md)已接入单条、组合和共享条件、状态、逐期结算、公式修正与模板。沿用 Matrix 和总调度器，单条可直接试判。只改右端也重判，未知不推断离场。自动动作取结算前的值，模板按结算后资料判定。
 
