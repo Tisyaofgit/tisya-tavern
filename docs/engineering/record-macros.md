@@ -2,7 +2,7 @@
 
 [重构分支 66ab5528](https://github.com/Tisyaofgit/tisya-tavern/commit/66ab5528d8503f9fe39496759c5c72f2b4388759) · 2026-12-31 · [存档库](archive-shelf.md) · [字段与叙事表达](architecture-a01-12.md) · [工作区总调度](workspace-operations.md)
 
-也可以让同一条指令在[条件成立、状态切换或骰子检定后自动执行](record-triggers.md)。组合多种依据时，先用[试判条件](combined-conditions.md)核对例外的作用范围。叙事模板的「发送条件」可以引用[共享条件](shared-conditions.md)。预览按当前资料判断，正式发送按结算后的资料判断。仅条件为真时读取该段的正文取材。下例只使用手动入口。
+也可以让同一条指令在[条件成立、状态切换或骰子检定后自动执行](record-triggers.md)。组合多种依据时，先用[试判条件](combined-conditions.md)核对例外的作用范围。叙事模板的「发送条件」可以引用[共享条件](shared-conditions.md)。可以[在组合里继续引用共享条件](nested-conditions.md)。预览按当前资料判断，正式发送按结算后的资料判断。仅条件为真时读取该段的正文取材。下例只使用手动入口。
 
 ## 先试一条交接记录
 
