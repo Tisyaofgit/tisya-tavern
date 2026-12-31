@@ -1,6 +1,6 @@
 # 缇斯亚架构公约 · 一份事实，多个入口
 
-**设计评审稿 0.33**　2026-12-31　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
+**设计评审稿 0.34**　2026-12-31　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
 
 [全库重组 A01 至 A10](architecture-roadmap.md) · [A02 数据库与统一访问](architecture-a02.md) · [改名与全库盘点](architecture-a02-evidence.md) · [可复跑工具](../../tools/engineering/access/README.md)
 
@@ -19,6 +19,12 @@
 新增交互先检查换定义、绑定或组合策略能否表达。共性机制放底层，专属语义与授权留在使用方。样例只用于检验接口。验证完成即回到下一个共性缺口。重组期暂停顺着样例继续建设玩法。
 
 <a id="facts"></a>
+## 一处登记，多处引用
+
+重构新增路径以[现行公约](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/contract.md#一处登记多处引用)为准。新增功能先查[参数和工具](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/service-index.md)与[应用导出](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/api-index.md)，再决定是否缺少通用能力。一个定义可以绑定多份各有权限的事实。同一语义只留一套定义，同名异义按所属范围分别定位。索引由登记和源码生成。
+
+模块开头声明所需参数和工具，同构任务用 `each` 逐项绑定。总调度器给出当前工作区和授权，底层服务按依赖与优先度合批。每批核对并暂存，后批读取最新提案，最后一笔提交。重试、撤权、分支切换和失败时按[库存与电网例子](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/services.md)核对执行次数、字段、回执和诊断。对象只保存事实，演化按已登记的时钟或事件触发。
+
 ## 1　先判断是不是同一件事
 
 [A01-28 传闻、舆论与名声](architecture-a01-28.md)按问题、对象、群体、受众和时窗取用可核的表达与接收。群体统计不代替人的记忆或组织的收件。

@@ -1,10 +1,12 @@
 # 缇斯亚工程接续
 
-**CORE-04 · 2026-12-31 · [重构分支 46202391](https://github.com/Tisyaofgit/tisya-tavern/commit/4620239130ae910b6f57eda57df256d85dff5634)**　从[十二项对照](https://github.com/Tisyaofgit/tisya-tavern/blob/4620239130ae910b6f57eda57df256d85dff5634/handbook/object-coverage.md)检查依据。用 [@model 与 @object](https://github.com/Tisyaofgit/tisya-tavern/blob/4620239130ae910b6f57eda57df256d85dff5634/handbook/object-models.md)选择字段、简表、单层引用、图和向量规则。授予了读取权的同一记录可以供宏、条件、公式和受限 EJS 共用。工具用 `window.Tisya.matrix.bookTables.readObjects` 批读公开对象名，按请求顺序返回。切档和改版时舍弃旧结果。重复读不会累计增减值。
+**CORE-04 · 2026-12-31 · [重构分支 7956c200](https://github.com/Tisyaofgit/tisya-tavern/commit/7956c20042da7040ca04f3f90ad787a5ecad5696)**　按[公约](https://github.com/Tisyaofgit/tisya-tavern/blob/7956c20042da7040ca04f3f90ad787a5ecad5696/handbook/contract.md#一处登记多处引用)先查[参数与工具](https://github.com/Tisyaofgit/tisya-tavern/blob/7956c20042da7040ca04f3f90ad787a5ecad5696/handbook/service-index.md)和[应用导出](https://github.com/Tisyaofgit/tisya-tavern/blob/7956c20042da7040ca04f3f90ad787a5ecad5696/handbook/api-index.md)。同义只登记一次。数据库保留 256 个正式参数键，其中 22 个键共用 10 个原子，共 244 个原子。服务目录含 7 个内置工具、72 个接口参数和 23 张表单。新增机制先查已有 API，模块头部列引用，重复任务用 `each` 展开。
 
-重构分支逐项核对 28 个文件。构建、5 份母版原件、38 组 709 个脚本的归属、架构与表依赖核对通过。2 项 Python 测试、128 个文件中 1655 项 Node 回归通过，另复跑含重叠用例的 72 项专项检查。按手册在模拟酒馆写入[雾中声光](https://github.com/Tisyaofgit/tisya-tavern/blob/4620239130ae910b6f57eda57df256d85dff5634/examples/fog.worldbook.json)两种对象，光差从 −60 改到 −50，评分从 100 变成 62.5，下一次载荷去掉要求 75 分的条目。未联机调用真实模型，真实酒馆与 Android 待测。
+[库存和电网](https://github.com/Tisyaofgit/tisya-tavern/blob/7956c20042da7040ca04f3f90ad787a5ecad5696/handbook/services.md)覆盖同一事件内的请求合并、依赖分批、暂存读回、单次提交、当前达标与曾获分离。时钟由授权事件驱动。旧玩法按领域核对后逐一接入。演化和演示都没有把写入藏进读取、预览或对象模板。
 
-**待议**　把持续增减、公式联动和解锁统一交给独立的动态引擎。对象模板只引用已成立的结果。先商量时间、事件和结算的关系，以及获得后保留、当前可用和一次性消耗的差别。没有登记新动态指令。
+远端逐一核对 42 份文件。构建、5 份母版原件、38 组 715 个脚本、两份生成索引、架构图和表依赖核对通过。原有 9 处不能证明等价的母版映射保留独立。2 项 Python 测试及 188 个文件中 2253 项 Node 回归通过。整理公共字段后复跑 225 项专项，补入批量用例后 57 项服务回归通过，重叠项不相加。直接执行手册三段示例并检查模拟存档。
+
+**底座复验**　在临时故事的受信宿主入口用两处库存验证 10、10 → 12、12 → 12、14。试重放首批、撤权和同名切档，核对修订与回执。时钟推进后再试回落，核对当前资格消失与曾获保留。模拟工作区与 1,024 个目标的引擎测试不能代替真实酒馆、模型或 Android 验收。
 
 **下一步**　在真实酒馆验证《雾中声光》的条件、工具和实际发送，再依次试[末班车](https://github.com/Tisyaofgit/tisya-tavern/blob/c9898b0a3243596c837bb8b2d29bca5c56453bba/examples/platform.worldbook.json)和[散席以后](https://github.com/Tisyaofgit/tisya-tavern/blob/c9898b0a3243596c837bb8b2d29bca5c56453bba/examples/candle.worldbook.json)。复核同分不同路、撤权、显式取材。用同一批人物交叉比较分行读数、共用表头和完整文字，计入公共释义与实际发送总量。检验写作者是否把倾向误写成已经发生的动作、是否让旁观者知道不该知道的事。保留[一把伞](https://github.com/Tisyaofgit/tisya-tavern/blob/c9898b0a3243596c837bb8b2d29bca5c56453bba/handbook/tag-directions.md)、[渡口](https://github.com/Tisyaofgit/tisya-tavern/blob/c9898b0a3243596c837bb8b2d29bca5c56453bba/handbook/dimensions.md)的联测和[母版差异](master-forms.md)的 9 个待辨义键、40 段的 77 行提示差异及 N04-A。
 

@@ -1,5 +1,11 @@
 # 缇斯亚设计依据
 
+## 同一条定义怎样服务不同的世界
+
+世界和个体的量表都可以有当前值、上限和下限。改一处校验，它们能一起受益。给东堤添油时，西堤的存量仍由西堤自己的事件决定。公共参数保留含义和约束，每次引用单独绑定坐标、来源与权限。抽奖权重和物品重量的键都可能写作 `weight`，不能用字面相同替代语义判断。
+
+维护时沿用[一处登记，多处引用](architecture-contract.md#一处登记多处引用)。把重复的查找、校验和计算交给共用服务，模块声明业务需要的引用。需要多次执行的同一种任务在开头列目标，各次事件有独立依据。演化统一处理增减和进度，防止预览时重复结算。用[两盏灯](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/design.md)和[两处库存](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/services.md)复核。
+
 ## 世界独立与事实归属
 
 **先从角色想，再拿无生命的物件复验。** 雾里的人有名字，灯有编号牌。同一组声光定义可用不同字段支撑。要画哪几个面、调哪几组宏，由本次装配选择。未来的系统只要能用现有字段、公式、状态、许可和关系表达，就在定义里完成。新事实由原来的表负责，模型不持有副本。[装配与边界](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/object-models.md)。
