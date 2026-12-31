@@ -420,3 +420,26 @@ test('state definitions require same-cell setters, unambiguous references and on
  assert.doesNotThrow(()=>checkProgram({...input,triggers:[t,{...t,name:'备用',enabled:false}]}));
  assert.throws(()=>checkProgram({...input,templates:[template('通知','{{演出.点数}}')]}),{code:'MACRO_REFERENCE'});
 });
+
+test('time controls require an independent scalar source, unique add instruction and a termination path',()=>{
+ const input=stageProgram(),clock=macro('时刻','time'),pay={...command,name:'支付',field:'pay'};
+ const cfg={...input,macros:[...input.macros,clock],commands:[...input.commands,pay]};
+ const timed={...stageTrigger,clock:'macro',clockMacro:'时刻',every:'3',onPulse:'支付'};
+ const check=(patch={},extra={})=>checkProgram({...cfg,triggers:[{...timed,...patch}],...extra});
+ const error=code=>({code});
+ for(const patch of [{every:2},{every:'0'},{every:'1.2'},{budget:'00'},{budget:'9007199254740992'},
+  {clock:'world'},{clock:'real'},{clockMacro:'未知'},{clockMacro:''},{onPulse:'打开'},
+  {pauseRef:'entry'},{pauseRef:'exit'}])assert.throws(()=>check(patch),error('MACRO_TIME'));
+ const {untilRef,...onlyBudget}=timed;
+ assert.throws(()=>check({}, {triggers:[onlyBudget]}),error('MACRO_STATE'));
+ assert.doesNotThrow(()=>check({}, {triggers:[{...onlyBudget,budget:'10'}]}));
+ assert.throws(()=>check({pauseRef:'unavailable'}),error('MACRO_RULE'));
+ assert.throws(()=>check({clockMacro:'原值'}),error('MACRO_TIME_CONFLICT'));
+ assert.throws(()=>check({onLeave:'支付'}),error('MACRO_TIME_CONFLICT'));
+ assert.throws(()=>check({}, {macros:[...input.macros,{...clock,subject:'player',table:'T_CHAR_DOSSIER',recordId:''}]}),error('MACRO_TIME'));
+ assert.throws(()=>check({}, {triggers:[timed,{...dice,onPass:'支付'}]}),error('MACRO_TIME_CONFLICT'));
+ const projected=delivery({...cfg,triggers:[{...timed,pauseRef:'finish'}]}).config;
+ assert.deepEqual(projected.commands,[]);
+ assert.ok(projected.macros.some(m=>m.name==='时刻'));
+ assert.ok(!JSON.stringify(projected).includes('支付'));
+});

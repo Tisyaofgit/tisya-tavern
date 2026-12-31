@@ -994,13 +994,13 @@ test('损坏的子项引用不暴露标识，不自动恢复同名绑定，编�
 
 const stateRule={name:'演出',enabled:true,mode:'state',ruleRef:'ready',untilRef:'ended',
  activate:'开灯',deactivate:'熄灯',onEnter:'扣料',onLeave:'撤景'};
-function stateFixture(t,triggers=[]){
+function stateFixture(t,triggers=[],{tables=catalog,extraMacros=[],extras=[]}={}){
  const rules=[criterion('ready','允许开演',threshold),criterion('ended','散场',uses('late')),
   criterion('late','已过午夜',{...threshold,compare:'lt',value:'1'})];
  const commands=[{...command,op:'set',name:'开灯',value:'1'},{...command,op:'set',name:'熄灯',value:'0'},
   {...command,field:'stock',name:'扣料',value:'-1'},{...toggle,name:'撤景'},command,
   {...command,name:'补货',op:'set',field:'stock',value:'3'}];
- const ui=fixture(t,{rules,commands,triggers,macros:[source],templates:[]});
+ const ui=fixture(t,{rules,commands:[...commands,...extras],triggers,macros:[source,...extraMacros],templates:[]},tables);
  const original=ui.session.commandOptions;
  ui.session.commandOptions=(...args)=>[...original(...args),{key:'stock',label:'材料',type:'INTEGER',ops:['set','add']}];
  return ui;
@@ -1115,4 +1115,99 @@ test('持续状态显示可写指令的目标和设值，缺值提示待填，�
  assert.match(label('activate'),/开灯.*已不可用/);
  assert.doesNotMatch(main.innerHTML,/private-canary|小满|hero|points/);
  edit('enabled',false);click('save');assert.equal(seen.save.length+seen.execute.length,0);
+});
+
+const timedState={...stateRule,clock:'macro',clockMacro:'刻度',budget:'60',every:'20',onPulse:'结算',pauseRef:'late'};
+function timedFixture(t,triggers=[timedState]){
+ const tables=structuredClone(catalog);
+ tables[0].fields[0].type='TEXT';
+ tables[0].fields[1].type='INTEGER';
+ const clock={...source,subject:'record',recordId:'hero',name:'刻度'};
+ return stateFixture(t,triggers,{tables,extraMacros:[clock,{...clock,name:'姓名',field:'name'}],
+  extras:[{...command,name:'结算',field:'stock',value:'2'}]});
+}
+
+test('时间锚线只选指定记录的数值宏，暂停可试判，确认展示计时来源、周期和结束动作',async t=>{
+ const {panel,tab,edit,click,key,seen,main,session}=timedFixture(t,[stateRule]);
+ const ids=k=>[...key(k).options].map(x=>x.value).filter(Boolean);
+ const calls=[];
+ session.testCondition=async({id})=>{calls.push(id);return id==='late';};
+ await panel.ready;tab('triggers');
+ assert.equal(key('clock').value,'');assert.equal(key('budget'),null);
+ edit('clock','macro');
+ assert.deepEqual(ids('clockMacro'),['刻度']);assert.deepEqual(ids('pauseRef'),['late']);
+ assert.deepEqual(ids('onPulse'),['结算']);
+ edit('clockMacro','刻度');edit('budget','60');edit('every','20');edit('onPulse','结算');edit('pauseRef','late');
+ assert.ok(!ids('onEnter').includes('结算'));
+ const trial=main.querySelector('[aria-label="试判暂停条件"]');
+ trial.click();await panel.settled();
+ assert.deepEqual(calls,['late']);assert.deepEqual([...main.querySelectorAll('.rm-condition-result')].map(x=>x.textContent),['','','满足']);
+ click('preview');await panel.settled();
+ assert.deepEqual(seen.preview[0].triggers,[timedState]);assert.equal(seen.execute.length,0);
+ click('save');await panel.settled();
+ assert.match(seen.confirm[0],/数值宏.*刻度.*人物.*小满.*年龄.*有效时长 60 刻度.*每 20 刻度.*结算.*材料.*加上 2.*暂停条件.*已过午夜.*散场.*熄灯/s);
+ click('reload');await panel.settled();assert.deepEqual(seen.config.triggers,[timedState]);
+ for(const k of ['clock','clockMacro','budget','every','onPulse','pauseRef'])assert.equal(key(k).value,timedState[k]);
+});
+
+test('世界时钟可只按时长自然到期，关闭计时及切换模式均移除孤立字段',async t=>{
+ const {panel,tab,key,edit,click,seen,query}=timedFixture(t);
+ await panel.ready;tab('triggers');
+ edit('clock','world');assert.equal(key('clockMacro'),null);
+ edit('untilRef','');edit('every','');edit('onPulse','');edit('pauseRef','');
+ click('save');await panel.settled();
+ const expected={...stateRule,clock:'world',budget:'60'};delete expected.untilRef;
+ assert.deepEqual(seen.config.triggers,[expected]);assert.match(seen.confirm.at(-1),/世界时钟.*有效时长 60 分钟.*到期结束/);
+ assert.doesNotMatch(seen.confirm.at(-1),/计时宏|暂停条件|散场|待选/);
+ edit('clock','');assert.equal(key('pauseRef'),null);assert.equal(key('onPulse'),null);
+ click('save');assert.match(query('[role=status]').textContent,/结束条件/);
+ edit('untilRef','ended');click('save');await panel.settled();assert.deepEqual(seen.config.triggers,[stateRule]);
+ edit('clock','macro');edit('clockMacro','刻度');edit('every','2');edit('onPulse','结算');edit('pauseRef','late');
+ edit('mode','turn');edit('onPass','结算');click('save');await panel.settled();
+ assert.deepEqual(seen.config.triggers,[{name:'演出',enabled:true,mode:'turn',onPass:'结算'}]);
+});
+
+test('计时来源、暂停条件和周期指令可查引用、拦截删除和改名，变更须再确认',async t=>{
+ const {panel,tab,key,edit,click,seen,button}=timedFixture(t);
+ await panel.ready;edit('picker','1');
+ assert.equal(button('remove').disabled,true);edit('name','总刻度');click('viewUse');
+ assert.equal(key('clockMacro').value,'总刻度');
+ tab('commands');edit('picker','6');assert.equal(button('remove').disabled,true);edit('name','给付');click('viewUse');
+ assert.equal(key('onPulse').value,'给付');
+ tab('rules');edit('picker','2');assert.equal(button('remove').disabled,true);edit('name','中场休息');
+ click('save');await panel.settled();
+ assert.match(seen.confirm[0],/总刻度.*给付.*暂停条件.*中场休息/s);
+ assert.deepEqual(seen.config.triggers,[{...timedState,clockMacro:'总刻度',onPulse:'给付'}]);
+ tab('macros');edit('recordId','friend');click('save');await panel.settled();assert.match(seen.confirm[1],/总刻度.*同伴/);
+ tab('triggers');edit('enabled',false);tab('commands');assert.equal(button('remove').disabled,true);
+ tab('triggers');edit('clock','');tab('commands');assert.equal(button('remove').disabled,false);
+ tab('macros');assert.equal(button('remove').disabled,false);
+});
+
+test('拒绝缺失或非法周期和复用周期动作，修正后可继续保存',async t=>{
+ const {panel,tab,edit,click,query,seen}=timedFixture(t);
+ const message=()=>query('[role=status]').textContent;
+ await panel.ready;tab('triggers');
+ for(const interval of ['','0','02','-4','0.5','9007199254740992']){
+  edit('every',interval);click('preview');assert.match(message(),/间隔/);
+ }
+ edit('every','20');edit('onPulse','');click('save');assert.match(message(),/间隔/);
+ edit('onPulse','结算');click('add');edit('onPass','结算');edit('enabled',true);click('save');
+ assert.match(message(),/专用/);assert.equal(seen.preview.length+seen.confirm.length+seen.save.length,0);
+ edit('enabled',false);seen.saveError={code:'MACRO_TIME_CONFLICT'};click('save');await panel.settled();
+ assert.match(message(),/专用/);
+ seen.saveError=null;click('save');await panel.settled();
+ assert.equal(seen.version,2);
+});
+
+test('失效时间字段、指令或暂停引用不泄露标识，撤销错误绑定后恢复',async t=>{
+ const invalid={...timedState,clockMacro:'private-clock',onPulse:'private-pulse',pauseRef:'private-pause'};
+ const {panel,tab,edit,click,query,main,seen}=timedFixture(t,[invalid]);
+ await panel.ready;tab('triggers');assert.doesNotMatch(main.innerHTML,/private-/);
+ click('save');edit('name','新演出');click('save');assert.match(query('[role=status]').textContent,/暂停条件/);
+ edit('pauseRef','');click('save');assert.match(query('[role=status]').textContent,/数值字段原值宏/);
+ edit('clockMacro','刻度');click('save');assert.match(query('[role=status]').textContent,/间隔/);
+ assert.equal(seen.confirm.length+seen.save.length,0);
+ edit('onPulse','结算');click('save');await panel.settled();
+ assert.equal(seen.version,2);assert.doesNotMatch(seen.confirm[0],/private-/);
 });

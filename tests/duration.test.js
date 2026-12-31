@@ -431,3 +431,49 @@ test('replacement cannot switch scope, consume a due edge, or survive a revoked 
  assert.equal(old.log.size,1)
  assert.equal(fresh.log.size,0)
 })
+
+test('additive interval proposals match ordered wakes and never pay at the expiry endpoint',()=>{
+ for(const budget of [1,5,6,17,35])for(const every of [1,2,3,5,11]){
+  const precise=fixture({budget,every}),batch=fixture({budget,every})
+  let value=null
+  for(const [now,paused] of [[0,false],[2,true],[7,false],[9,true],[11,false],[12,false],[100,false]]){
+   let pulses=0
+   if(!precise.frame.value)precise.step(now,start)
+   else{
+    let read=precise.read(now)
+    while(read.status==='due'){
+     const result=precise.step(read.wake.at,wake(read.wake))
+     if(result.edge==='pulse')pulses++
+     read=precise.read(now)
+    }
+    if(!precise.frame.value.end)precise.step(now,paused?'pause':'resume')
+   }
+   const result=batch.rule.accrue({...batch.frame,now,value},{paused})
+   assert.equal(result.pulses,pulses)
+   assert.equal(result.value.elapsed,precise.read(now).elapsed)
+   assert.equal(result.expired,precise.frame.value.end==='budget')
+   if(result.expired)break
+   value=result.value
+  }
+ }
+})
+
+test('additive proposals preserve partial progress across an unknown interval and are read-only',()=>{
+ const {rule,frame}=fixture({every:3,budget:10})
+ const project=(value,now,opts)=>rule.accrue({...frame,value,now},opts)
+ const started=project(null,3)
+ const first=project(started.value,8)
+ assert.equal(first.pulses,1)
+ const held=project(first.value,100,{skip:true})
+ assert.equal(held.value.elapsed,5)
+ assert.equal(held.pulses,0)
+ assert.equal(project(held.value,101).pulses,1)
+ assert.equal(project(held.value,101,{stop:true}).pulses,0)
+ assert.equal(project(held.value,101,{stop:true}).value.end,'cancel')
+ assert.equal(first.value.at,8)
+ assert.equal(frame.value,null)
+ assert.throws(()=>project(held.value,99),{code:'DURATION_ORDER'})
+ const gated=fixture({...gate,every:1})
+ assert.throws(()=>gated.rule.accrue(gated.frame),{code:'DURATION_INVALID'})
+ assert.throws(()=>rule.accrue({...frame,permit:()=>false}),{code:'DURATION_DENIED'})
+})

@@ -83,3 +83,72 @@ test('unit seeds preview and commit their endpoints and formula in one world tra
  assert.equal(repeated.applied,false);assert.deepEqual(await host.readDatabase(),saved);
  assert(repeated.items.some(item=>item.status==='保留已有换算'));
 });
+
+test('a timed observation needs one visible selected clock and a complete world calendar',async()=>{
+ const {worldMinute}=await import('../engine/world-clock.mjs');
+ const {readerAccess}=await import('../engine/archive-reader.mjs');
+ const e=state(),read=()=>worldMinute(readerAccess({state:e.data}));
+ assert.equal(read(),null);
+ const time={world_ref:'world',year:1,month:1,day:2,hour:1,minute:5};
+ e.newRecord('X_WORLD_CLOCKS',time,'house');
+ const first=read();
+ assert.equal(first.now,1505);
+ e.newRecord('X_WORLD_CLOCKS',time,'other');
+ assert.equal(read(),null);
+ e.data.runtime.calendar_record_id='house';
+ assert.deepEqual(read(),first);
+ const row=e.data.tables.X_WORLD_CLOCKS.house;
+ row.values.minute=6;
+ assert.deepEqual(read(),{...first,now:1506});
+ row.states.minute='unknown';
+ assert.equal(read(),null);
+ row.states.minute='known';
+ e.data.tables.M_CALENDAR_RULES.cal.values.minutes_per_hour=40;
+ assert.notEqual(read().axis,first.axis);
+ assert.equal(read().now,1006);
+ e.data.tables.M_ACCESS_RULES={denied:{values:{owner_table:'X_WORLD_CLOCKS',owner_row_uuid:'house',owner_field:'minute',
+  audience_kind:'public',permission:'read',decision:'deny',value_state:'known'}}};
+ let reads=0;
+ Object.defineProperty(row.values,'minute',{enumerable:true,get(){reads++;return 6;}});
+ assert.equal(read(),null);
+ assert.equal(reads,0);
+});
+
+test('timed calendars use only applicable units and never inspect denied links to infer a date',async()=>{
+ const {worldMinute}=await import('../engine/world-clock.mjs');
+ const {readerAccess}=await import('../engine/archive-reader.mjs');
+ const e=state(),read=()=>worldMinute(readerAccess({state:e.data}));
+ e.newRecord('X_WORLD_CLOCKS',{world_ref:'world',year:1,month:1,day:2,hour:1,minute:5},'house');
+ const tables=e.data.tables,calendar=tables.M_CALENDAR_RULES.cal,world=tables.T_STATIC_WORLDS.world;
+ e.set(['X_WORLD_CLOCKS','house','season',[]],'~');
+ e.set(['M_CALENDAR_RULES','cal','days_per_season',[]],'~');
+ assert.equal(read().now,1505);
+ calendar.values.value_state='unknown';
+ assert.equal(read(),null);
+ calendar.values.value_state='known';
+ delete world.values.calendar_id;
+ world.states.calendar_id='unknown';
+ assert.equal(read(),null);
+ world.states.calendar_id='unset';
+ e.set(['M_CALENDAR_RULES','cal','ticks_per_minute',[]],'~');
+ assert.equal(read().now,1505);
+ function denied(table,key,field){
+  const values=tables[table][key].values,original=Object.getOwnPropertyDescriptor(values,field);
+  tables.M_ACCESS_RULES={denied:{values:{owner_table:table,owner_row_uuid:key,owner_field:field,
+   audience_kind:'public',permission:'read',decision:'deny',value_state:'known'}}};
+  let reads=0;
+  Object.defineProperty(values,field,{enumerable:true,configurable:true,get(){reads++;return original.value;}});
+  assert.equal(read(),null);
+  assert.equal(reads,0);
+  Object.defineProperty(values,field,original);
+  tables.M_ACCESS_RULES={};
+ }
+ denied('M_CALENDAR_RULES','cal','world_ref');
+ calendar.values.mode='MONTH_TABLE';
+ tables.M_CALENDAR_MONTHS={first:{values:{month:1,days:10,calendar_ref:'cal'}}};
+ assert.equal(read().now,1505);
+ denied('M_CALENDAR_MONTHS','first','calendar_ref');
+ tables.M_CALENDAR_EXCEPTIONS={other:{values:{calendar_ref:'other-calendar'}}};
+ assert.equal(read().now,1505);
+ denied('M_CALENDAR_EXCEPTIONS','other','calendar_ref');
+});

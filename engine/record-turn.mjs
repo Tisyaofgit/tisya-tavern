@@ -1,4 +1,6 @@
 import {digest,fail} from './common.mjs';
+import {worldMinute} from './world-clock.mjs';
+import {readerAccess} from './archive-reader.mjs';
 import {bindTurnCommands} from './record-commands.mjs';
 import {evaluateTrigger,triggerLeaves,triggerCommands} from './record-triggers.mjs';
 import {readConditionFrame} from './record-macros.mjs';
@@ -61,6 +63,32 @@ function combinedRevision(reads,refs,facts,groups){
  ]);
 }
 
+// Resolve each selected axis once per snapshot. Renaming a trigger, macro
+// or command must not grant a new budget. A different time source or unit
+// starts a new measurement without replaying entry or retroactive effects.
+function turnClocks(config,snapshot,story,profile,facts,current){
+ const cache=new Map(),commands=new Map(config.commands.map(c=>[c.name,c]));
+ const macros=new Map(config.macros.map(m=>[m.name,m]));
+ const scope=snapshot.state.runtime.scope;
+ const world=digest([scope.world_ref??null,profile]),history=digest([story,scope.branch_ref??null]);
+ const coordinate=m=>[m.table,m.recordId,m.field];
+ return t=>{
+  const label=t.clockMacro??null;
+  if(!cache.has(label)){
+   if(t.clock==='world')cache.set(label,worldMinute(readerAccess(snapshot)));
+   else{
+    const macro=macros.get(label);
+    cache.set(label,{now:facts.get(label),axis:digest(coordinate(macro))});
+   }
+  }
+  const point=cache.get(label);
+  const slot=digest(['state',coordinate(commands.get(t.activate))]);
+  const axis=digest([world,history,point?.axis??null,t.budget??null,t.every??null]);
+  const binding={world,history,subject:slot,source:slot,generation:axis,clock:t.clock};
+  return {now:point?.now,axis,binding,current,slot};
+ };
+}
+
 // Results travel in the private Matrix receipt, separately from public
 // counts, chat history and the sender's template. A replay must still have
 // permission to read every input even though it must never roll again.
@@ -70,8 +98,10 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
  const stats={triggers:triggers.length,fired:0,rolls:0,unknown:0,changed:0,commands:0,replayed:0};
  stats.stateRules=triggers.filter(t=>t.mode==='state').length;
  stats.stateEntries=stats.stateExits=stats.stateUnknown=0;
+ stats.timedRules=triggers.filter(t=>t.clock).length;
+ stats.pulses=stats.expirations=stats.pauses=stats.resumes=stats.timeUnknown=stats.timeReversed=0;
  const rolls=new Map();
- const answer=(committed=false)=>({value:{committed,rolls,stats},stats:{...stats,empty:!stats.fired}});
+ const answer=(committed=false)=>({value:{committed,rolls,stats},stats:{...stats,empty:!stats.fired&&!stats.pulses&&!stats.pauses&&!stats.resumes}});
  const check=()=>{if(!current()||!story||!profile||snapshot.state.runtime?.scope?.owner_ref!==profile)stale();};
  check();
  const history=rounds(story,messages,type),ref=history.next().value;
@@ -151,28 +181,52 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
   }
   return answer();
  }
- let prior=null;
- if(triggers.some(t=>t.mode==='enter'||t.mode==='leave')){
-  for(const previous of history){
-   prior=savedTurn(snapshot,previous);
+ // Only a contiguous observation can carry elapsed time. If the rule
+ // was disabled for a round, do not bill the gap even if no other rule
+ // produced a receipt. Ordinary edge triggers still use the last evidence.
+ const needsEdges=triggers.some(t=>t.mode==='enter'||t.mode==='leave');
+ const previous=stats.timedRules||needsEdges?history.next():null;
+ const adjacent=previous&&!previous.done?savedTurn(snapshot,previous.value):null;
+ let prior=adjacent;
+ if(needsEdges&&!prior){
+  for(const ref of history){
+   prior=savedTurn(snapshot,ref);
    if(prior)break;
   }
  }
  const last=new Map(prior?.results.map(r=>[r.key,r.matched])??[]);
+ const timers=new Map(adjacent?.results.filter(r=>r.timer).map(r=>[r.slot,r.timer])??[]);
+ const readClock=stats.timedRules?turnClocks(config,snapshot,story,profile,facts,current):null;
  const used=new Set(triggers.flatMap(triggerCommands));
  const commands=config.commands.filter(c=>used.has(c.name));
  const {bindings,parameters,owner,keys,apply,activeState}=bindTurnCommands(snapshot,commands);
  const results=[];
  const run=({values})=>{
   check();
-  const selected=new Set();
+  const selected=new Set(),repetitions=new Map();
   for(const {t,key,group,revision,inline} of rules){
    const previous=last.get(inline&&!last.has(key)?inline.key:key)??null;
    const condition=t.ruleRef?decisions.get(t.ruleRef):group?.matched;
    const active=t.mode==='state'?activeState(t,values):null;
-   const {matched,fired,command,effect,roll}=evaluateTrigger(t,{
-    read:name=>facts.get(name)??null,previous,groups,decisions,active,condition:condition??null
+   const clock=t.clock?readClock(t):null;
+   if(clock)clock.prior=timers.get(clock.slot);
+   const result=evaluateTrigger(t,{
+    read:name=>facts.get(name)??null,previous,groups,decisions,active,clock,condition:condition??null
    });
+   const {matched,fired,command,effect,roll}=result;
+   if(clock){
+    if(result.timeUnknown)stats.timeUnknown++;
+    if(result.timeReversed)stats.timeReversed++;
+    if(result.expired)stats.expirations++;
+    if(result.paused)stats.pauses++;
+    if(result.resumed)stats.resumes++;
+    if(result.pulses){
+     stats.pulses+=result.pulses;
+     if(!Number.isSafeInteger(stats.pulses))fail('MACRO_TIME_LIMIT','周期数量超出可安全计算的范围。');
+     repetitions.set(t.onPulse,result.pulses);
+     selected.add(t.onPulse);
+    }
+   }
    if(matched==null)stats.unknown++;
    if(fired)stats.fired++;
    if(command)selected.add(command);
@@ -180,14 +234,14 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
    if(t.mode==='state'){
     if(matched==null)stats.stateUnknown++;
     else if(fired)stats[matched?'stateEntries':'stateExits']++;
-    results.push({key});
+    results.push(clock?{key,slot:clock.slot,timer:result.timer}:{key});
     continue;
    }
    if(roll){rolls.set(t.name,roll);stats.rolls++;}
    results.push({key,matched:matched??previous,fired,roll,...(revision!=null?{revision}:{})});
   }
   stats.commands=selected.size;
-  return {changes:apply(selected,values)};
+  return {changes:apply(selected,values,repetitions)};
  };
  const work=openWork({
   id:jobId,version:'1',bindings,parameters,current,

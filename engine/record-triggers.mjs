@@ -3,12 +3,14 @@
 import {decode,fail,immutableValue,own} from './common.mjs'
 import {singleSubject} from './record-subjects.mjs'
 import {combineTruth,evidenceValue} from './condition-engine.mjs'
+import {compileDuration} from './state-transitions.mjs'
 import {inspectStateTopology} from './state-topology.mjs'
 
-export const stateActions=Object.freeze(['activate','deactivate','onEnter','onLeave'])
+export const stateActions=Object.freeze(['activate','deactivate','onEnter','onLeave','onPulse'])
 const branchActions=Object.freeze(['onPass','onFail'])
 export const commandKeys=t=>t.mode==='state'?stateActions:branchActions
-const stateKeys=['name','enabled','mode','ruleRef','untilRef',...stateActions]
+export const timeKeys=Object.freeze(['clock','clockMacro','budget','every','pauseRef','onPulse'])
+const stateKeys=['name','enabled','mode','ruleRef','untilRef',...stateActions,...timeKeys]
 const keys=['name','enabled','mode','when','ruleRef','conditionRef','macro','compare','value','dice','bonus','target','test','onPass','onFail']
 const allKeys=[...new Set([...keys,...stateKeys])]
 const name=x=>typeof x==='string'&&/^[\p{L}\p{N}_-]{1,36}$/u.test(x)&&!own(Object.prototype,x)
@@ -112,7 +114,11 @@ export function ruleGraph(rules=[],inspect){
   source.localNodes=nodes
   const children=new Set()
   if(own(t,'ruleRef'))children.add(t.ruleRef)
-  if(t.mode==='state')children.add(t.untilRef)
+  if(t.mode==='state'){
+   if(t.untilRef)children.add(t.untilRef)
+   if(t.pauseRef)children.add(t.pauseRef)
+   if(t.clockMacro)source.macros.add(t.clockMacro)
+  }
   for(const leaf of leaves){
    if(own(leaf,'ruleRef'))children.add(leaf.ruleRef)
    else if(leaf.macro)source.macros.add(leaf.macro)
@@ -182,8 +188,17 @@ function checkTree(root){
  visit(root,0)
 }
 const stateDefinition=ok=>{if(!ok)fail('MACRO_STATE','请选择不同的开始与结束条件，并用两条设值指令写入同一字段的两个不同值。')}
+const timing=ok=>{if(!ok)fail('MACRO_TIME','请检查时钟、有效时长、暂停条件和周期指令。')}
+const interval=value=>typeof value==='string'&&/^[1-9]\d*$/.test(value)&&Number.isSafeInteger(Number(value))
 function statePlan(t){
- stateDefinition(validRuleId(t.ruleRef)&&validRuleId(t.untilRef)&&t.ruleRef!==t.untilRef&&
+ if(timeKeys.some(k=>own(t,k))){
+  timing(t.clock==='world'?!own(t,'clockMacro'):t.clock==='macro'&&name(t.clockMacro))
+  timing(own(t,'budget')||own(t,'every'))
+  if(own(t,'budget'))timing(interval(t.budget))
+  if(own(t,'every')||own(t,'onPulse'))timing(interval(t.every)&&name(t.onPulse))
+  if(own(t,'pauseRef'))timing(validRuleId(t.pauseRef)&&![t.ruleRef,t.untilRef].includes(t.pauseRef))
+ }
+ stateDefinition(validRuleId(t.ruleRef)&&(own(t,'untilRef')?validRuleId(t.untilRef):!!t.budget)&&t.ruleRef!==t.untilRef&&
   name(t.activate)&&name(t.deactivate)&&t.activate!==t.deactivate)
  for(const key of ['onEnter','onLeave'])if(own(t,key))stateDefinition(name(t[key]))
 }
@@ -193,25 +208,42 @@ export function triggerCommands(t){
 
 // A state has one authoritative cell. Its two setters may share it, but
 // no concurrent automatic action may replace its value in that same turn.
-export function validateStateTriggers(triggers=[],commands=[]){
+export function validateStateTriggers(triggers=[],commands=[],macros=[]){
  if(!triggers.some(t=>t.mode==='state'))return
  const byName=new Map(commands.map(c=>[c.name,c]))
  const address=c=>JSON.stringify([c.table,c.recordId,c.field])
- const reserved=new Set()
+ const reserved=new Set(),pulses=new Set(),clocks=new Set()
  const conflict=()=>fail('MACRO_STATE_CONFLICT','同一状态字段只能由一条启用的持续状态管理。请检查其他触发器和附加指令。')
  for(const t of triggers)if(t.mode==='state'){
   statePlan(t)
+  if(t.clockMacro){
+   const clock=macros.find(m=>m.name===t.clockMacro)
+   timing(clock?.mode==='value'&&clock.subject==='record')
+   if(t.enabled)clocks.add(address(clock))
+  }
+  if(t.onPulse)timing(byName.get(t.onPulse)?.op==='add')
   const start=byName.get(t.activate),stop=byName.get(t.deactivate)
   stateDefinition(start?.op==='set'&&stop?.op==='set'&&address(start)===address(stop)&&
    start.value!==stop.value&&triggerCommands(t).every(k=>byName.has(k)))
   if(!t.enabled)continue
+  if(t.onPulse){
+   if(pulses.has(t.onPulse))fail('MACRO_TIME_CONFLICT','周期指令不能被其他自动动作重复调用。')
+   pulses.add(t.onPulse)
+  }
   const cell=address(start)
   if(reserved.has(cell))conflict()
   reserved.add(cell)
  }
  for(const t of triggers)if(t.enabled){
   const effects=t.mode==='state'?[t.onEnter,t.onLeave]:[t.onPass,t.onFail]
-  for(const action of effects)if(byName.has(action)&&reserved.has(address(byName.get(action))))conflict()
+  if(effects.some(k=>pulses.has(k)))fail('MACRO_TIME_CONFLICT','周期指令不能被其他自动动作重复调用。')
+  for(const k of commandKeys(t)){
+   const command=byName.get(t[k])
+   if(!command)continue
+   const cell=address(command)
+   if(clocks.has(cell))fail('MACRO_TIME_CONFLICT','不能由同一批自动指令推进计时来源。')
+   if(k!=='activate'&&k!=='deactivate'&&reserved.has(cell))conflict()
+  }
  }
 }
 function plan(t){
@@ -290,7 +322,7 @@ export function compileTriggerCondition(when,macros,rules=[],id){
 
 export function validateTrigger(t,config,graph){
  plan(t)
- if(t.mode==='state'&&!graph)validateStateTriggers([t],config?.commands)
+ if(t.mode==='state'&&!graph)validateStateTriggers([t],config?.commands,config?.macros)
  if(t.ruleRef||t.when)(graph??ruleGraph(config?.rules,item=>validateRule(item,config?.macros))).describe(t)
  validateOperands(t,config)
  for(const key of ['onPass','onFail'])if(own(t,key)){
@@ -350,19 +382,59 @@ export function matchCondition(when,facts,groups,decisions){
 const idle=matched=>Object.freeze({matched,fired:false,command:null,roll:null})
 // The persisted field supplies the current node, never the preceding
 // observation of the entry condition. Closing wins even on a tie.
-function transition(t,active,decisions){
- const start=decisions?.get(t.ruleRef)??null,stop=decisions?.get(t.untilRef)??null
+function transition(t,active,decisions,expired=false){
+ const start=decisions?.get(t.ruleRef)??null,stop=t.untilRef?(decisions?.get(t.untilRef)??null):false
  rule([active,start,stop].every(v=>v===null||typeof v==='boolean'))
  if(active===null||stop===null)return idle(null)
- const next=stop?false:active||start
+ const next=expired||stop?false:active||start
  if(next===null||!edges.direct(active?'inside':'outside',next?'inside':'outside'))return idle(next)
  return Object.freeze({matched:next,fired:true,command:next?t.activate:t.deactivate,
   effect:(next?t.onEnter:t.onLeave)??null,roll:null})
 }
-export function evaluateTrigger(trigger,{read,previous=null,condition=null,groups,decisions,active=null,random}={}){
+// A timed state has a private checkpoint in the same turn receipt as its
+// effects. Its public on/off field remains the only state authority.
+function timedTransition(t,active,decisions,clock){
+ const {prior,now,axis,binding,current}=clock
+ const start=decisions.get(t.ruleRef)??null
+ const stop=t.untilRef?(decisions.get(t.untilRef)??null):false
+ const paused=t.pauseRef?(decisions.get(t.pauseRef)??null):false
+ rule([active,start,stop,paused].every(v=>v===null||typeof v==='boolean'))
+ const unknown=()=>({...idle(null),timer:{...prior,gap:true},timeUnknown:true})
+ if(!Number.isSafeInteger(now)||now<0||active===null||stop===null||paused===null&&!stop)return unknown()
+ const old=prior?.axis===axis?prior:null
+ if(old&&now<old.at)return {...idle(null),timer:old,timeReversed:true}
+ const timer={axis,at:now}
+ if(!active){
+  // A standing request cannot keep opening a fresh duration on expiry.
+  if(old?.expired&&start!==false)timer.expired=true
+  if(stop||paused||timer.expired)return {...idle(false),timer}
+  if(start===null)return unknown()
+  if(!start)return {...idle(false),timer}
+ }
+ const value=active?old?.value??null:null
+ const planner=compileDuration({key:'record',clock:binding.clock,version:'1',
+  ...(t.budget?{budget:Number(t.budget)}:{}),...(t.every?{every:Number(t.every)}:{})})
+ // Unknown time is never credited retroactively. Only a fresh readable
+ // observation establishes the next interval's left endpoint.
+ const progress=planner.accrue({binding,current,permit:current,value,now},{
+  paused:paused===true,stop,skip:old?.gap===true
+ })
+ const {expired,pulses}=progress
+ const edge=transition(t,active,decisions,expired)
+ if(!progress.value.end)timer.value=progress.value
+ else if(expired&&start!==false)timer.expired=true
+ return {...edge,timer,pulses,expired,
+  paused:!value?.manual&&progress.value.manual,
+  resumed:!!value?.manual&&!progress.value.manual&&!progress.value.end}
+}
+export function evaluateTrigger(trigger,{read,previous=null,condition=null,groups,decisions,active=null,clock,random}={}){
  const pool=plan(trigger),t=trigger.when?immutableValue(trigger,'TRIGGER_DEFINITION'):{...trigger}
  rule(previous===null||typeof previous==='boolean')
  if(!t.enabled)return idle(null)
+ if(t.clock){
+  timing(clock&&decisions instanceof Map)
+  return timedTransition(t,active,decisions,clock)
+ }
  if(t.mode==='state')return transition(t,active,decisions)
  const inputs=new Map()
  function lookup(key){

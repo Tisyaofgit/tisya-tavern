@@ -104,7 +104,7 @@ export function checkProgram(input){
   check(!names.has(command.name),'MACRO_NAME');
   validateCommand(command);
  }
- validateStateTriggers(triggers,commands);
+ validateStateTriggers(triggers,commands,macros);
  // Template titles are local labels. Only callable names share a namespace.
  const reserved=new Set([...names,...commands.map(c=>c.name)]);
  const dice=new Map();
@@ -145,7 +145,7 @@ export function readDefinitions(global,owner,story,{delivery=false}={}){
  if(delivery){
   if(!saved.triggers?.some(t=>t.enabled)&&!saved.templates?.some(t=>t.enabled))return null;
   const program=checkProgram(saved);
-  const triggers=program.triggers?.filter(t=>t.enabled).map(({onPass,onFail,activate,deactivate,onEnter,onLeave,...rule})=>rule);
+  const triggers=program.triggers?.filter(t=>t.enabled).map(({onPass,onFail,activate,deactivate,onEnter,onLeave,onPulse,...rule})=>rule);
   const active=new Set(triggers?.map(t=>t.name)),names=new Set();
   const templates=program.templates.filter(t=>{
    if(!t.enabled)return false;

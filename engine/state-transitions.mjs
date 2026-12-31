@@ -289,7 +289,28 @@ export function compileDuration(definition,registry={}){
    return {...ctx.s,binding:identify({...ctx,history}).binding}
   })
  }
- const api=Object.freeze({identity:rule,resolve,preview,replace,rebind,report:()=>({checks,errors})})
+ // A constant additive effect has no intermediate decisions. Its owner
+ // can settle an entire observed interval in one atomic occurrence. Gates
+ // with per-wake work still use preview() and the ordered boundary queue.
+ function accrue(frame,{paused=false,stop=false,skip=false}={}){
+  return guarded(frame,'plan',({s,binding,now,until})=>{
+   ensure(!condition&&!d.untilEvent&&until===null&&!s?.end&&[paused,stop,skip].every(v=>typeof v==='boolean'))
+   ensure(!s||now>=s.at,'DURATION_ORDER')
+   const before=s?.elapsed??0
+   const delta=s&&active(s)&&!skip?now-s.at:0
+   const expired=d.budget!=null&&delta>=d.budget-before
+   const earned=expired?d.budget:before+delta
+   const end=expired?'budget':stop?'cancel':null
+   const at=expired?s.at+(d.budget-before):now
+   // An exit owns the right endpoint. Never subtract a pulse that was
+   // already earned and settled at the previous observation.
+   const last=earned-(end?1:0)
+   const pulses=d.every&&last>before?Math.floor(last/d.every)-Math.floor(before/d.every):0
+   const value={binding,since:s?.since??now,at,elapsed:earned,manual:!end&&paused,held:false,end}
+   return {value,pulses,expired}
+  })
+ }
+ const api=Object.freeze({identity:rule,resolve,preview,replace,rebind,accrue,report:()=>({checks,errors})})
  planners.set(api,{guarded,step})
  return api
 }

@@ -9,13 +9,16 @@ import {GLOBAL_PREFERENCE_CONTEXT} from './global-preferences.mjs';
 
 const key=(table,id)=>JSON.stringify([table,id]);
 const stale=()=>fail('MACRO_STALE','当前故事或配置已变化，请重新读取。');
-const fixedCode=code=>['MACRO_STATE','MACRO_STATE_CONFLICT'].includes(code)?code:
+const fixedCode=code=>['MACRO_STATE','MACRO_STATE_CONFLICT','MACRO_TIME','MACRO_TIME_CONFLICT','MACRO_TIME_LIMIT'].includes(code)?code:
  /STALE|CONFLICT|CHANGED|DETACHED|MESSAGE_IDENTITY_MISSING/.test(code)?'MACRO_STALE':
  /ACCESS|DENIED/.test(code)?'MACRO_ACCESS':/COMMAND|WORK/.test(code)?'MACRO_COMMAND':
  ['MACRO_RULE_CYCLE','MACRO_RULE_LIMIT','MACRO_RULE'].includes(code)?code:/TYPE_/.test(code)?'MACRO_DEFINITION':/TRIGGER/.test(code)?'MACRO_TRIGGER':/DEFINITION|FORMAT|REFERENCE|COMPOSITION|MACRO_NAME/.test(code)?'MACRO_DEFINITION':'MACRO_FAILED';
 
 function choices(snapshot){
- const access=readerAccess(snapshot),writes=new Map(),tables=createRecordSource(snapshot,{access}).options();
+ const access=readerAccess(snapshot),writes=new Map(),tables=createRecordSource(snapshot,{access}).options().map(table=>{
+  const types=new Map(access.schema[table.id].fields.map(f=>[f.key,f.type]));
+  return {...table,fields:table.fields.map(f=>({...f,type:types.get(f.key)}))};
+ });
  for(const table of tables)for(const row of table.records){
   const options=commandOptions(snapshot,table.id,row.id,{access});
   if(options.length)writes.set(key(table.id,row.id),options);
@@ -134,7 +137,7 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
    if(!catalog||stamp!==evidence()||end.token!==catalog.storyToken||end.global!==token)stale();
    const {config,formats}=readDefinitions(global,owner,id),version=crypto.randomUUID();
    const tables=catalog.tables.map(t=>({...t,formats:[...formats].filter(([k,f])=>k===key(t.id,f.name)).map(([,f])=>f)}));
-   selected={version,config:checkProgram(config),formats,conditions:catalog.conditions,writes:catalog.writes,evidence:stamp,
+   selected={version,tables,config:checkProgram(config),formats,conditions:catalog.conditions,writes:catalog.writes,evidence:stamp,
     token,storyToken:catalog.storyToken,revision:global.revision};
    return {value:{version,config:clone(config),tables:clone(tables),conditions:clone(catalog.conditions),objectTypes:catalog.objectTypes},
     stats:{empty:!config.macros.length&&!config.commands.length&&!config.rules?.length,sharedRules:config.rules?.length??0,macros:config.macros.length,
@@ -156,6 +159,13 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
    const consumers=[...(input.triggers??[]),...input.templates.filter(t=>t.ruleRef)];
    for(const ref of triggerSources(consumers,input.rules).refs)if(!available.has(ref))
     fail('TRIGGER_REFERENCE','请重新选择本故事的可读条件组。');
+   for(const t of input.triggers??[])if(t.clockMacro){
+    const macro=input.macros.find(m=>m.name===t.clockMacro);
+    const table=origin.tables.find(t=>t.id===macro.table);
+    const type=table?.fields.find(f=>f.key===macro.field)?.type;
+    if(!['NUMBER','INTEGER','INT','DECIMAL','FLOAT','RATIO'].includes(type))
+     fail('MACRO_TIME','计时来源需要指定记录上的数值字段。');
+   }
    const values=new Map();
    for(const c of input.commands){
     const option=origin.writes.get(key(c.table,c.recordId))?.find(x=>x.key===c.field);
@@ -228,7 +238,7 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
    if(snapshot.state.runtime?.scope?.owner_ref!==account())stale();
    const compiled=compileRecordRoutes(config,formats);
    const {text,...counts}=await renderRecordRoutes(compiled,{snapshot,queries,projectConditions,current:valid,playerBinding,rolls:decision?.rolls});
-   const stats={...counts,macros:config.macros.length,commands:config.commands.length,...decision?.stats,empty:!text&&!decision?.stats.fired};
+   const stats={...counts,macros:config.macros.length,commands:config.commands.length,...decision?.stats,empty:!text&&!decision?.stats.fired&&!decision?.stats.pulses&&!decision?.stats.pauses&&!decision?.stats.resumes};
    // Pre-settlement conditions and post-settlement prose use distinct snapshots.
    for(const key of ['membershipChecks','membershipUnknown','ruleChecks','conditionGroups'])stats[key]=(counts[key]??0)+(decision?.stats?.[key]??0);
    for(const key of ['ruleDepth','ruleNodes'])stats[key]=Math.max(counts[key]??0,decision?.stats?.[key]??0);

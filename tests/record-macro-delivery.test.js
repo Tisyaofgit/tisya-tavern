@@ -954,8 +954,8 @@ test('wrapping a single shared predicate preserves the settled receipt and entry
 
 // The stage flag is an ordinary, writable archive field. Stock, the stop
 // signal and the count of completed performances live on separate records.
-async function performanceFixture(){
- const f=await fixture(null,['M_ACCESS_RULES']),{host,session}=f;
+async function performanceFixture(extra=[]){
+ const f=await fixture(null,['M_ACCESS_RULES',...extra]),{host,session}=f;
  const cells=[['stock','材料',1],['stage','开演中',0],['bell','散场铃',0]];
  const row=(recordId,value)=>({tableId:table,recordId,values:{[field]:value}});
  await changeRows(host,cells.map(([recordId,name,value])=>({tableId:table,recordId,values:{name,[field]:value}})));
@@ -1108,4 +1108,238 @@ test('a state and a dice trigger can share an entry charge, while a denied effec
  assert.deepEqual(await values(),[1,0,0]);
  assert.equal(await turn(f,'normal',f.create()),opened);
  assert.deepEqual(await values(),[1,0,0]);
+});
+
+async function timedPerformance(override={}){
+ const f=await performanceFixture(),{host,program,session,row}=f;
+ const cells=[['cue','剧场时刻',100],['hold','中场休息',0],['salary','演资',0]];
+ await changeRows(host,cells.map(([recordId,name,value])=>({tableId:table,recordId,values:{name,[field]:value}})));
+ for(const [recordId,name] of cells)program.macros.push({...binding,recordId,name,mode:'value',field});
+ program.rules.push({id:'break',name:'休息',when:{all:[{macro:'中场休息',compare:'eq',value:'1'}]}});
+ program.commands.push({...command,recordId:'salary',name:'发放演资',value:'2'});
+ program.templates.push({enabled:true,name:'结算',template:'累计 {{演资}}'});
+ const trigger=program.triggers[0];
+ Object.assign(trigger,{clock:'macro',clockMacro:'剧场时刻',budget:'10',every:'3',onPulse:'发放演资',pauseRef:'break'});
+ for(const [key,value] of Object.entries(override)){
+  if(value===undefined)delete trigger[key];
+  else trigger[key]=value;
+ }
+ await session.save(program,(await session.read()).version);
+ let round=0;
+ async function advance(at,changes=[],target=host){
+  await changeRows(target,[row('cue',at),...changes]);
+  nextRound(f,++round);
+  f.ctx.chat.push({is_user:true,mes:'请继续。'});
+  return turn(f,'normal',target);
+ }
+ async function balances(target=host){
+  const rows=(await target.readDatabase()).state.tables[table];
+  return ['stage','stock','salary',recordId].map(id=>rows[id].values[field]);
+ }
+ return {...f,advance,balances};
+}
+
+test('timed state settles elapsed periods before a pause and resumes the partial period after a cold restart',async()=>{
+ const f=await timedPerformance(),{host,advance,row,balances}=f;
+ assert.match(await turn(f),/节目单 · 余料 0\n\n累计 0/);
+ const paused=await advance(107,[row('hold',1)]);
+ assert.match(paused,/节目单 · 余料 0\n\n累计 4/);
+ const safe=safeDataInspection({recordMacros:host.recordMacros.report()}).recordMacros;
+ assert.deepEqual([safe.timedRules,safe.pulses,safe.pauses,safe.expirations],[1,2,1,0]);
+ assert.doesNotMatch(JSON.stringify(safe),/发放演资|中场休息|剧场时刻|salary|progress_current|cue|break/);
+ const afterPause=await host.readDatabase(),awake=f.create();
+ for(const type of ['normal','regenerate','swipe','continue']){
+  assert.equal(await turn(f,type,awake),paused);
+  assert.equal(awake.recordMacros.report().pulses,0);
+ }
+ assert.equal((await awake.readDatabase()).revision,afterPause.revision);
+ assert.equal(await advance(150,[],awake),paused);
+ assert.equal(await advance(165,[row('hold',0)],awake),paused);
+ assert.equal(awake.recordMacros.report().resumes,1);
+ assert.match(await advance(167,[],awake),/节目单 · 余料 0\n\n累计 6/);
+ assert.deepEqual(await balances(awake),[1,0,6,0]);
+ const ended=await advance(168,[],awake);
+ assert.equal(ended,'<WorldContext>\n累计 6\n</WorldContext>');
+ const expired=awake.recordMacros.report();
+ assert.deepEqual([expired.expirations,expired.stateExits,expired.pulses],[1,1,0]);
+ const reopened=f.create();
+ assert.equal(await turn(f,'normal',reopened),ended);
+ assert.deepEqual(await balances(reopened),[0,0,6,1]);
+});
+
+test('timed expiry beats a simultaneous pulse and requires a fresh start after a continuously true gate',async()=>{
+ const f=await timedPerformance({budget:'9',untilRef:undefined,onEnter:undefined}),{advance,row,balances,host}=f;
+ await turn(f);
+ await advance(120);
+ assert.deepEqual(await balances(),[0,1,4,1]);
+ assert.equal(host.recordMacros.report().pulses,2);
+ assert.equal(host.recordMacros.report().expirations,1);
+ const awake=f.create();
+ await turn(f,'normal',awake);
+ await advance(121,[],awake);
+ assert.deepEqual(await balances(awake),[0,1,4,1]);
+ await advance(122,[row('stock',0)],awake);
+ await advance(123,[row('stock',1)],awake);
+ assert.deepEqual(await balances(awake),[1,1,4,1]);
+ await advance(126,[],awake);
+ assert.deepEqual(await balances(awake),[1,1,6,1]);
+});
+
+test('timed close beats the current pulse while leaving earlier periods intact',async()=>{
+ const f=await timedPerformance({budget:undefined}),{advance,row,balances,host}=f;
+ await turn(f);
+ await advance(106,[row('bell',1)]);
+ const result=host.recordMacros.report();
+ assert.deepEqual([result.stateExits,result.expirations,result.pulses],[1,0,1]);
+ assert.deepEqual(await balances(),[0,0,2,1]);
+});
+
+test('timed state never backfills an unobservable interval or pays for the same time twice',async()=>{
+ const f=await timedPerformance({budget:'100'}),{host,advance,deny,restore,balances}=f;
+ await turn(f);
+ await advance(103);
+ assert.deepEqual(await balances(),[1,0,2,0]);
+ await advance(101);
+ assert.equal(host.recordMacros.report().timeReversed,1);
+ await advance(103);
+ assert.deepEqual(await balances(),[1,0,2,0]);
+ let at=103;
+ for(const id of ['cue','hold','bell','stage']){
+  await advance(at+=30,[deny(id)]);
+  assert.equal(host.recordMacros.report().timeUnknown,1);
+  await changeRows(host,[restore(id)]);
+  await turn(f);
+  assert.equal(host.recordMacros.report().replayed,1);
+  await advance(at+=30);
+  assert.deepEqual(await balances(),[1,0,2,0]);
+ }
+ await advance(at+3);
+ assert.deepEqual(await balances(),[1,0,4,0]);
+});
+
+for(const other of [false,true]){
+ test('timed re-enable starts a fresh interval '+(other?'with an unrelated turn receipt':'without another active trigger'),async()=>{
+  const f=await timedPerformance(),{program,session,host,advance,balances}=f;
+  const save=async()=>session.save(program,(await session.read()).version);
+  await turn(f);
+  assert.deepEqual(await balances(),[1,0,0,0]);
+  program.triggers[0].enabled=false;
+  if(other){
+   program.commands.push({...command,name:'旁观',value:'0'});
+   program.triggers.push({name:'旁听',enabled:true,mode:'turn',onPass:'旁观'});
+  }
+  await save();
+  await advance(103);
+  assert.deepEqual(await balances(),[1,0,0,0]);
+  program.triggers[0].enabled=true;
+  await save();
+  await advance(109);
+  const resumed=host.recordMacros.report();
+  assert.deepEqual([resumed.stateEntries,resumed.pulses,resumed.expirations],[0,0,0]);
+  assert.deepEqual(await balances(),[1,0,0,0]);
+  await advance(112);
+  assert.equal(host.recordMacros.report().pulses,1);
+  assert.deepEqual(await balances(),[1,0,2,0]);
+ });
+}
+
+test('timed catch-up, expiry, final command and receipt roll back and retry as a single transaction',async()=>{
+ const f=await timedPerformance(),{host,storage,balances,row}=f;
+ await turn(f);
+ nextRound(f,1);
+ await changeRows(host,[row('cue',112)]);
+ const before=await host.readDatabase(),commit=storage.commit;
+ storage.commit=async(id,...args)=>id===f.story?false:commit(id,...args);
+ try{await assert.rejects(host.before('normal'),{code:'SAVE_CONFLICT'});}
+ finally{storage.commit=commit;await host.event('GENERATION_STOPPED');}
+ assert.deepEqual(await host.readDatabase(),before);
+ assert.deepEqual(await balances(),[1,0,0,0]);
+ const settled=await turn(f);
+ assert.equal(settled,'<WorldContext>\n累计 6\n</WorldContext>');
+ assert.equal(host.recordMacros.report().pulses,3);
+ const cold=f.create();
+ assert.equal(await turn(f,'normal',cold),settled);
+ assert.equal((await cold.readDatabase()).revision,before.revision+1);
+ assert.deepEqual(await balances(cold),[0,0,6,1]);
+});
+
+test('timed trigger diagnostics reject ambiguous periods and reused pulse commands without exposing their names',async()=>{
+ const {host,session,program}=await timedPerformance();
+ const {version}=await session.read(),before=await host.readGlobalPreferences();
+ const [t]=program.triggers;
+ for(const [triggers,code] of [
+  [[{...t,every:'0'}],'MACRO_TIME'],
+  [[t,{enabled:true,name:'重复操作',mode:'turn',onPass:t.onPulse}],'MACRO_TIME_CONFLICT']
+ ]){
+  await assert.rejects(session.save({...program,triggers},version),{code});
+  const safe=safeDataInspection({recordMacros:host.recordMacros.report()}).recordMacros;
+  assert.equal(safe.stage,'error');
+  assert.equal(safe.code,code);
+  assert.doesNotMatch(JSON.stringify(safe),/发放演资|中场休息|剧场时刻|重复操作|salary|progress_current|cue/);
+ }
+ assert.deepEqual(await host.readGlobalPreferences(),before);
+});
+
+test('timed world state uses the selected calendar across its year boundary without consulting a wall clock',async()=>{
+ const f=await performanceFixture(['T_STATIC_WORLDS','M_CALENDAR_RULES','X_WORLD_CLOCKS']);
+ const {host,program,session,values}=f;
+ const clock=values=>({tableId:'X_WORLD_CLOCKS',recordId:'house',values});
+ await changeRows(host,[
+  {tableId:'T_STATIC_WORLDS',recordId:'theatre',values:{name:'浮岛',world_id:'theatre'}},
+  {tableId:'M_CALENDAR_RULES',recordId:'season',values:{calendar_id:'season',world_ref:'theatre',mode:'FIXED',
+   year_numbering:'astronomical',value_state:'known',months_per_year:4,days_per_month:3,hours_per_day:10,minutes_per_hour:40}},
+  clock({world_ref:'theatre',year:2,month:4,day:3,hour:9,minute:38}),
+  {tableId:table,recordId:'wage',values:{name:'津贴',[field]:0}}
+ ]);
+ const wage=async target=>(await target.readDatabase()).state.tables[table].wage.values[field];
+ Object.assign(program.triggers[0],{clock:'world',budget:'6',every:'3',onPulse:'支付'});
+ program.commands.push({...command,name:'支付',recordId:'wage'});
+ await session.save(program,(await session.read()).version);
+ await turn(f);
+ assert.deepEqual(await values(),[1,0,0]);
+ await changeRows(host,[clock({year:3,month:1,day:1,hour:0,minute:1})]);
+ nextRound(f,1);
+ await turn(f);
+ assert.deepEqual(await values(),[1,0,0]);
+ assert.equal(await wage(host),1);
+ const cold=f.create();
+ await turn(f,'normal',cold);
+ await changeRows(cold,[clock({minute:4})]);
+ nextRound(f,2);
+ await turn(f,'normal',cold);
+ assert.equal(cold.recordMacros.report().expirations,1);
+ assert.equal(await wage(cold),1);
+ assert.deepEqual(await values(cold),[0,0,1]);
+});
+
+test('timed state batches ten thousand periods into one revision and never repays them on retry',async()=>{
+ const f=await timedPerformance({budget:undefined}),{host,balances,row}=f;
+ await turn(f);
+ await changeRows(host,[row('cue',30100)]);
+ nextRound(f,1);
+ const before=await host.readDatabase();
+ assert.match(await turn(f),/累计 20000/);
+ const result=host.recordMacros.report();
+ assert.deepEqual([result.pulses,result.changed],[10000,1]);
+ const awake=f.create();
+ await turn(f,'normal',awake);
+ assert.equal((await awake.readDatabase()).revision,before.revision+1);
+ assert.deepEqual(await balances(awake),[1,0,20000,0]);
+});
+
+test('timed catch-up rejects an unsafe amount before saving and can retry the same interval with a valid anchor',async()=>{
+ const f=await timedPerformance({budget:undefined,every:'1'}),{host,balances,row}=f;
+ await turn(f);
+ nextRound(f,1);
+ await changeRows(host,[row('cue',100+2**52)]);
+ const before=await host.readDatabase();
+ try{await assert.rejects(host.before('normal'),{code:'MACRO_TIME_LIMIT'});}
+ finally{await host.event('GENERATION_STOPPED');}
+ const report=safeDataInspection({recordMacros:host.recordMacros.report()}).recordMacros;
+ assert.equal(report.code,'MACRO_TIME_LIMIT');
+ assert.doesNotMatch(JSON.stringify(report),/发放演资|剧场时刻|450359962737/);
+ assert.deepEqual(await host.readDatabase(),before);
+ await changeRows(host,[row('cue',103)]);
+ await turn(f);
+ assert.deepEqual(await balances(),[1,0,6,0]);
 });

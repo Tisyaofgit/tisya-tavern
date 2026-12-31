@@ -203,13 +203,24 @@ export function bindTurnCommands(snapshot,commands){
   entries.set(c.name,{cell,op:c.op,value:operand(c,spec)});
  }
  const keys=Object.keys(bindings);
- function apply(names,values){
+ function apply(names,values,repetitions=new Map()){
   const changes={};
   for(const name of new Set(names)){
    if(!entries.has(name))denied();
    const {cell,op,value}=entries.get(name),{alias,spec}=cell;
    if(values[alias]!==cell.value)stale();
-   changes[alias]=change(spec,op,own(changes,alias)?changes[alias]:values[alias],value);
+   let delta=value;
+   if(repetitions.has(name)){
+    const count=repetitions.get(name);
+    if(op!=='add'||!Number.isSafeInteger(count)||count<1)denied();
+    if(count>1){
+     try{delta=Number.isInteger(value)?value*count:decimal(value,count,'*');}
+     catch{delta=NaN;}
+     if(!Number.isFinite(delta)||Number.isInteger(delta)&&!Number.isSafeInteger(delta))
+      fail('MACRO_TIME_LIMIT','周期合计超出可安全计算的范围。');
+    }
+   }
+   changes[alias]=change(spec,op,own(changes,alias)?changes[alias]:values[alias],delta);
   }
   return changes;
  }
