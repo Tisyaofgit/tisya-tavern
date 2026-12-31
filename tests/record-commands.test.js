@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import catalog from '../engine/catalog.json' with {type:'json'};
 import {readerAccess} from '../engine/archive-reader.mjs';
-import {commandOptions,validateCommand,runRecordCommand} from '../engine/record-commands.mjs';
+import {bindTurnCommands,commandOptions,validateCommand,runRecordCommand} from '../engine/record-commands.mjs';
 import {fixture} from './workspace-fixture.mjs';
 
 const task={name:'推进巡查',table:'T_DYN_TASKS',recordId:'task-1',field:'progress_current',op:'add',value:'1'};
@@ -172,4 +172,23 @@ test('recheck live identity, access, prior value and field contract even when th
     await assert.rejects(runRecordCommand({command,snapshot,intentRef:'unstamped',current:()=>true,openWork:host.openWork}),{code:'COMMAND_STALE'});
     assert.deepEqual(await storage.stat(owner),initial);
     assert.equal(host.dispatchReport().work.programs,0);
+});
+
+test('state bindings reuse the authoritative typed command cell and never guess a third value',async()=>{
+    const {host}=await setup(),snapshot=await host.readDatabase();
+    const t={activate:'启动',deactivate:'结束'};
+    const bind=(field,from,to)=>bindTurnCommands(snapshot,[{...command,name:t.activate,field,op:'set',value:from},
+        {...command,name:t.deactivate,field,op:'set',value:to}]);
+    for(const [field,from,to,value,expected] of [['note','initial','finished','initial',true],
+        ['note','1','01','initial',null],['pick','否','是',true,false],['left','10.00','0',10,true]]){
+        const {activeState,keys}=bind(field,from,to);
+        assert.equal(keys.length,1);
+        assert.equal(activeState(t,{[keys[0]]:value}),expected);
+        assert.throws(()=>activeState(t,{[keys[0]]:'stale'}),{code:'COMMAND_STALE'});
+    }
+    for(const [key,a,b] of [['pick','是','TRUE'],['left','10','10.0']]){
+        const {activeState}=bind(key,a,b);
+        assert.throws(()=>activeState(t,{}),{code:'MACRO_STATE'});
+    }
+    assert.equal(bind('missing','是','否').activeState(t,{}),null);
 });

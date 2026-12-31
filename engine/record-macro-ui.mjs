@@ -1,7 +1,7 @@
 // Only a saved command name and its configuration version can reach execute.
 // Preview and editing use private drafts, never an executable command object.
 import {recordSubjects,singleSubject,subjectProjection} from './record-subjects.mjs';
-import {triggerLeaves,ruleGraph,conditionLimits} from './record-triggers.mjs';
+import {triggerLeaves,ruleGraph,conditionLimits,commandKeys,stateActions,triggerCommands,validateStateTriggers} from './record-triggers.mjs';
 const style=`
 .tisya-record-macros{--line:#cab2794a;--gold:#e2cb92;color:#e0dfcb;overflow-wrap:anywhere;min-width:0;padding-bottom:24px}
 .tisya-record-macros :is(input,select,textarea,button){font:inherit;min-width:0;max-width:100%;min-height:44px;color:inherit;box-sizing:border-box;background:#092e26;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
@@ -43,7 +43,8 @@ const names={macros:'宏',templates:'模板',commands:'指令',triggers:'触发�
 const modes={value:'字段原值',expression:'字段表达',form:'整份简表',membership:'判断类型与能力'};
 const roles={player:'当前主控',focus:'关注人物',interaction:'互动对象',scene:'当前场景',record:'指定记录',linked:'从关联对象取材',matching:'本表符合条件的对象'};
 const operations={set:'设为',add:'加上',toggle:'切换开关'};
-const timings={turn:'每个新普通回合',condition:'每个满足条件的回合',enter:'开始满足条件时',leave:'不再满足条件时'};
+const timings={turn:'每个新普通回合',condition:'每个满足条件的回合',enter:'开始满足条件时',leave:'不再满足条件时',state:'持续状态'};
+const sameField=(a,b)=>a&&b&&a.table===b.table&&a.recordId===b.recordId&&a.field===b.field;
 const conditionSources={macro:'单值比较',group:'已登记的标准条件组',shared:'共享条件'};
 const combinations={all:'全部满足（且）',any:'任一满足（或）'};
 const sourceOf=t=>Object.hasOwn(t,'ruleRef')?'shared':t.when?'combined':Object.hasOwn(t,'conditionRef')?'group':'macro';
@@ -59,6 +60,8 @@ const byName=rows=>rows.map(r=>({id:r.name,label:r.name}));
 const dieOutputs=r=>['点数','合计','修正',...(r.target?['结果']:[])];
 const warning='正式普通回合发送前，启用的触发器可能自动修改存档。已结算的改动在取消发送或断网后仍会保留。预览不掷骰、不写入，重试不重掷。';
 const ruleErrors={
+ MACRO_STATE:'请选择不同的开始和结束条件，并用两条「设为」指令给同一字段写入不同的值。',
+ MACRO_STATE_CONFLICT:'状态字段只能由一个启用的持续状态控制。请检查其他触发器和附加指令的写入字段。',
  MACRO_RULE:'请选择可用的共享条件。',
  MACRO_RULE_CYCLE:'共享条件存在循环引用。请解除其中一处引用。',
  MACRO_RULE_LIMIT:'共享条件最多串联 '+conditionLimits.ruleDepth+' 层，计入各项引用后最多 '+conditionLimits.ruleNodes+' 个节点。'
@@ -86,14 +89,14 @@ export function mountRecordMacros(main,{service}){
  nav.setAttribute('aria-label','配置类别');status.setAttribute('role','status');
  preview.setAttribute('aria-label','叙事预览');preview.hidden=true;
  let session,version,tables=[],conditions=[],draft,base,tab='macros',dirty=false,busy='',blocked=false,disposed=false;
- let pending=Promise.resolve(),executeButton,conditionResult,filters=[];
+ let pending=Promise.resolve(),executeButton,filters=[];
  const linkedNames=new WeakMap();
  const selected={macros:0,templates:0,commands:0,triggers:0,rules:0};
  const present=()=>!disposed&&root.parentNode===main;
  function live(){try{return present()&&session?.current()===true;}catch{return false;}}
- function hidePreview(){
+ function hidePreview(trialResult){
   preview.hidden=true;preview.textContent='';
-  if(conditionResult)conditionResult.textContent='';
+  for(const item of body.querySelectorAll('.rm-condition-result'))if(!trialResult||item===trialResult)item.textContent='';
  }
  function expire(){
   if(!present())return;
@@ -410,9 +413,9 @@ export function mountRecordMacros(main,{service}){
   const op=membership(draft.macros.find(m=>m.name===node.macro))?'为':comparisons[node.compare];
   return '「'+node.macro+'」'+op+'「'+(node.value||'待填')+'」';
  }
- function trial(row){
+ function trial(row,label=''){
   if(typeof session.testCondition!=='function')return;
-  const result=conditionResult=el('p',null,'rm-condition-result');
+  const result=el('p',null,'rm-condition-result');
   result.setAttribute('aria-live','polite');
   const check=button('试判条件','testCondition',()=>{
    if(!active()||blocked)return;
@@ -421,8 +424,9 @@ export function mountRecordMacros(main,{service}){
     if(!live()){expire();return;}
     result.textContent=verdict===true?'满足':verdict===false?'不满足':'暂时无法确认';
     status.textContent=dirty?'有尚未保存的修改。':'';
-   });
+   },result);
   });
+  if(label)check.setAttribute('aria-label','试判'+label);
   body.append(actions(check,result),note('只看当前条件，不判定是否触发，不掷骰或执行指令。'));
  }
  function ruleFor(config,row){
@@ -449,27 +453,30 @@ export function mountRecordMacros(main,{service}){
   body.append(details);
  }
  function jump(kind,index){if(active()){tab=kind;selected[kind]=index;draw();}}
- function sharedPicker(row,optional=false){
-  const rule=ruleFor(draft,row),missing=!!row.ruleRef&&!rule;
-  const options=(draft.rules??[]).map(r=>({id:r.id,label:r.name||'未命名'}));
+ function sharedPicker(row,optional=false,key='ruleRef'){
+  const label=optional?'发送条件':row.mode==='state'?(key==='ruleRef'?'开始条件':'结束条件'):'共享条件';
+  const rule=ruleFor(draft,{ruleRef:row[key]}),missing=!!row[key]&&!rule;
+  const options=(draft.rules??[]).filter(r=>key!=='untilRef'||r.id!==row.ruleRef).map(r=>({id:r.id,label:r.name||'未命名'}));
   if(optional)options.unshift({id:'',label:'不限条件'});
-  body.append(select(optional?'发送条件':'共享条件','ruleRef',options,missing?'?':row.ruleRef??'',id=>change(()=>{
-   if(id)row.ruleRef=id;else delete row.ruleRef;
-  }),'请先在「共享条件」新建条件'));
+  body.append(select(label,key,options,missing?'?':row[key]??'',id=>change(()=>{
+   if(id)row[key]=id;else delete row[key];
+   if(key==='ruleRef'&&row.untilRef===id)row.untilRef='';
+  }),key==='untilRef'?'请另建一条结束条件':'请先在「共享条件」新建条件'));
   if(missing)body.append(note('原共享条件已不可用，请重新选择。'));
   if(!rule)return;
   body.append(el('p',conditionText(rule.when),'rm-rule'),
    actions(button('编辑共享条件','editRule',()=>jump('rules',draft.rules.indexOf(rule)))));
   if(optional)body.append(note('预览按当前资料判断，发送按结算后的资料判断。仅在满足时包含本段。'));
   dependencies(rule);
-  trial({id:rule.id,when:rule.when});
+  trial({id:rule.id,when:rule.when},row.mode==='state'?label:'');
  }
  function ruleUses(id){
   // Reverse edges also cover incomplete or inactive drafts. They protect
   // deletion and identify the options that would introduce a cycle.
   const parents=new Map(),uses=new Map(),reached=new Set([id]);
   for(const kind of ['triggers','templates','rules'])(draft[kind]??[]).forEach((row,index)=>{
-   for(const leaf of row.when?triggerLeaves(row):[row]){
+   const leaves=row.when?triggerLeaves(row):row.mode==='state'?[row,{ruleRef:row.untilRef}]:[row];
+   for(const leaf of leaves){
     if(!leaf.ruleRef)continue;
     if(!parents.has(leaf.ruleRef))parents.set(leaf.ruleRef,[]);
     parents.get(leaf.ruleRef).push({kind,index,row});
@@ -583,6 +590,35 @@ export function mountRecordMacros(main,{service}){
    body.append(actions(share),note('把这组条件移到「共享条件」，本触发器自动引用它。'));
   }
  }
+ function commandLabel(c){
+  const table=tableFor(c),record=table?.records.find(r=>r.id===c.recordId);
+  const spec=commandFields(c).find(f=>f.key===c.field&&f.ops.includes(c.op));
+  if(!record||!spec)return '「'+c.name+'」已不可用';
+  const value=c.op==='toggle'?'':' '+(c.value||'待填');
+  return '「'+c.name+'」'+[table.label,record.label,spec.label].join(' · ')+' '+operations[c.op]+value;
+ }
+ function stateEditor(row){
+  body.append(note('结束优先。进入后只看结束条件，开始条件失效不会自动退出。无法确认是否该切换时保持原状态。'));
+  sharedPicker(row);sharedPicker(row,false,'untilRef');
+  const descriptions=new Map(draft.commands.map(c=>[c,commandLabel(c)]));
+  const assignments=draft.commands.filter(c=>c.op==='set');
+  const start=assignments.find(c=>c.name===row.activate);
+  const ends=assignments.filter(c=>sameField(start,c)&&c.value!==start.value);
+  const extras=draft.commands.filter(c=>!sameField(start,c));
+  function action(label,key,rows,empty){
+   const options=rows.map(c=>({id:c.name,label:descriptions.get(c)}));
+   if(!empty)options.unshift({id:'',label:'不执行指令'});
+   const missing=row[key]&&!options.some(c=>c.id===row[key]);
+   return select(label,key,options,missing?'?':row[key]??'',id=>change(()=>{
+    if(id)row[key]=id;else delete row[key];
+    if(key==='activate')row.deactivate='';
+   }),empty);
+  }
+  body.append(note('选两条「设为」指令控制同一字段。当前值应为其中之一。进入和退出时可以另执行一条指令，保持期间不重复执行。'),
+   grid(action('进入状态','activate',assignments,'请先新建「设为」指令'),
+    action('退出状态','deactivate',ends,start?'需要同一字段的另一种值':'请先选择进入状态')),
+   grid(action('进入时另执行','onEnter',extras),action('退出时另执行','onLeave',extras)));
+ }
  function triggerEditor(row){
   const commands=byName(draft.commands);
   function source(kind){
@@ -596,8 +632,15 @@ export function mountRecordMacros(main,{service}){
    else if(kind!=='none')Object.assign(row,newLeaf(kind));
   }
   const controls=[select('触发时机','mode',choices(timings),row.mode,mode=>change(()=>{
-   if(mode==='turn')source('none');
-   else if(row.mode==='turn')source('macro');
+   if(mode==='state'){
+    if(!Object.hasOwn(row,'ruleRef'))source('shared');
+    for(const k of ['dice','bonus','target','test','onPass','onFail'])delete row[k];
+    Object.assign(row,{untilRef:'',activate:'',deactivate:''});
+   }else{
+    if(row.mode==='state')for(const k of ['untilRef',...stateActions])delete row[k];
+    if(mode==='turn')source('none');
+    else if(row.mode==='turn')source('macro');
+   }
    row.mode=mode;
   }))];
   function choice(label,key,options,none){
@@ -607,10 +650,11 @@ export function mountRecordMacros(main,{service}){
     edited();
    },'请先添加单个对象的字段原值宏');
   }
-  if(row.mode!=='turn')controls.push(select('条件来源','conditionSource',choices({...conditionSources,combined:'组合条件'}),
+  if(row.mode!=='turn'&&row.mode!=='state')controls.push(select('条件来源','conditionSource',choices({...conditionSources,combined:'组合条件'}),
    sourceOf(row),kind=>change(()=>source(kind))));
   body.append(checkbox('启用此触发器',row),note(warning),conditionFields(...controls));
   if(draft.triggers.length>1)body.append(note('所有条件读取同一份回合初值。按触发器顺序执行，同一指令每回合只执行一次。'));
+  if(row.mode==='state')return stateEditor(row);
   if(row.mode!=='turn'){
    const kind=sourceOf(row);
    if(kind==='shared')sharedPicker(row);
@@ -683,7 +727,7 @@ export function mountRecordMacros(main,{service}){
    for(const t of draft.triggers??[])if(t.bonus===previous)t.bonus=value;
   }
   if(tab==='commands'){
-   for(const t of draft.triggers??[])for(const key of ['onPass','onFail'])if(t[key]===previous)t[key]=value;
+   for(const t of draft.triggers??[])for(const key of commandKeys(t))if(t[key]===previous)t[key]=value;
    return;
   }
   // Escaped braces are literal prose. Rename only complete supported calls.
@@ -698,7 +742,7 @@ export function mountRecordMacros(main,{service}){
  }
  function draw(){
   if(!draft)return;
-  body.replaceChildren();executeButton=conditionResult=null;
+  body.replaceChildren();executeButton=null;
   const list=draft[tab]??[],index=selected[tab]=Math.max(0,Math.min(selected[tab],list.length-1));
   const row=list[index],create=button('新增'+names[tab],'add',add);
   const noTable=(tab==='macros'||tab==='commands')&&!tables.length;
@@ -712,13 +756,15 @@ export function mountRecordMacros(main,{service}){
   }
   const picker=select('已配置的'+names[tab],'picker',list.map((r,i)=>({id:String(i),label:r.name||'未命名'})),String(index),v=>{selected[tab]=Number(v);draw();});
   const uses=tab==='rules'?ruleUses(row.id):[];
+  const controlled=tab==='commands'?(draft.triggers??[]).filter(t=>
+   t.mode==='state'&&triggerCommands(t).includes(linkedNames.get(row)??row.name)):[];
   const remove=button('删除'+names[tab],'remove',()=>{
    if(active()&&win.confirm('从草稿中删除「'+row.name+'」？保存配置后生效。'))change(()=>{
     list.splice(index,1);
     if((tab==='triggers'||tab==='rules')&&!list.length&&!base[tab])delete draft[tab];
    });
   });
-  remove.disabled=uses.length>0;
+  remove.disabled=uses.length>0||controlled.length>0;
   const controls=actions(create,remove);
   if((tab==='templates'||tab==='triggers')&&list.length>1)for(const [label,step]of [['上移',-1],['下移',1]]){
    const move=button(label,step<0?'up':'down',()=>{
@@ -737,6 +783,8 @@ export function mountRecordMacros(main,{service}){
    }
   }});
   body.append(picker,controls,name);
+  if(controlled.length)body.append(note('删除前请先解除持续状态的引用。'),group('rm-pills',...controlled.map(t=>
+   button('触发器 · '+t.name+(t.enabled?'':'（已停用）'),'viewUse',()=>jump('triggers',draft.triggers.indexOf(t))))));
   if(tab==='macros')macroEditor(row);
   else if(tab==='templates')templateEditor(row);
   else if(tab==='triggers')triggerEditor(row);
@@ -777,6 +825,8 @@ export function mountRecordMacros(main,{service}){
   catch{return ruleErrors.MACRO_RULE;}
   for(const row of [...draft.templates,...(draft.triggers??[]),...(draft.rules??[])]){
    if(Object.hasOwn(row,'ruleRef')&&!ruleFor(draft,row))return '请为「'+row.name+'」选择可用的共享条件。';
+   if(row.mode==='state'&&(!row.untilRef||!ruleFor(draft,{ruleRef:row.untilRef})||row.untilRef===row.ruleRef))
+    return '请为「'+row.name+'」选择与开始条件不同的结束条件。';
    if(!row.when&&!row.ruleRef)continue;
    try{
     const inputs=ruleInputs(row,graph);
@@ -808,6 +858,7 @@ export function mountRecordMacros(main,{service}){
   for(const t of draft.triggers??[]){
    const prefix='「'+t.name+'」';
    if([draft.macros,draft.commands].some(list=>list.some(r=>r.name===t.name)))return prefix+'与资料宏或写入指令同名。';
+   if(t.mode==='state')continue;
    if(t.bonus&&!draft.macros.some(m=>m.name===t.bonus&&eligible(m,'bonus')))
     return prefix+'数值修正只能选单个对象的字段原值宏。';
    for(const key of ['onPass','onFail'])if(t[key]&&!draft.commands.some(c=>c.name===t[key]))
@@ -823,6 +874,8 @@ export function mountRecordMacros(main,{service}){
     return prefix+'请填写有效的整数目标并选择判定方式。';
    if(t.onFail&&!t.target)return prefix+'失败指令需要判定目标。';
   }
+  try{validateStateTriggers(draft.triggers,draft.commands);}
+  catch(e){return ruleErrors[e.code]??ruleErrors.MACRO_STATE;}
   return '';
  }
  function confirmTriggers(){
@@ -831,7 +884,7 @@ export function mountRecordMacros(main,{service}){
   function definition(config,t,graph){
    const {macros,shared}=graph.describe(t);
    return JSON.stringify([t,[...shared].map(([id,r])=>[id,r.when]),...config.macros.filter(m=>macros.has(m.name)),
-    ...[t.onPass,t.onFail].map(k=>config.commands.find(c=>c.name===k))]);
+    ...triggerCommands(t).map(name=>config.commands.find(c=>c.name===name))]);
   }
   const previous=(base.triggers??[]).filter(t=>t.enabled);
   const active=(draft.triggers??[]).filter(t=>t.enabled);
@@ -845,16 +898,23 @@ export function mountRecordMacros(main,{service}){
   const changes=active.filter((t,i)=>definition(draft,t,after)!==prior[i]);
   if(!changes.length)return true;
   const expanded=new Set();
-  const nested=changes.some(t=>triggerLeaves(ruleFor(draft,t)??t).some(leaf=>leaf.ruleRef));
+  const nested=changes.some(t=>t.mode==='state'||triggerLeaves(ruleFor(draft,t)??t).some(leaf=>leaf.ruleRef));
   const condition=t=>{
    const rule=ruleFor(draft,t);
    if(rule&&!nested)return describeRule(rule);
    for(const entry of ruleInputs(t,after).shared.values())expanded.add(entry);
    return conditionText(t.when??t);
   };
-  const describe=t=>['「'+t.name+'」',timings[t.mode],t.mode!=='turn'&&condition(t),
-   t.dice,t.onPass&&(t.target?'成功时':'触发后')+'执行「'+t.onPass+'」',
-   t.onFail&&'失败时执行「'+t.onFail+'」'].filter(Boolean).join(' · ');
+  const describe=t=>{
+   const parts=['「'+t.name+'」',timings[t.mode],t.mode!=='turn'&&condition(t)];
+   if(t.mode==='state'){
+    const action=key=>commandLabel(draft.commands.find(c=>c.name===t[key]));
+    return [parts[0],parts[1]+'（结束优先）','开始条件 '+parts[2],action('activate'),t.onEnter&&action('onEnter'),
+     '结束条件 '+conditionText({ruleRef:t.untilRef}),action('deactivate'),t.onLeave&&action('onLeave')].filter(Boolean).join(' · ');
+   }
+   return [...parts,t.dice,t.onPass&&(t.target?'成功时':'触发后')+'执行「'+t.onPass+'」',
+    t.onFail&&'失败时执行「'+t.onFail+'」'].filter(Boolean).join(' · ');
+  };
   const rows=changes.map(describe);
   if(expanded.size)rows.push('','引用的共享条件',...[...expanded].map(describeRule));
   return win.confirm('确认保存并启用以下自动触发？\n'+warning+'\n\n'+rows.join('\n'));
@@ -866,17 +926,17 @@ export function mountRecordMacros(main,{service}){
   base=structuredClone(result.config);draft=structuredClone(base);
   dirty=false;blocked=false;hidePreview();draw();status.textContent=message;
  }
- function run(kind,task){
+ function run(kind,task,conditionResult){
   if(busy||!present())return pending;
   busy=kind;status.textContent={read:'正在读取…',preview:'正在预览…',testCondition:'正在试判…',save:'正在保存…',execute:'正在执行…'}[kind];
-  hidePreview();sync();
+  hidePreview(conditionResult);sync();
   pending=(async()=>{
    try{await task();}
    catch(e){
     if(!present())return;
     if(!live()){expire();return;}
     const code=String(e?.code??'');
-    const stale=/CONFLICT|STALE|CHANGED|ACCESS|DENIED|SCOPE|TIMEOUT|DETACHED/.test(code);
+    const stale=code!=='MACRO_STATE_CONFLICT'&&/CONFLICT|STALE|CHANGED|ACCESS|DENIED|SCOPE|TIMEOUT|DETACHED/.test(code);
     if(stale||kind==='execute')blocked=true;
     if(kind==='testCondition'&&conditionResult)conditionResult.textContent='暂时无法确认';
     status.textContent=kind==='execute'?'未能核实执行结果。请重新读取并核对记录，避免重复执行。':

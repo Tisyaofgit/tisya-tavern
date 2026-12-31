@@ -1,6 +1,6 @@
 import {digest,fail} from './common.mjs';
 import {bindTurnCommands} from './record-commands.mjs';
-import {evaluateTrigger,triggerLeaves} from './record-triggers.mjs';
+import {evaluateTrigger,triggerLeaves,triggerCommands} from './record-triggers.mjs';
 import {readConditionFrame} from './record-macros.mjs';
 
 const jobId='record.turn';
@@ -41,7 +41,8 @@ function receiptSource(t){
  return {...rest,ruleRef:node.ruleRef};
 }
 function signature(t,reads,commands){
- const writes=commands.filter(c=>c.name===t.onPass||c.name===t.onFail);
+ const names=triggerCommands(t);
+ const writes=commands.filter(c=>names.includes(c.name));
  return digest([t,reads,writes]);
 }
 
@@ -67,6 +68,8 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
  current,openWork,projectConditions}){
  const triggers=config.triggers.filter(t=>t.enabled);
  const stats={triggers:triggers.length,fired:0,rolls:0,unknown:0,changed:0,commands:0,replayed:0};
+ stats.stateRules=triggers.filter(t=>t.mode==='state').length;
+ stats.stateEntries=stats.stateExits=stats.stateUnknown=0;
  const rolls=new Map();
  const answer=(committed=false)=>({value:{committed,rolls,stats},stats:{...stats,empty:!stats.fired}});
  const check=()=>{if(!current()||!story||!profile||snapshot.state.runtime?.scope?.owner_ref!==profile)stale();};
@@ -74,17 +77,23 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
  const history=rounds(story,messages,type),ref=history.next().value;
  const saved=savedTurn(snapshot,ref);
  if(!saved&&type!=='normal')return answer();
+ // A settled state has no dice to replay. Only live template gates
+ // need a fresh projection of it. Ordinary rolls still recheck evidence.
+ const consumers=saved?triggers.filter(t=>t.mode!=='state'):triggers;
  const targets=new Map();
- const {facts,groups,decisions,shared,byTrigger}=await readConditionFrame(config,{
+ const {facts,groups,decisions,shared,byTrigger}=await readConditionFrame({...config,triggers:consumers},{
   snapshot,queries,current,playerBinding,stats,targets,projectConditions});
  check();
  stats.sharedRules=shared.size;
  stats.combinations=shared.size;
  stats.clauses=[...shared.values()].reduce((n,r)=>n+triggerLeaves(r).length,0);
  const fingerprints=new Map();
- const rules=triggers.map(t=>{
+ const rules=consumers.map(t=>{
   const sources=byTrigger.get(t);
   const reads=config.macros.filter(m=>sources.macros.has(m.name));
+  // The field holds the state. A receipt only prevents a second settlement,
+  // so there is no prior observation or random result to reconstruct here.
+  if(t.mode==='state')return {t,key:signature(t,reads,config.commands)};
   const group=groups.get(t.conditionRef);
   const source=receiptSource(t);
   const root=source.ruleRef;
@@ -150,9 +159,9 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
   }
  }
  const last=new Map(prior?.results.map(r=>[r.key,r.matched])??[]);
- const used=new Set(triggers.flatMap(t=>[t.onPass,t.onFail]).filter(Boolean));
+ const used=new Set(triggers.flatMap(triggerCommands));
  const commands=config.commands.filter(c=>used.has(c.name));
- const {bindings,parameters,owner,keys,apply}=bindTurnCommands(snapshot,commands);
+ const {bindings,parameters,owner,keys,apply,activeState}=bindTurnCommands(snapshot,commands);
  const results=[];
  const run=({values})=>{
   check();
@@ -160,10 +169,20 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
   for(const {t,key,group,revision,inline} of rules){
    const previous=last.get(inline&&!last.has(key)?inline.key:key)??null;
    const condition=t.ruleRef?decisions.get(t.ruleRef):group?.matched;
-   const {matched,fired,command,roll}=evaluateTrigger(t,{read:name=>facts.get(name)??null,previous,groups,decisions,condition:condition??null});
+   const active=t.mode==='state'?activeState(t,values):null;
+   const {matched,fired,command,effect,roll}=evaluateTrigger(t,{
+    read:name=>facts.get(name)??null,previous,groups,decisions,active,condition:condition??null
+   });
    if(matched==null)stats.unknown++;
    if(fired)stats.fired++;
    if(command)selected.add(command);
+   if(effect)selected.add(effect);
+   if(t.mode==='state'){
+    if(matched==null)stats.stateUnknown++;
+    else if(fired)stats[matched?'stateEntries':'stateExits']++;
+    results.push({key});
+    continue;
+   }
    if(roll){rolls.set(t.name,roll);stats.rolls++;}
    results.push({key,matched:matched??previous,fired,roll,...(revision!=null?{revision}:{})});
   }

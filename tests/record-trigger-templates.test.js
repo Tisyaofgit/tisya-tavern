@@ -372,3 +372,51 @@ test('a template alone brings its transitive dependencies, never dormant fields 
  assert.equal((await renderRecordRoutes(compiled,scope)).text,'');
  assert.deepEqual(scope.calls.fields,['n','n']);
 });
+
+const stageTrigger={name:'演出',mode:'state',enabled:true,ruleRef:'entry',untilRef:'exit',
+ activate:'打开',deactivate:'关闭',onEnter:command.name};
+function stageProgram(){
+ const set={...command,op:'set',field:'enabled'};
+ return {...base,commands:[command,{...set,name:'打开',value:'是'},{...set,name:'关闭',value:'否'}],
+  macros:[...base.macros,macro('信号','label')],
+  rules:[{id:'entry',name:'入场',when:{all:[{macro:'原值',compare:'eq',value:'0'}]}},
+   {id:'exit',name:'收工',when:{all:[{ruleRef:'finish'}]}},
+   {id:'finish',name:'结束',when:{any:[{macro:'信号',compare:'eq',value:'结束'}]}}],
+  triggers:[stageTrigger]};
+}
+
+test('state gates retain both dependency chains and strip all four actions from the delivery projection',async()=>{
+ const input=stageProgram();
+ input.triggers=[{...stageTrigger,onLeave:command.name}];
+ const {config}=delivery(input);
+ assert.deepEqual(config.commands,[]);
+ assert.deepEqual(config.triggers,[{name:'演出',mode:'state',enabled:true,ruleRef:'entry',untilRef:'exit'}]);
+ assert.deepEqual(config.rules.map(r=>r.id),['entry','finish','exit']);
+ const scope=workspace();
+ assert.deepEqual([...await readTriggerInputs(config,scope)].map(([key])=>key),['原值','信号']);
+ assert.equal(scope.calls.selected,1);
+ assert.deepEqual(scope.calls.fields,['n','label']);
+ const reduced=delivery({...input,triggers:[{...stageTrigger,enabled:false}]}).config;
+ assert.equal(reduced.rules,undefined);
+ assert.deepEqual(reduced.macros.map(m=>m.name),['原值']);
+});
+
+test('state definitions require same-cell setters, unambiguous references and one automatic writer',()=>{
+ const input=stageProgram(),t=stageTrigger;
+ const testTrigger=patch=>checkProgram({...input,triggers:[{...t,...patch}]});
+ for(const patch of [{untilRef:t.ruleRef},{untilRef:''},{activate:t.deactivate},{deactivate:'未声明'},
+  {onEnter:'缺指令'},{onPass:'打开'},{dice:'d20'},{when:input.rules[0].when},{onLeave:''}])
+  assert.throws(()=>testTrigger(patch),{code:'MACRO_STATE'});
+ assert.throws(()=>testTrigger({untilRef:'missing',enabled:false}),{code:'MACRO_RULE'});
+ assert.throws(()=>testTrigger({mode:'enter'}),{code:'TRIGGER_DEFINITION'});
+ for(const patch of [{op:'add'},{table:'Other'},{recordId:'other'},{field:'label'},{value:'是'}]){
+  const commands=input.commands.map(c=>c.name==='关闭'?{...c,...patch}:c);
+  assert.throws(()=>checkProgram({...input,commands}),{code:'MACRO_STATE'});
+ }
+ for(const extra of [{...t,name:'另一场'},{...dice,onPass:'打开'},{...dice,onFail:'关闭'}]){
+  assert.throws(()=>checkProgram({...input,triggers:[extra,t]}),{code:'MACRO_STATE_CONFLICT'});
+ }
+ assert.throws(()=>testTrigger({onLeave:'打开'}),{code:'MACRO_STATE_CONFLICT'});
+ assert.doesNotThrow(()=>checkProgram({...input,triggers:[t,{...t,name:'备用',enabled:false}]}));
+ assert.throws(()=>checkProgram({...input,templates:[template('通知','{{演出.点数}}')]}),{code:'MACRO_REFERENCE'});
+});

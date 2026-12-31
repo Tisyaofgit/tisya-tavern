@@ -282,3 +282,20 @@ test('shared-rule leaves retain three-valued logic and cannot mix selection type
  assert.throws(()=>validateTrigger(t,performance),{code:'MACRO_RULE'})
  assert.throws(()=>run('yes',0),{code:'TRIGGER_DEFINITION'})
 })
+
+test('a persistent field, independent start and stop decisions cover all 27 observations without a draw',()=>{
+ const t={name:'巡演',mode:'state',enabled:true,ruleRef:'start',untilRef:'stop',
+  activate:'上台',deactivate:'下台',onEnter:'扣除',onLeave:'推进'}
+ const options=[true,false,null]
+ for(const active of options)for(const start of options)for(const stop of options){
+  const decisions=new Map([['start',start],['stop',stop]])
+  const actual=evaluateTrigger(t,{active,previous:!active,decisions,read:()=>assert.fail(),random:()=>assert.fail()})
+  if(active===null||stop===null)assert.deepEqual(actual,idle(null))
+  else if(active&&stop)assert.deepEqual(actual,{matched:false,fired:true,command:'下台',effect:'推进',roll:null})
+  else if(!active&&start&&!stop)assert.deepEqual(actual,{matched:true,fired:true,command:'上台',effect:'扣除',roll:null})
+  else if(!active&&!stop&&start===null)assert.deepEqual(actual,idle(null))
+  else assert.deepEqual(actual,idle(active))
+ }
+ assert.deepEqual(evaluateTrigger({...t,enabled:false},{active:true,decisions:new Map([['stop',true]])}),idle(null))
+ assert.throws(()=>evaluateTrigger(t,{active:true,decisions:new Map([['stop','yes']])}),{code:'TRIGGER_DEFINITION'})
+})

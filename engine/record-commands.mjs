@@ -112,7 +112,12 @@ function operand(command,spec){
 // speculative new balance. Dispatch checks the live balance and bounds again.
 export function validateOperand(command,option){
     if(!option?.ops.includes(command.op))denied();
-    operand(command,option);
+    return operand(command,option);
+}
+// Compare decoded operands. Two spellings of a number or boolean do not
+// define two states, while text fields keep their literal spellings.
+export function validateStateValues(start,stop){
+    if(start===stop)fail('MACRO_STATE','进入和退出指令必须设为两个不同的字段值。');
 }
 function change(spec,op,previous,value){
     let next=value;
@@ -208,5 +213,16 @@ export function bindTurnCommands(snapshot,commands){
   }
   return changes;
  }
- return {bindings,parameters,keys,owner,apply};
+ // Read through the exact binding used by settlement. A third value
+ // belongs to the record owner, never coerce or overwrite it.
+ function activeState(t,values){
+  const start=entries.get(t.activate),stop=entries.get(t.deactivate);
+  if(!start||!stop)return null;
+  if(start.cell!==stop.cell||start.op!=='set'||stop.op!=='set')denied();
+  validateStateValues(start.value,stop.value);
+  const actual=values[start.cell.alias];
+  if(actual!==start.cell.value)stale();
+  return actual===start.value?true:actual===stop.value?false:null;
+ }
+ return {bindings,parameters,keys,owner,apply,activeState};
 }

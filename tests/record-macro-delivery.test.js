@@ -951,3 +951,161 @@ test('wrapping a single shared predicate preserves the settled receipt and entry
  assert.equal(await turn(f),undefined);
  assert.equal(await progress(host),1);
 });
+
+// The stage flag is an ordinary, writable archive field. Stock, the stop
+// signal and the count of completed performances live on separate records.
+async function performanceFixture(){
+ const f=await fixture(null,['M_ACCESS_RULES']),{host,session}=f;
+ const cells=[['stock','材料',1],['stage','开演中',0],['bell','散场铃',0]];
+ const row=(recordId,value)=>({tableId:table,recordId,values:{[field]:value}});
+ await changeRows(host,cells.map(([recordId,name,value])=>({tableId:table,recordId,values:{name,[field]:value}})));
+ const drafts=await session.read();
+ const gate=(id,macro)=>({id,name:id,when:{all:[{macro,compare:'eq',value:'1'}]}});
+ const program={
+  macros:cells.map(([recordId,name])=>({...binding,field,recordId,name,mode:'value'})),
+  commands:[{...command,recordId:'stage',name:'升幕',op:'set',value:'1'},
+   {...command,recordId:'stage',name:'落幕',op:'set',value:'0'},
+   {...command,recordId:'stock',name:'扣料',value:'-1'},{...command,name:'计场'}],
+  rules:[gate('有料','材料'),depends('准入','有料'),gate('响铃','散场铃'),depends('结束','响铃'),gate('在演','开演中')],
+  triggers:[{name:'演出',mode:'state',enabled:true,ruleRef:'准入',untilRef:'结束',
+   activate:'升幕',deactivate:'落幕',onEnter:'扣料',onLeave:'计场'}],
+  templates:[{enabled:true,name:'节目单',ruleRef:'在演',template:'节目单 · 余料 {{材料}}'}]
+ };
+ await session.save(program,drafts.version);
+ const values=async(target=host)=>{
+  const rows=(await target.readDatabase()).state.tables[table];
+  return ['stage','stock',recordId].map(id=>rows[id].values[field]);
+ };
+ const deny=(id,permission='read')=>({tableId:'M_ACCESS_RULES',recordId:'deny-'+id,
+  values:{owner_table:table,owner_row_uuid:id,owner_field:field,audience_kind:'public',permission,decision:'deny',value_state:'known'}});
+ const restore=id=>({tableId:'M_ACCESS_RULES',recordId:'deny-'+id,remove:true});
+ return {...f,program,values,row,deny,restore};
+}
+
+test('state entry spends the last unit atomically, persists independently, and exits once before reopening',async()=>{
+ const f=await performanceFixture(),{host,session,program,row,values}=f;
+ const before=await host.readDatabase();
+ assert.equal(await session.preview(program),'');
+ assert.equal(await turn(f,'swipe'),undefined);
+ assert.deepEqual(await host.readDatabase(),before);
+ const text=await turn(f);
+ assert.equal(text,'<WorldContext>\n节目单 · 余料 0\n</WorldContext>');
+ assert.deepEqual(await values(),[1,0,0]);
+ const safe=safeDataInspection({recordMacros:host.recordMacros.report()}).recordMacros;
+ assert.deepEqual([safe.stateRules,safe.stateEntries,safe.stateExits,safe.stateUnknown,safe.commands,safe.rolls],[1,1,0,0,2,0]);
+ assert.doesNotMatch(JSON.stringify(safe),/升幕|落幕|计场|扣料|散场铃|节目单|stock|bell|watch|progress_current/);
+ assert.deepEqual(await host.recordMacros.evaluateRules(['准入','结束','在演']),new Map([['准入',false],['结束',false],['在演',true]]));
+ assert.equal(await turn(f),text);
+ const replay=host.recordMacros.report();
+ assert.deepEqual([replay.stateEntries,replay.stateExits,replay.commands,replay.ruleChecks],[0,0,0,1]);
+ const awake=f.create();
+ for(const type of ['normal','swipe','regenerate','continue'])assert.equal(await turn(f,type,awake),text);
+ assert.equal((await awake.readDatabase()).revision,before.revision+1);
+ nextRound(f,1);
+ assert.equal(await turn(f,'normal',awake),text);
+ assert.deepEqual(await values(awake),[1,0,0]);
+ // Both conditions are true. The bell ends the show and vetoes another entry.
+ await changeRows(awake,[row('stock',1),row('bell',1)]);
+ nextRound(f,2);
+ assert.equal(await turn(f,'normal',awake),undefined);
+ assert.equal(awake.recordMacros.report().stateExits,1);
+ assert.deepEqual(await values(awake),[0,1,1]);
+ const resumed=f.create();
+ assert.equal(await turn(f,'normal',resumed),undefined);
+ nextRound(f,3);
+ assert.equal(await turn(f,'normal',resumed),undefined);
+ assert.deepEqual(await values(resumed),[0,1,1]);
+ await changeRows(resumed,[row('bell',0)]);
+ nextRound(f,4);
+ assert.equal(await turn(f,'normal',resumed),text);
+ assert.deepEqual(await values(resumed),[1,0,1]);
+});
+
+test('state transitions pause on a hidden stop signal, a third value or lost permission, then use the live field',async()=>{
+ const f=await performanceFixture(),{host,row,values,deny,restore}=f;
+ let round=0;
+ async function paused(expected){
+  nextRound(f,++round);
+  await turn(f);
+  assert.equal(host.recordMacros.report().stateUnknown,1);
+  assert.deepEqual(await values(),expected);
+ }
+ await changeRows(host,[deny('bell')]);
+ await paused([0,1,0]);
+ await changeRows(host,[restore('bell'),row('stage',2)]);
+ await paused([2,1,0]);
+ // Another module activated this field. Never replay the entry cost.
+ await changeRows(host,[row('stage',1)]);
+ nextRound(f,++round);
+ assert.match(await turn(f),/节目单 · 余料 1/);
+ assert.equal(host.recordMacros.report().stateEntries,0);
+ await changeRows(host,[row('bell',1),deny('stage')]);
+ assert.equal(await turn(f,'normal',f.create()),undefined);
+ await paused([1,1,0]);
+ await changeRows(host,[restore('stage'),deny('bell')]);
+ await paused([1,1,0]);
+ await changeRows(host,[restore('bell'),deny('stage','commit')]);
+ await paused([1,1,0]);
+ await changeRows(host,[restore('stage')]);
+ // Restoration in an already settled round changes visibility, not history.
+ assert.match(await turn(f),/节目单 · 余料 1/);
+ assert.deepEqual(await values(),[1,1,0]);
+ // Closing must not require the entry-only stock or its write grant.
+ await changeRows(host,[deny('stock')]);
+ nextRound(f,++round);
+ assert.equal(await turn(f),undefined);
+ assert.deepEqual(await values(),[0,1,1]);
+});
+
+test('state edge, charge and receipt roll back together after a failed save and retry once',async()=>{
+ const f=await performanceFixture(),{host,storage,values}=f;
+ const before=await host.readDatabase(),commit=storage.commit;
+ storage.commit=async(id,...args)=>id===f.story?false:commit(id,...args);
+ try{await assert.rejects(host.before('normal'),{code:'SAVE_CONFLICT'});}
+ finally{storage.commit=commit;await host.event('GENERATION_STOPPED');}
+ assert.deepEqual(await host.readDatabase(),before);
+ assert.deepEqual(await values(),[0,1,0]);
+ const text=await turn(f);
+ assert.match(text,/节目单 · 余料 0/);
+ assert.equal(await turn(f,'normal',f.create()),text);
+ assert.deepEqual(await values(),[1,0,0]);
+ assert.equal((await host.readDatabase()).revision,before.revision+1);
+});
+
+test('the state editor rejects equal typed values and competing owners before persisting, with safe fixed codes',async()=>{
+ const {session,program,host}=await performanceFixture();
+ const current=await session.read(),before=await host.readGlobalPreferences();
+ const [start,stop]=program.commands;
+ const sameValue={...program,commands:program.commands.map(c=>c===stop?{...stop,value:'01'}:c)};
+ const competing={...program,triggers:[...program.triggers,{name:'抢占',mode:'turn',enabled:true,onPass:start.name}]};
+ for(const [invalid,code] of [[sameValue,'MACRO_STATE'],[competing,'MACRO_STATE_CONFLICT']]){
+  await assert.rejects(session.save(invalid,current.version),{code});
+  const safe=safeDataInspection({recordMacros:host.recordMacros.report()}).recordMacros;
+  assert.equal(safe.stage,'error');
+  assert.equal(safe.code,code);
+  assert.doesNotMatch(JSON.stringify(safe),/升幕|落幕|抢占|演出|扣料|stock|bell|watch|progress_current/);
+ }
+ assert.deepEqual(await host.readGlobalPreferences(),before);
+});
+
+test('a state and a dice trigger can share an entry charge, while a denied effect cannot half-open the stage',async()=>{
+ const f=await performanceFixture(),{host,session,program,values,deny,restore}=f;
+ const {version}=await session.read();
+ await session.save({...program,triggers:[...program.triggers,
+  {name:'开幕',enabled:true,mode:'enter',ruleRef:'准入',dice:'d6',onPass:'扣料'}],
+  templates:[...program.templates,showRolls[0]]},version);
+ await changeRows(host,[deny('stock','commit')]);
+ const initial=await host.readDatabase();
+ try{await assert.rejects(host.before('normal'),{code:'COMMAND_ACCESS'});}
+ finally{await host.event('GENERATION_STOPPED');}
+ assert.deepEqual(await host.readDatabase(),initial);
+ assert.deepEqual(await values(),[0,1,0]);
+ await changeRows(host,[restore('stock')]);
+ const opened=await turn(f);
+ assert.match(opened,/节目单 · 余料 0/);
+ assert.match(opened,/开幕 [1-6]/);
+ assert.equal(host.recordMacros.report().commands,2);
+ assert.deepEqual(await values(),[1,0,0]);
+ assert.equal(await turn(f,'normal',f.create()),opened);
+ assert.deepEqual(await values(),[1,0,0]);
+});

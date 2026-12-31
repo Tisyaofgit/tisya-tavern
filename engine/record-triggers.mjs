@@ -5,7 +5,12 @@ import {singleSubject} from './record-subjects.mjs'
 import {combineTruth,evidenceValue} from './condition-engine.mjs'
 import {inspectStateTopology} from './state-topology.mjs'
 
+export const stateActions=Object.freeze(['activate','deactivate','onEnter','onLeave'])
+const branchActions=Object.freeze(['onPass','onFail'])
+export const commandKeys=t=>t.mode==='state'?stateActions:branchActions
+const stateKeys=['name','enabled','mode','ruleRef','untilRef',...stateActions]
 const keys=['name','enabled','mode','when','ruleRef','conditionRef','macro','compare','value','dice','bonus','target','test','onPass','onFail']
+const allKeys=[...new Set([...keys,...stateKeys])]
 const name=x=>typeof x==='string'&&/^[\p{L}\p{N}_-]{1,36}$/u.test(x)&&!own(Object.prototype,x)
 export const validRuleId=id=>typeof id==='string'&&/^[\p{L}\p{N}_-]{1,64}$/u.test(id)&&!own(Object.prototype,id)
 const rule=ok=>{if(!ok)fail('TRIGGER_DEFINITION','请检查触发方式、比较条件与指令分支')}
@@ -107,6 +112,7 @@ export function ruleGraph(rules=[],inspect){
   source.localNodes=nodes
   const children=new Set()
   if(own(t,'ruleRef'))children.add(t.ruleRef)
+  if(t.mode==='state')children.add(t.untilRef)
   for(const leaf of leaves){
    if(own(leaf,'ruleRef'))children.add(leaf.ruleRef)
    else if(leaf.macro)source.macros.add(leaf.macro)
@@ -175,9 +181,48 @@ function checkTree(root){
  }
  visit(root,0)
 }
+const stateDefinition=ok=>{if(!ok)fail('MACRO_STATE','请选择不同的开始与结束条件，并用两条设值指令写入同一字段的两个不同值。')}
+function statePlan(t){
+ stateDefinition(validRuleId(t.ruleRef)&&validRuleId(t.untilRef)&&t.ruleRef!==t.untilRef&&
+  name(t.activate)&&name(t.deactivate)&&t.activate!==t.deactivate)
+ for(const key of ['onEnter','onLeave'])if(own(t,key))stateDefinition(name(t[key]))
+}
+export function triggerCommands(t){
+ return commandKeys(t).map(k=>t[k]).filter(Boolean)
+}
+
+// A state has one authoritative cell. Its two setters may share it, but
+// no concurrent automatic action may replace its value in that same turn.
+export function validateStateTriggers(triggers=[],commands=[]){
+ if(!triggers.some(t=>t.mode==='state'))return
+ const byName=new Map(commands.map(c=>[c.name,c]))
+ const address=c=>JSON.stringify([c.table,c.recordId,c.field])
+ const reserved=new Set()
+ const conflict=()=>fail('MACRO_STATE_CONFLICT','同一状态字段只能由一条启用的持续状态管理。请检查其他触发器和附加指令。')
+ for(const t of triggers)if(t.mode==='state'){
+  statePlan(t)
+  const start=byName.get(t.activate),stop=byName.get(t.deactivate)
+  stateDefinition(start?.op==='set'&&stop?.op==='set'&&address(start)===address(stop)&&
+   start.value!==stop.value&&triggerCommands(t).every(k=>byName.has(k)))
+  if(!t.enabled)continue
+  const cell=address(start)
+  if(reserved.has(cell))conflict()
+  reserved.add(cell)
+ }
+ for(const t of triggers)if(t.enabled){
+  const effects=t.mode==='state'?[t.onEnter,t.onLeave]:[t.onPass,t.onFail]
+  for(const action of effects)if(byName.has(action)&&reserved.has(address(byName.get(action))))conflict()
+ }
+}
 function plan(t){
- dataKeys(t,keys)
- rule(name(t.name)&&typeof t.enabled==='boolean'&&['turn','condition','enter','leave'].includes(t.mode))
+ const props=dataKeys(t,allKeys)
+ rule(name(t.name)&&typeof t.enabled==='boolean')
+ if(t.mode==='state'){
+  stateDefinition(props.every(k=>stateKeys.includes(k)))
+  statePlan(t)
+  return null
+ }
+ rule(['turn','condition','enter','leave'].includes(t.mode)&&props.every(k=>keys.includes(k)))
  if(own(t,'ruleRef')){
   rule(t.mode!=='turn'&&validRuleId(t.ruleRef)&&!own(t,'when')&&!fields.some(key=>own(t,key)))
  }else if(t.mode==='turn'||own(t,'when')){
@@ -245,6 +290,7 @@ export function compileTriggerCondition(when,macros,rules=[],id){
 
 export function validateTrigger(t,config,graph){
  plan(t)
+ if(t.mode==='state'&&!graph)validateStateTriggers([t],config?.commands)
  if(t.ruleRef||t.when)(graph??ruleGraph(config?.rules,item=>validateRule(item,config?.macros))).describe(t)
  validateOperands(t,config)
  for(const key of ['onPass','onFail'])if(own(t,key)){
@@ -302,10 +348,22 @@ export function matchCondition(when,facts,groups,decisions){
 }
 
 const idle=matched=>Object.freeze({matched,fired:false,command:null,roll:null})
-export function evaluateTrigger(trigger,{read,previous=null,condition=null,groups,decisions,random}={}){
+// The persisted field supplies the current node, never the preceding
+// observation of the entry condition. Closing wins even on a tie.
+function transition(t,active,decisions){
+ const start=decisions?.get(t.ruleRef)??null,stop=decisions?.get(t.untilRef)??null
+ rule([active,start,stop].every(v=>v===null||typeof v==='boolean'))
+ if(active===null||stop===null)return idle(null)
+ const next=stop?false:active||start
+ if(next===null||!edges.direct(active?'inside':'outside',next?'inside':'outside'))return idle(next)
+ return Object.freeze({matched:next,fired:true,command:next?t.activate:t.deactivate,
+  effect:(next?t.onEnter:t.onLeave)??null,roll:null})
+}
+export function evaluateTrigger(trigger,{read,previous=null,condition=null,groups,decisions,active=null,random}={}){
  const pool=plan(trigger),t=trigger.when?immutableValue(trigger,'TRIGGER_DEFINITION'):{...trigger}
  rule(previous===null||typeof previous==='boolean')
  if(!t.enabled)return idle(null)
+ if(t.mode==='state')return transition(t,active,decisions)
  const inputs=new Map()
  function lookup(key){
   if(!inputs.has(key)){

@@ -2,7 +2,7 @@ import {fail,stableId,immutableValue} from './common.mjs';
 import {compileRecordComposition} from './record-composition.mjs';
 import {FORMAT_TABLE} from './record-formats.mjs';
 import {validateCommand} from './record-commands.mjs';
-import {matchCondition,ruleGraph,triggerSources,validateRule,validRuleId,validateTrigger} from './record-triggers.mjs';
+import {matchCondition,ruleGraph,triggerSources,validateRule,validRuleId,validateStateTriggers,validateTrigger} from './record-triggers.mjs';
 import {validateRequirements} from './object-types.mjs';
 import {recordSubjects,singleSubject} from './record-subjects.mjs';
 import {createRecordSource} from './record-source.mjs';
@@ -104,6 +104,7 @@ export function checkProgram(input){
   check(!names.has(command.name),'MACRO_NAME');
   validateCommand(command);
  }
+ validateStateTriggers(triggers,commands);
  // Template titles are local labels. Only callable names share a namespace.
  const reserved=new Set([...names,...commands.map(c=>c.name)]);
  const dice=new Map();
@@ -144,7 +145,7 @@ export function readDefinitions(global,owner,story,{delivery=false}={}){
  if(delivery){
   if(!saved.triggers?.some(t=>t.enabled)&&!saved.templates?.some(t=>t.enabled))return null;
   const program=checkProgram(saved);
-  const triggers=program.triggers?.filter(t=>t.enabled).map(({onPass,onFail,...rule})=>rule);
+  const triggers=program.triggers?.filter(t=>t.enabled).map(({onPass,onFail,activate,deactivate,onEnter,onLeave,...rule})=>rule);
   const active=new Set(triggers?.map(t=>t.name)),names=new Set();
   const templates=program.templates.filter(t=>{
    if(!t.enabled)return false;

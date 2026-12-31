@@ -991,3 +991,128 @@ test('损坏的子项引用不暴露标识，不自动恢复同名绑定，编�
   assert.equal(seen.preview.length,0);
  }
 });
+
+const stateRule={name:'演出',enabled:true,mode:'state',ruleRef:'ready',untilRef:'ended',
+ activate:'开灯',deactivate:'熄灯',onEnter:'扣料',onLeave:'撤景'};
+function stateFixture(t,triggers=[]){
+ const rules=[criterion('ready','允许开演',threshold),criterion('ended','散场',uses('late')),
+  criterion('late','已过午夜',{...threshold,compare:'lt',value:'1'})];
+ const commands=[{...command,op:'set',name:'开灯',value:'1'},{...command,op:'set',name:'熄灯',value:'0'},
+  {...command,field:'stock',name:'扣料',value:'-1'},{...toggle,name:'撤景'},command,
+  {...command,name:'补货',op:'set',field:'stock',value:'3'}];
+ const ui=fixture(t,{rules,commands,triggers,macros:[source],templates:[]});
+ const original=ui.session.commandOptions;
+ ui.session.commandOptions=(...args)=>[...original(...args),{key:'stock',label:'材料',type:'INTEGER',ops:['set','add']}];
+ return ui;
+}
+
+test('持续状态只配同一字段的两个设值，分别试判开始和结束，确认前不写入',async t=>{
+ const {panel,tab,key,edit,click,main,seen,session}=stateFixture(t);
+ const calls=[];
+ session.testCondition=async({id})=>{calls.push(id);return id==='ready';};
+ const options=k=>[...key(k).options].map(o=>o.value).filter(Boolean);
+ await panel.ready;tab('triggers');click('add');edit('mode','state');edit('name','演出');
+ assert.equal(key('enabled').checked,false);assert.equal(key('dice'),null);
+ assert.match(main.textContent,/结束优先.*保持原状态/);
+ edit('ruleRef','ready');
+ assert.deepEqual(options('untilRef'),['ended','late']);
+ edit('untilRef','ended');
+ assert.deepEqual(options('activate'),['开灯','熄灯','补货']);
+ assert.equal(key('deactivate').disabled,true);
+ const results=()=>[...main.querySelectorAll('.rm-condition-result')].map(e=>e.textContent);
+ const trials=[...main.querySelectorAll('[data-macro-action=testCondition]')];
+ assert.equal(trials.length,2);
+ for(const button of trials){button.click();await panel.settled();}
+ assert.deepEqual(calls,['ready','ended']);assert.deepEqual(results(),['满足','不满足']);
+ session.testCondition=async()=>{throw Error('private-canary');};
+ trials[0].click();await panel.settled();
+ assert.deepEqual(results(),['暂时无法确认','不满足']);assert.doesNotMatch(main.innerHTML,/private-canary/);
+ edit('activate','开灯');assert.deepEqual(results(),['','']);
+ assert.deepEqual(options('deactivate'),['熄灯']);assert.deepEqual(options('onEnter'),['扣料','撤景','补货']);
+ edit('deactivate','熄灯');edit('onEnter','扣料');edit('onLeave','撤景');edit('enabled',true);
+ click('preview');await panel.settled();assert.deepEqual(seen.preview[0].triggers,[stateRule]);
+ seen.approve=false;click('save');
+ assert.equal(seen.save.length+seen.execute.length,0);
+ assert.match(seen.confirm[0],/持续状态.*开始条件.*允许开演.*开灯.*进度.*设为 1.*扣料.*材料.*-1.*结束条件.*散场.*熄灯.*设为 0.*撤景.*已过午夜/s);
+ seen.approve=true;click('save');await panel.settled();
+ assert.deepEqual(seen.config.triggers,[stateRule]);assert.equal(seen.execute.length,0);
+ click('reload');await panel.settled();
+ for(const k of ['ruleRef','untilRef','activate','deactivate','onEnter','onLeave'])assert.equal(key(k).value,stateRule[k]);
+});
+
+test('结束条件、嵌套依据、附加指令均保护删除并参与变更确认，改名不丢引用',async t=>{
+ const ui=stateFixture(t,[stateRule]);
+ const {panel,tab,edit,click,button,key,main,seen}=ui,{pick}=branchControls(ui);
+ await panel.ready;tab('rules');edit('picker','1');
+ assert.equal(button('remove').disabled,true);click('viewUse');assert.equal(key('name').value,'演出');
+ main.querySelectorAll('[data-macro-action=editRule]')[1].click();
+ assert.equal(key('name').value,'散场');edit('picker','2');
+ assert.match(main.textContent,/演出（间接）/);pick('0.0','value','12');click('save');await panel.settled();
+ assert.match(seen.confirm[0],/散场.*已过午夜.*12/s);
+ tab('commands');
+ const next={...stateRule};
+ for(const [i,k] of ['activate','deactivate','onEnter','onLeave'].entries()){
+  edit('picker',String(i));assert.equal(button('remove').disabled,true);
+  next[k]=stateRule[k]+'改';edit('name',next[k]);
+ }
+ click('viewUse');assert.equal(key('name').value,'演出');
+ click('save');await panel.settled();assert.deepEqual(seen.config.triggers,[next]);
+ tab('commands');edit('picker','2');edit('value','-2');click('save');await panel.settled();
+ assert.equal(seen.confirm.length,3);assert.match(seen.confirm[2],/扣料改.*-2/);
+ tab('triggers');edit('enabled',false);tab('commands');
+ assert.equal(button('remove').disabled,true);assert.match(main.textContent,/演出（已停用）/);
+ tab('triggers');edit('onEnter','');tab('commands');assert.equal(button('remove').disabled,false);
+});
+
+test('持续状态与普通触发器切换时清理动作，禁止同字段争写，冲突后可继续改',async t=>{
+ const {panel,tab,edit,key,click,query,seen}=stateFixture(t,[check]);
+ await panel.ready;tab('triggers');edit('mode','state');
+ for(const k of ['onPass','onFail','dice','macro','bonus','target','test'])assert.equal(key(k),null);
+ edit('ruleRef','ready');edit('untilRef','ended');edit('activate','开灯');edit('deactivate','熄灯');
+ click('preview');await panel.settled();
+ assert.deepEqual(seen.preview.at(-1).triggers,[{name:check.name,enabled:true,mode:'state',
+  ruleRef:'ready',untilRef:'ended',activate:'开灯',deactivate:'熄灯'}]);
+ edit('ruleRef','ended');assert.equal(key('untilRef').value,'');click('save');
+ assert.match(query('[role=status]').textContent,/结束条件/);
+ edit('ruleRef','ready');edit('untilRef','ended');edit('activate','补货');
+ assert.equal(key('deactivate').disabled,true);click('save');assert.match(query('[role=status]').textContent,/同一字段/);
+ edit('activate','开灯');edit('deactivate','熄灯');
+ click('add');edit('onPass','前进');edit('enabled',true);click('save');
+ assert.match(query('[role=status]').textContent,/状态字段/);
+ assert.equal(seen.save.length+seen.confirm.length,0);
+ edit('enabled',false);
+ seen.saveError={code:'MACRO_STATE_CONFLICT'};click('save');await panel.settled();
+ assert.match(query('[role=status]').textContent,/状态字段/);
+ seen.saveError=null;edit('picker','0');edit('mode','turn');edit('onPass','前进');
+ click('save');await panel.settled();
+ assert.deepEqual(seen.config.triggers[0],{name:check.name,enabled:true,mode:'turn',onPass:'前进'});
+});
+
+test('失效结束条件不回显原标识，标准组撤权时停用持续状态保留绑定',async t=>{
+ const {panel,tab,edit,click,query,main,seen,button}=stateFixture(t,[{...stateRule,untilRef:'lost-canary'}]);
+ seen.config.rules[2]=criterion('late','已过午夜',{conditionRef:'hidden-canary'});
+ await panel.ready;tab('triggers');assert.doesNotMatch(main.innerHTML,/lost-canary|hidden-canary/);
+ edit('name','现场');click('save');assert.match(query('[role=status]').textContent,/结束条件/);
+ edit('untilRef','ended');click('save');assert.match(query('[role=status]').textContent,/已过午夜.*停用全部引用/);
+ assert.equal(seen.confirm.length+seen.save.length,0);
+ edit('enabled',false);click('save');await panel.settled();
+ assert.deepEqual(seen.config.triggers,[{...stateRule,name:'现场',enabled:false}]);
+ tab('rules');edit('picker','1');assert.equal(button('remove').disabled,true);
+});
+
+test('持续状态显示可写指令的目标和设值，缺值提示待填，权限撤回后隐藏记录和写入值',async t=>{
+ const {panel,tab,key,seen,session,edit,click,main}=stateFixture(t,[stateRule]);
+ const label=k=>key(k).selectedOptions[0].textContent;
+ await panel.ready;tab('triggers');
+ assert.match(label('activate'),/开灯.*小满.*进度.*设为 1/);
+ assert.match(label('deactivate'),/熄灯.*进度.*设为 0/);
+ assert.match(label('onLeave'),/撤景.*标记.*切换开关/);
+ tab('commands');edit('value','');tab('triggers');
+ assert.match(label('activate'),/待填/);assert.doesNotMatch(main.textContent,/undefined|null/);
+ session.commandOptions=()=>[];
+ seen.config.commands[0].value='private-canary';
+ click('reload');await panel.settled();
+ assert.match(label('activate'),/开灯.*已不可用/);
+ assert.doesNotMatch(main.innerHTML,/private-canary|小满|hero|points/);
+ edit('enabled',false);click('save');assert.equal(seen.save.length+seen.execute.length,0);
+});

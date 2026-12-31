@@ -3,13 +3,14 @@ import {compileTriggerCondition,triggerLeaves,triggerSources,validRuleId} from '
 import {typeOptions} from './object-registry.mjs';
 import {readerAccess} from './archive-reader.mjs';
 import {createRecordSource} from './record-source.mjs';
-import {commandOptions,validateOperand,runRecordCommand} from './record-commands.mjs';
+import {commandOptions,validateOperand,validateStateValues,runRecordCommand} from './record-commands.mjs';
 import {checkProgram,compileRecordRoutes,evaluateRecordRules,programFor,readConditionFrame,readDefinitions,renderRecordRoutes,routeChange} from './record-macros.mjs';
 import {GLOBAL_PREFERENCE_CONTEXT} from './global-preferences.mjs';
 
 const key=(table,id)=>JSON.stringify([table,id]);
 const stale=()=>fail('MACRO_STALE','当前故事或配置已变化，请重新读取。');
-const fixedCode=code=>/STALE|CONFLICT|CHANGED|DETACHED|MESSAGE_IDENTITY_MISSING/.test(code)?'MACRO_STALE':
+const fixedCode=code=>['MACRO_STATE','MACRO_STATE_CONFLICT'].includes(code)?code:
+ /STALE|CONFLICT|CHANGED|DETACHED|MESSAGE_IDENTITY_MISSING/.test(code)?'MACRO_STALE':
  /ACCESS|DENIED/.test(code)?'MACRO_ACCESS':/COMMAND|WORK/.test(code)?'MACRO_COMMAND':
  ['MACRO_RULE_CYCLE','MACRO_RULE_LIMIT','MACRO_RULE'].includes(code)?code:/TYPE_/.test(code)?'MACRO_DEFINITION':/TRIGGER/.test(code)?'MACRO_TRIGGER':/DEFINITION|FORMAT|REFERENCE|COMPOSITION|MACRO_NAME/.test(code)?'MACRO_DEFINITION':'MACRO_FAILED';
 
@@ -137,7 +138,7 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
     token,storyToken:catalog.storyToken,revision:global.revision};
    return {value:{version,config:clone(config),tables:clone(tables),conditions:clone(catalog.conditions),objectTypes:catalog.objectTypes},
     stats:{empty:!config.macros.length&&!config.commands.length&&!config.rules?.length,sharedRules:config.rules?.length??0,macros:config.macros.length,
-     templates:config.templates.length,commands:config.commands.length}};
+     templates:config.templates.length,commands:config.commands.length,stateRules:config.triggers?.filter(t=>t.mode==='state'&&t.enabled).length??0}};
   }
   async function onSelection(origin,valid,project){
    const result=await select((snapshot,mark)=>{
@@ -155,7 +156,12 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
    const consumers=[...(input.triggers??[]),...input.templates.filter(t=>t.ruleRef)];
    for(const ref of triggerSources(consumers,input.rules).refs)if(!available.has(ref))
     fail('TRIGGER_REFERENCE','请重新选择本故事的可读条件组。');
-   for(const c of input.commands)validateOperand(c,origin.writes.get(key(c.table,c.recordId))?.find(x=>x.key===c.field));
+   const values=new Map();
+   for(const c of input.commands){
+    const option=origin.writes.get(key(c.table,c.recordId))?.find(x=>x.key===c.field);
+    values.set(c.name,validateOperand(c,option));
+   }
+   for(const t of input.triggers??[])if(t.mode==='state')validateStateValues(values.get(t.activate),values.get(t.deactivate));
    return onSelection(origin,valid,snapshot=>
     renderRecordRoutes(compiled,{snapshot,queries,projectConditions,current:valid,playerBinding:player()}));
   }
