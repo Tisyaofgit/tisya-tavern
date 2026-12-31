@@ -4,13 +4,13 @@ import {editionProgram} from './record-versions.mjs';
 import {typeOptions} from './object-registry.mjs';
 import {readerAccess} from './archive-reader.mjs';
 import {createRecordSource} from './record-source.mjs';
-import {commandOptions,validateOperand,validateStateValues,runRecordCommand} from './record-commands.mjs';
+import {commandOptions,invalidSource,numericType,validateOperand,validateStateValues,runRecordCommand} from './record-commands.mjs';
 import {calendarUnit,checkProgram,compileRecordRoutes,isRecordValue,readRecordSelection,validMacroName,programFor,readConditionFrame,readDefinitions,renderRecordRoutes,routeChange} from './record-macros.mjs';
 import {GLOBAL_PREFERENCE_CONTEXT} from './global-preferences.mjs';
 
 const key=(table,id)=>JSON.stringify([table,id]);
 const stale=()=>fail('MACRO_STALE','当前故事或配置已变化，请重新读取。');
-const fixedCode=code=>['MACRO_HISTORY','MACRO_EFFECTIVE','MACRO_VALUE','MACRO_CALENDAR','MACRO_EVENT_CONFLICT','MACRO_STATE','MACRO_STATE_CONFLICT','MACRO_TIME','MACRO_TIME_CONFLICT','MACRO_TIME_LIMIT'].includes(code)?code:
+const fixedCode=code=>['COMMAND_SOURCE','MACRO_HISTORY','MACRO_EFFECTIVE','MACRO_VALUE','MACRO_CALENDAR','MACRO_EVENT_CONFLICT','MACRO_STATE','MACRO_STATE_CONFLICT','MACRO_TIME','MACRO_TIME_CONFLICT','MACRO_TIME_LIMIT'].includes(code)?code:
  /STALE|CONFLICT|CHANGED|DETACHED|MESSAGE_IDENTITY_MISSING/.test(code)?'MACRO_STALE':
  /ACCESS|DENIED/.test(code)?'MACRO_ACCESS':/COMMAND|WORK/.test(code)?'MACRO_COMMAND':
  ['MACRO_RULE_CYCLE','MACRO_RULE_LIMIT','MACRO_RULE'].includes(code)?code:/TYPE_/.test(code)?'MACRO_DEFINITION':/TRIGGER/.test(code)?'MACRO_TRIGGER':/DEFINITION|FORMAT|REFERENCE|COMPOSITION|MACRO_NAME/.test(code)?'MACRO_DEFINITION':'MACRO_FAILED';
@@ -177,7 +177,7 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
    const canAnchor=!editions.length&&!!programFor(global,owner,id);
    return {value:{version,editions,canAnchor,config:clone(config),tables:clone(tables),conditions:clone(catalog.conditions),objectTypes:catalog.objectTypes},
     stats:{editions:editions.length,empty:!config.macros.length&&!config.commands.length&&!config.rules?.length&&!config.calendarFields?.length,calendarFields:config.calendarFields?.length??0,sharedRules:config.rules?.length??0,macros:config.macros.length,
-     templates:config.templates.length,commands:config.commands.length,stateRules:config.triggers?.filter(t=>t.mode==='state'&&t.enabled).length??0}};
+     templates:config.templates.length,commands:config.commands.length,valueCommands:config.commands.filter(c=>c.valueMacro).length,stateRules:config.triggers?.filter(t=>t.mode==='state'&&t.enabled).length??0}};
   }
   async function onSelection(origin,valid,project){
    const result=await select((snapshot,mark)=>{
@@ -197,16 +197,18 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
     fail('TRIGGER_REFERENCE','请重新选择本故事的可读条件组。');
    const sources=new Set((input.calendarFields??[]).filter(f=>f.source==='macro').map(f=>f.ref));
    for(const t of input.triggers??[])if(t.clockMacro)sources.add(t.clockMacro);
+   const byName=new Map(input.macros.map(m=>[m.name,m]));
+   const numericField=m=>numericType(origin.tables.find(t=>t.id===m.table)?.fields.find(f=>f.key===m.field)?.type);
    for(const name of sources){
-    const macro=input.macros.find(m=>m.name===name);
+    const macro=byName.get(name);
     if(macro.mode==='calendar')continue;
-    const table=origin.tables.find(t=>t.id===macro.table);
-    const type=table?.fields.find(f=>f.key===macro.field)?.type;
-    if(!['NUMBER','INTEGER','INT','DECIMAL','FLOAT','RATIO'].includes(type))
+    if(!numericField(macro))
      fail('MACRO_TIME','计时来源需要指定记录上的数值字段。');
    }
    const values=new Map();
    for(const c of input.commands){
+    const source=byName.get(c.valueMacro);
+    if(source?.mode==='value'&&!numericField(source))invalidSource();
     const option=origin.writes.get(key(c.table,c.recordId))?.find(x=>x.key===c.field);
     values.set(c.name,validateOperand(c,option));
    }
@@ -291,13 +293,23 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
     const origin=versioned(version,valid);
     const command=origin.config.commands.find(c=>c.name===name);
     if(!command)fail('COMMAND_DEFINITION','只能执行已保存的指令。');
-    const result=await select(snapshot=>{
+    const stats={commands:1,valueCommands:Number(!!command.valueMacro)};
+    const result=await select(async snapshot=>{
      if(snapshot.state.runtime?.scope?.owner_ref!==owner)stale();
-     return runRecordCommand({command,snapshot,intentRef,current:valid,
+     let inputs;
+     if(command.valueMacro){
+      const request={ids:new Set(),names:new Set([command.valueMacro]),boundaries:new Map()};
+      ({values:inputs}=await readRecordSelection(origin.config,request,
+       {snapshot,queries,projectConditions,playerBinding:player(),current:valid,stats}));
+      versioned(version,valid);
+      assertIdle();
+     }
+     return runRecordCommand({command,snapshot,intentRef,current:valid,inputs,
       openWork:config=>openCommand(config,{...origin,unchanged:()=>origin.evidence===evidence()})});
     });
     if(!result)stale();
-    return {value:result,stats:{commands:1,changed:result.changed,replayed:Number(result.replayed)}};
+    return {value:result,stats:{...stats,valueApplications:result.replayed?0:stats.valueCommands,
+     changed:result.changed,replayed:Number(result.replayed)}};
    }));
   }
   return Object.freeze({current,read:()=>run(read),save,restoreDraft,execute,preview,testCondition,testValue,

@@ -12,6 +12,7 @@ const table='T_DYN_TASKS',field='progress_current';
 const initial={clock:100,open:1,pause:0,pay:0,gate:0,other:0,otherGate:0,stock:0};
 const raw=(name,recordId=name)=>({name,table,recordId,field,mode:'value',subject:'record'});
 const command=(name,recordId,value,op='add')=>({name,table,recordId,field,op,value});
+const dynamic=(name,recordId,valueMacro,op='add')=>({name,table,recordId,field,op,valueMacro});
 const gate=(id,macro,compare='eq',value='1')=>({id,name:id,when:{all:[{macro,compare,value}]}});
 const time=(name,output)=>({name,mode:'calendar',field:'tide',output});
 const dice={pulseDice:'d2',pulseBonus:'pay',pulseTest:'gte',pulseTarget:'3',onMiss:'补发'};
@@ -255,4 +256,134 @@ test('same effective value on a different linked subject fires, changing only th
  await f.write([link('gate','stock')]);
  assert.equal(await f.turn(),undefined);
  assert.equal(await f.value(),1);
+});
+
+test('formula payments consume the previous balance and the clock at each shared boundary without a gate',async()=>{
+ const p=program({onPulse:'结算'});
+ delete p.triggers[0].pulseRef;
+ const amount={name:'当期',mode:'effective',base:'pay',steps:[{op:'add',value:'1'},
+  {op:'add',value:'1',when:{macro:'潮名',compare:'eq',value:'夜'}}]};
+ p.macros.push(amount);
+ p.commands.push(dynamic('结算','pay','当期'),dynamic('留底','stock','pay'));
+ p.triggers.push({...second,onPulse:'留底',budget:'90'});
+ const a=await setup(p),b=await setup(p);
+ await a.turn();await b.turn();
+ const before=await a.database(),text=await a.advance(110);
+ assert.equal((await a.database()).revision,before.revision+2);
+ assert.equal(await a.value(),40); // 0 -> 1 -> 4 -> 9 -> 19 -> 40
+ assert.equal(await a.value('stock'),33); // 0 + 1 + 4 + 9 + 19
+ assert.equal(a.report().valueApplications,10);
+ assert.equal(a.report().pulseBatches,5);
+ for(const at of [102,104,106,108])await b.advance(at);
+ assert.equal(await b.advance(110),text);
+ assert.equal(await b.value('stock'),33);
+ a.restart();
+ const saved=await a.database();
+ assert.equal(await a.turn(),text);
+ assert.deepEqual(await a.database(),saved);
+ amount.steps[0].value='2';
+ await a.save();await a.advance(114);
+ assert.equal(await a.value(),40);
+ assert.equal(await a.value('stock'),113); // only the edited stream rebases
+ assert.equal(a.report().timeRebased,1);
+});
+
+test('dynamic expiry takes its own instant, then ordinary actions share the post-period readout',async()=>{
+ const p=program({budget:'6',onPulse:'逐潮',onLeave:'记录时刻'});
+ delete p.triggers[0].pulseRef;
+ p.commands.push(dynamic('逐潮','pay','潮次'),dynamic('记录时刻','other','刻度','set'),
+  dynamic('结账','stock','合计','set'),dynamic('备份','pause','stock','set'));
+ p.macros.push({name:'合计',mode:'effective',base:'other',steps:[{op:'add',macro:'pay'}]});
+ p.triggers.push({name:'核算',enabled:true,mode:'turn',onPass:'结账'},{name:'复查',enabled:true,mode:'turn',onPass:'备份'});
+ const f=await setup(p);
+ await f.turn();await f.advance(112);
+ assert.equal(await f.value(),1); // 102 -> 0, 104 -> 1, no payout at 106
+ assert.equal(await f.value('other'),106);
+ assert.equal(await f.value('stock'),107);
+ assert.equal(await f.value('pause'),0);
+});
+
+test('changing an external amount cannot retroactively alter an exit or cancel unrelated fixed credits',async()=>{
+ const p=program({budget:'6',onLeave:'加奖'});
+ delete p.triggers[0].pulseRef;
+ p.commands.push(dynamic('加奖','pay','other'));
+ const f=await setup(p);
+ await f.turn();await f.advance(112,row('other',9));
+ assert.equal(await f.value(),2);
+ assert.equal(await f.value('gate'),0);
+ assert.equal(f.report().exitUnknown,1);
+ assert.equal(f.report().pulseChecks,0);
+});
+
+test('an uncertain historical exit cannot consume a separate current selection of the same command',async()=>{
+ const p=program({budget:'6',onLeave:'加奖'});
+ delete p.triggers[0].pulseRef;
+ p.commands.push(dynamic('加奖','pay','other'));
+ p.triggers.push({name:'独立奖',enabled:true,mode:'turn',onPass:'加奖'});
+ const f=await setup(p);
+ await f.turn();await f.advance(112,row('other',9));
+ assert.equal(await f.value(),11);
+ assert.equal(f.report().exitUnknown,1);
+ assert.equal(f.report().valueApplications,1);
+});
+
+test('calendar amounts follow changed roots both at final selection and in the next proof',async()=>{
+ const p=program({onPulse:'按次'});
+ delete p.triggers[0].pulseRef;
+ p.calendarFields.push({id:'rate',name:'份额',source:'macro',ref:'other',offset:'2',step:'2'},
+  {id:'paid',name:'超额',source:'macro',ref:'pay',offset:'1',step:'1'});
+ p.macros.push({name:'份额',mode:'calendar',field:'rate',output:'total'},
+  {name:'超额',mode:'calendar',field:'paid',output:'total'});
+ p.commands.push(command('增加','other','4'),dynamic('按次','pay','份额'),dynamic('记账','stock','超额','set'));
+ p.rules.push(gate('late','clock','gte','106'));
+ p.triggers.push({name:'增加份额',enabled:true,mode:'turn',onPass:'增加'},
+  {name:'核算',enabled:true,mode:'condition',ruleRef:'late',onPass:'记账'});
+ const f=await setup(p);
+ await f.turn();await f.advance(106);
+ assert.equal(await f.value(),3); // 3 * ((4 - 2) / 2)
+ assert.equal(await f.value('stock'),2);
+ await f.advance(110);
+ assert.equal(await f.value(),9); // 3 + 2 * ((8 - 2) / 2)
+ assert.equal(await f.value('stock'),8);
+ assert.equal(f.report().pulseUnknown,0);
+});
+
+test('a dynamic miss amount uses the current observation only when the historical amount is uncertain',async()=>{
+ const p=program({...dice,pulseRef:'start',onMiss:'另发'});
+ delete p.triggers[0].pulseBonus;
+ p.commands.push(dynamic('另发','pay','other'));
+ const f=await setup(p);
+ await f.turn();await f.advance(106,row('other',4));
+ assert.equal(await f.value(),4);
+ assert.equal(f.report().pulseUnknown,2);
+ assert.equal(f.report().pulseRolls,1);
+ await f.advance(110);
+ assert.equal(await f.value(),12);
+ assert.equal(f.report().pulseRolls,2);
+});
+
+test('a missing operand half way through a jump aborts earlier writes and timer advancement',async()=>{
+ const p=program({onPulse:'按期'});
+ delete p.triggers[0].pulseRef;
+ p.macros.push({name:'问题数',mode:'effective',base:'open',steps:[
+  {op:'divide',value:'0',when:{macro:'潮名',compare:'eq',value:'夜'}}]});
+ p.commands.push(dynamic('按期','pay','问题数'));
+ const f=await setup(p);
+ await f.turn();await f.tick(106);
+ const before=await f.database();
+ await assert.rejects(f.turn(),{code:'COMMAND_SOURCE'});
+ assert.equal(f.report().code,'COMMAND_SOURCE');
+ assert.deepEqual(await f.database(),before);
+});
+
+test('an amount alone can make two independent timelines conflict',async()=>{
+ const p=program({onPulse:'调拨'});
+ delete p.triggers[0].pulseRef;
+ p.commands.push(dynamic('调拨','pay','stock'));
+ p.triggers.push({...second,clockMacro:'other'});
+ const f=await setup(p);
+ await f.turn();await f.tick(106,row('other',6));
+ const before=await f.database();
+ await assert.rejects(f.turn(),{code:'MACRO_TIME_CONFLICT'});
+ assert.deepEqual(await f.database(),before);
 });

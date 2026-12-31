@@ -2,7 +2,6 @@
 // return a single write set to the workspace. Never mutate the borrowed view.
 import {digest,fail} from './common.mjs';
 import {Timeline,phase} from './timeline.mjs';
-import {effectiveIndex} from './record-effective.mjs';
 import {evaluateTrigger,matchCondition,pulseAction,ruleGraph} from './record-triggers.mjs';
 
 const coordinate=(item,id=item.recordId)=>JSON.stringify([item.table,id,item.field]);
@@ -10,21 +9,31 @@ const limit=8192;
 const tooMany=()=>fail('MACRO_TIME_LIMIT','逐次判定的边界过多，请分段推进。');
 const none=new Map();
 
-export function createPulsePlan(config,{calendar,facts,groups,targets,reproject,bindings,apply,current,stats}){
- const graph=ruleGraph(config.rules),index=effectiveIndex(config.macros);
+export function createPulsePlan(config,{calendar,facts,groups,targets,reproject,index,bindings,apply,current,stats}){
+ const graph=ruleGraph(config.rules);
  const macros=new Map(config.macros.map(m=>[m.name,m])),commands=new Map(config.commands.map(c=>[c.name,c]));
+ const operand=name=>commands.get(name)?.valueMacro;
  const aliases=new Map(Object.entries(bindings).map(([k,b])=>[coordinate({...b,table:b.tableId}),k]));
  const cell=m=>coordinate(m,m.recordId??targets.get(m.name));
  const axis=m=>m?cell(m):'world';
  const source=m=>m?.mode==='calendar'?calendar.root(m.field):m;
  const positions=new Map(),readouts=[];
- for(const m of config.macros)if(facts.has(m.name)){
-  if(m.mode==='value')positions.set(m.name,cell(m));
-  if(m.mode==='calendar')readouts.push([m,axis(source(m))]);
+ for(const m of config.macros){
+  if(m.mode==='value'&&facts.has(m.name))positions.set(m.name,cell(m));
+  if(m.mode==='calendar'&&(facts.has(m.name)||facts.has(source(m)?.name)))readouts.push([m,axis(source(m))]);
  }
  // Only a prior authorized, unchanged observation can stand in for a
  // non-clock input between turns. Persist its fingerprint, never its text.
- const sample=(name,changes)=>{
+ const sample=(m,changes)=>{
+  const {name}=m;
+  if(m.mode==='calendar'){
+   const binding=aliases.get(axis(source(m)));
+   if(binding&&Object.hasOwn(changes,binding)){
+    const point=calendar.project(root=>calendar.counter(root,changes[binding]))(m.field);
+    const value=point?.[m.output];
+    return [value==null?null:digest([point.axis,value]),value];
+   }
+  }
   const k=positions.get(name),alias=aliases.get(k);
   const v=alias&&Object.hasOwn(changes,alias)?changes[alias]:facts.get(name);
   return [k??targets.get(name),v];
@@ -57,23 +66,28 @@ export function createPulsePlan(config,{calendar,facts,groups,targets,reproject,
   if(!ruleVersions.has(id))ruleVersions.set(id,digest(predicate(graph.visit(id).shared.get(id).when)));
   return {ruleRef:ruleVersions.get(id)};
  }
+ function evidence(key,names,refs){
+  const reads=[...index.expand(names)].map(name=>macros.get(name));
+  const observed=reads.filter(x=>x.mode!=='effective'&&
+   (x.mode==='membership'||axis(source(x))!==key));
+  const proof=changes=>digest([observed.map(x=>sample(x,changes)),refs]);
+  return {observed,proof};
+ }
  function bind(t,clock){
   const m=macros.get(t.clockMacro),root=source(m),key=axis(root);
   const boundary=at=>m?.mode==='calendar'?calendar.boundary(m.field,at):at;
   const now=m?.mode==='calendar'?calendar.readRoot(m.field):clock.now;
-  const action=t.pulseRef||t.pulseDice?pulseAction(t):null;
+  const action=t.pulseRef||t.pulseDice||operand(t.onPulse)?pulseAction(t):null;
   const inputs=action?graph.describe(action):null;
-  const reads=inputs?[...index.expand(inputs.macros)].map(name=>macros.get(name)):[];
-  const observed=reads.filter(x=>x.mode!=='effective'&&
-   (x.mode==='membership'||axis(source(x))!==key));
+  if(inputs)for(const name of [t.onPulse,t.onMiss])if(operand(name))inputs.macros.add(operand(name));
   const refs=[...inputs?.refs??[]].map(id=>[groups.get(id)?.revision,groups.get(id)?.matched]);
-  const proof=changes=>digest([observed.map(x=>sample(x.name,changes)),refs]);
+  const {observed,proof}=evidence(key,inputs?.macros??[],refs);
   // Display titles and command labels do not grant a new payment. Changing
   // operands, a nested rule or the formula does not reprice elapsed time.
   const effects=[t.onPulse,t.onMiss].map(name=>{
    if(!name)return null;
    const c=commands.get(name);
-   return [coordinate(c),c.value];
+   return [coordinate(c),c.valueMacro?{source:inputVersion(c.valueMacro)}:c.value];
   });
   const edition=t.onPulse?digest([effects,t.pulseRef&&predicate({ruleRef:t.pulseRef}),t.pulseDice,
    t.pulseBonus&&inputVersion(t.pulseBonus),t.pulseTarget,t.pulseTest]):null;
@@ -85,26 +99,37 @@ export function createPulsePlan(config,{calendar,facts,groups,targets,reproject,
     stats.timeRebased++;
    }
   }
-  return {key,boundary,now,action,inputs,edition,proof,observed,stable:!action||prior?.proof===proof({})};
+  // The expiry effect has its own evidence. An external change to that
+  // amount must not invalidate a separate stream of earlier payments.
+  let exit;
+  if(t.budget&&operand(t.onLeave)){
+   const c=commands.get(t.onLeave);
+   exit=evidence(key,[c.valueMacro],[coordinate(c),c.op,inputVersion(c.valueMacro)]);
+   exit.stable=prior?.exitProof===exit.proof({});
+  }
+  return {key,boundary,now,action,inputs,edition,proof,observed,exit,stable:!action||prior?.proof===proof({})};
  }
 
  // All consumers on the same physical axis see one pre-effect frame per
  // instant. Project elapsed counters and sibling fields from that instant,
  // including a partial interval whose endpoint was reached long ago.
- function frame(key,at,changes){
+ function projectValues(key,at,changes){
   const values=new Map(facts);
   for(const [name,k] of positions){
    const alias=aliases.get(k);
    if(k===key)values.set(name,at);
    else if(alias&&Object.hasOwn(changes,alias))values.set(name,changes[alias]);
   }
-  const project=calendar.project(()=>({total:at}));
-  for(const [m,owner] of readouts)if(owner===key){
+  const project=calendar.project(root=>({total:axis(root)===key?at:changes[aliases.get(axis(root))]}));
+  for(const [m,owner] of readouts)if(owner===key||Object.hasOwn(changes,aliases.get(owner))){
    const value=project(m.field)?.[m.output];
    if(value==null)values.delete(m.name);
    else values.set(m.name,value);
   }
   reproject?.(values);
+  return values;
+ }
+ function decisionsFor(values){
   const decisions=new Map();
   return (plan,t)=>{
    for(const [id,item] of plan.inputs.shared)if(!decisions.has(id))
@@ -115,12 +140,13 @@ export function createPulsePlan(config,{calendar,facts,groups,targets,reproject,
  }
 
  function settle(jobs,selected,values){
-  const changes={},used=new Set(selected),queues=new Map();
-  const applyOne=(name,count=1)=>{
-   apply([name],values,count>1?new Map([[name,count]]):none,changes);
+  const changes={},used=new Set(),queues=new Map();
+  stats.exitUnknown=0;
+  const applyOne=(name,count=1,inputs)=>{
+   apply([name],values,count>1?new Map([[name,count]]):none,changes,inputs);
    used.add(name);
   };
-  let total=0;
+  let total=0,checkExits=false;
   for(const job of jobs){
    const {clock,t,result,plan}=job;
    if(result.timeReversed||result.timeUnknown)continue;
@@ -134,11 +160,12 @@ export function createPulsePlan(config,{calendar,facts,groups,targets,reproject,
    // Use the remaining fraction at the previous checkpoint, not now % every.
    const at=i=>plan.boundary(old.at+((i-1)*every+(every-old.elapsed%every)));
    const ends=exit?plan.boundary(old.at+(Number(t.budget)-old.elapsed)):null;
+   if(exit&&plan.exit)checkExits=true;
    if(plan.action&&(total+=count)>limit)tooMany();
    if(!queues.has(plan.key))queues.set(plan.key,[]);
    queues.get(plan.key).push({...job,count,at,ends,done:0});
   }
-  if(total){
+  if(total||checkExits){
    // Different counters have no implicit conversion. Never let insertion
    // order invent which side of another clock's write a predicate observes.
    const writers=new Map();
@@ -150,8 +177,10 @@ export function createPulsePlan(config,{calendar,facts,groups,targets,reproject,
      writers.get(id).add(key);
     }
    }
-   for(const [key,rows] of queues)for(const {plan,count} of rows)if(plan.action&&count){
-    for(const m of plan.observed){
+   for(const [key,rows] of queues)for(const {plan,count,ends} of rows){
+    const reads=count?plan.observed:[];
+    const exits=ends!==null&&plan.exit?plan.exit.observed:[];
+    for(const m of [...reads,...exits]){
      if(m.mode==='calendar'&&writers.has(axis(source(m))))
       fail('MACRO_TIME_CONFLICT','周期判定引用的另一条历法不能在同一批次改写计时来源。');
      const other=writers.get(positions.get(m.name));
@@ -161,10 +190,11 @@ export function createPulsePlan(config,{calendar,facts,groups,targets,reproject,
    }
   }
   for(const [axis,rows] of queues){
-   const queue=new Timeline(0,{limit:limit+rows.length}),fixed=[];
+   const queue=new Timeline(0,{limit:limit+rows.length}),fixed=[],exitTimes=new Set();
    const schedule=(row,order)=>queue.schedule({at:row.at(row.done+1),key:'p'+order,order,phase:phase.refresh});
    for(const [order,row] of rows.entries()){
     if(row.ends!==null)queue.schedule({key:'e'+order,order,phase:phase.expire,at:row.ends});
+    if(row.ends!==null&&row.plan.exit)exitTimes.add(row.ends);
     if(!row.count)continue;
     if(row.plan.action)schedule(row,order);
     else fixed.push(row);
@@ -185,7 +215,7 @@ export function createPulsePlan(config,{calendar,facts,groups,targets,reproject,
      row.done=low;
     }
    };
-   let instant,decide;
+   let instant,decide,inputs,leaving;
    queue.run(Number.MAX_SAFE_INTEGER,({at,order,phase:kind})=>{
     if(!current())fail('MACRO_STALE','时间依据已变化。');
     const row=rows[order],{t,plan}=row;
@@ -193,30 +223,45 @@ export function createPulsePlan(config,{calendar,facts,groups,targets,reproject,
      catchUp(at);
      instant=at;
      decide=null;
+     leaving=exitTimes.has(at)?projectValues(axis,at,changes):null;
     }
     if(kind===phase.expire){
-     for(const name of [t.deactivate,t.onLeave])if(name&&selected.delete(name))applyOne(name);
+     if(selected.delete(t.deactivate))applyOne(t.deactivate);
+     if(t.onLeave&&!used.has(t.onLeave)){
+      if(plan.exit&&!plan.exit.stable&&at!==plan.now)stats.exitUnknown++;
+      else{
+       applyOne(t.onLeave,1,leaving);
+       selected.delete(t.onLeave);
+      }
+     }
      return;
     }
     if(!decide){
      stats.pulseBatches++;
-     decide=frame(axis,at,changes);
+     inputs=projectValues(axis,at,changes);
+     decide=decisionsFor(inputs);
     }
     stats.pulseChecks++;
     const choice=!plan.stable&&at!==plan.now?null:decide(plan,t);
     if(choice?.matched==null)stats.pulseUnknown++;
     if(choice?.roll)stats.pulseRolls++;
     if(choice?.command){
-     applyOne(choice.command);
+     applyOne(choice.command,1,inputs);
      stats.pulseApplied++;
     }else stats.pulseSkipped++;
     if(++row.done<row.count)schedule(row,order);
    });
    catchUp(Infinity);
   }
-  apply(selected,values,none,changes);
-  for(const {plan,result} of jobs)if(plan.action&&!result.timeReversed&&!result.timeUnknown)
-   result.timer.proof=plan.proof(changes);
+  // Unscheduled actions run together at observation time, including
+  // early exits and entries. They can consume all earlier boundary effects.
+  const final=Object.keys(changes).length&&[...selected].some(operand)?projectValues(null,null,changes):facts;
+  apply(selected,values,none,changes,final);
+  for(const name of selected)used.add(name);
+  for(const {plan,result} of jobs)if(!result.timeReversed&&!result.timeUnknown){
+   if(plan.action)result.timer.proof=plan.proof(changes);
+   if(plan.exit)result.timer.exitProof=plan.exit.proof(changes);
+  }
   stats.commands=used.size;
   return changes;
  }

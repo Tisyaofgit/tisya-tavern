@@ -11,7 +11,7 @@ const check=ok=>{if(!ok)fail('MACRO_EFFECTIVE','请检查有效值的基础来�
 const shape=(row,keys)=>row&&Object.getPrototypeOf(row)===Object.prototype&&Object.keys(row).every(k=>keys.includes(k));
 const finite=n=>Number.isFinite(n)&&Math.abs(n)<=Number.MAX_SAFE_INTEGER;
 const literal=s=>typeof s==='string'&&/^[+-]?\d+(?:\.\d+)?$/.test(s)&&finite(Number(s));
-const numeric=m=>m?.mode==='effective'||m?.mode==='calendar'&&m.output!=='label'||
+export const numeric=m=>m?.mode==='effective'||m?.mode==='calendar'&&m.output!=='label'||
  m?.mode==='value'&&singleSubject(m.subject);
 
 // The influence engine already supplies add/multiply and bounds. Extend

@@ -2,7 +2,6 @@ import {digest,fail} from './common.mjs';
 import {bindTurnCommands} from './record-commands.mjs';
 import {evaluateTrigger,guardEventTarget,triggerLeaves,triggerCommands} from './record-triggers.mjs';
 import {readConditionFrame} from './record-macros.mjs';
-import {effectiveIndex} from './record-effective.mjs';
 import {createPulsePlan} from './record-pulses.mjs';
 
 const jobId='record.turn';
@@ -116,9 +115,14 @@ export async function runRecordTurn({config,snapshot,story,lineage=story,profile
  // A settled state has no dice to replay. Only live template gates
  // need a fresh projection of it. Ordinary rolls still recheck evidence.
  const consumers=saved?triggers.filter(t=>t.mode!=='state'):triggers;
- const targets=new Map();
- const {facts,groups,decisions,shared,byTrigger,calendar,reproject}=await readConditionFrame({...config,triggers:consumers},{
-  snapshot,queries,current,playerBinding,stats,targets,projectConditions});
+ const used=new Set(consumers.flatMap(triggerCommands));
+ const commands=config.commands.filter(c=>used.has(c.name));
+ const operands=new Map(commands.filter(c=>c.valueMacro).map(c=>[c.name,c.valueMacro]));
+ const valueSources=new Set(operands.values()),targets=new Map();
+ stats.valueCommands=operands.size;
+ stats.valueApplications=0;
+ const {facts,groups,decisions,shared,byTrigger,calendar,reproject,index}=await readConditionFrame({...config,triggers:consumers},{
+  snapshot,queries,current,playerBinding,stats,targets,projectConditions,valueSources});
  check();
  stats.sharedRules=shared.size;
  stats.combinations=shared.size;
@@ -137,6 +141,22 @@ export async function runRecordTurn({config,snapshot,story,lineage=story,profile
   }
   return {...m,definition:fieldVersions.get(m.field)};
  }
+ // A formula edit invalidates stale dice evidence, but cannot create
+ // a new condition edge. A spent balance need not equal its old amount.
+ const valueProofs=new Map();
+ function valueProof(t){
+  if(!operands.size)return;
+  const names=triggerCommands(t).map(k=>operands.get(k)).filter(Boolean);
+  if(!names.length)return;
+  return digest(names.map(name=>{
+   if(!valueProofs.has(name)){
+    const refs=index.expand([name]);
+    const reads=config.macros.filter(m=>refs.has(m.name)).map(dependency);
+    valueProofs.set(name,digest([reads,combinedRevision(reads,[],facts,groups),reads.map(m=>targets.get(m.name)??null)]));
+   }
+   return valueProofs.get(name);
+  }));
+ }
  const rules=consumers.map(t=>{
   const sources=byTrigger.get(t);
   const reads=config.macros.filter(m=>sources.macros.has(m.name)).map(dependency);
@@ -150,7 +170,7 @@ export async function runRecordTurn({config,snapshot,story,lineage=story,profile
     // Only the observed value owns the edge. A second linked object used
     // solely for the die modifier cannot cause a change of subject.
     const identities=[];
-    for(const name of effectiveIndex(config.macros).expand([m.name])){
+    for(const name of index.expand([m.name])){
      const item=config.macros.find(o=>o.name===name);
      if(item.mode==='calendar')guardEventTarget(t,calendar.root(item.field),config.commands);
      else{
@@ -214,7 +234,7 @@ export async function runRecordTurn({config,snapshot,story,lineage=story,profile
    const proof=inline&&!results.has(key)?inline:{key,revision};
    const r=results.get(proof.key);
    if((t.conditionRef&&group?.matched==null)||proof.revision!==r?.revision)continue;
-   if(!r||[t.macro,t.bonus].some(k=>k&&facts.get(k)==null))continue;
+   if(!r||r.valueProof!==valueProof(t)||[t.macro,t.bonus].some(k=>k&&facts.get(k)==null))continue;
    // A retry can follow a type edit or a scene change. The old roll
    // belongs to the settled edge and cannot describe its opposite.
    if(t.mode!=='change'&&predicates.has(t.macro)&&r.matched!==(facts.get(t.macro)===(t.value==='是')))continue;
@@ -240,11 +260,9 @@ export async function runRecordTurn({config,snapshot,story,lineage=story,profile
  const timers=new Map(adjacent?.results.filter(r=>r.timer).map(r=>[r.slot,r.timer])??[]);
  const observations=new Map(adjacent?.results.filter(r=>r.sample!=null).map(r=>[r.key,r.sample])??[]);
  const readClock=stats.timedRules?turnClocks(config,snapshot,lineage,profile,facts,current,calendar):null;
- const used=new Set(triggers.flatMap(triggerCommands));
- const commands=config.commands.filter(c=>used.has(c.name));
- const {bindings,parameters,owner,keys,apply,activeState}=bindTurnCommands(snapshot,commands);
+ const {bindings,parameters,owner,keys,apply,activeState}=bindTurnCommands(snapshot,commands,{stats,facts});
  const pulses=stats.timedRules?createPulsePlan(config,{
-  calendar,facts,groups,targets,reproject,bindings,apply,current,stats
+  calendar,facts,groups,targets,reproject,index,bindings,apply,current,stats
  }):null;
  const results=[];
  const run=({values})=>{
@@ -281,7 +299,9 @@ export async function runRecordTurn({config,snapshot,story,lineage=story,profile
    if(matched==null)stats.unknown++;
    if(fired)stats.fired++;
    if(command)selected.add(command);
-   if(effect)selected.add(effect);
+   // Scheduled exits own their effect. An unprovable historical exit
+   // must not swallow an independent current use of the same command.
+   if(effect&&!result.expired)selected.add(effect);
    if(t.mode==='state'){
     if(matched==null)stats.stateUnknown++;
     else if(fired)stats[matched?'stateEntries':'stateExits']++;
@@ -289,7 +309,8 @@ export async function runRecordTurn({config,snapshot,story,lineage=story,profile
     continue;
    }
    if(roll){rolls.set(t.name,roll);stats.rolls++;}
-   results.push({key,matched:matched??previous,fired,roll,...(sample!=null?{sample}:{}),...(revision!=null?{revision}:{})});
+   const proof=valueProof(t);
+   results.push({key,matched:matched??previous,fired,roll,...(proof?{valueProof:proof}:{}),...(sample!=null?{sample}:{}),...(revision!=null?{revision}:{})});
   }
   stats.commands=selected.size;
   return {changes:pulses?pulses.settle(jobs,selected,values):apply(selected,values)};

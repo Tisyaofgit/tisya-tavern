@@ -377,3 +377,16 @@ test('terminal events, navigation, storage failures and subsequent sends isolate
  assert.equal(h.report().current.at(-1).step,'body');assert.equal(h.report().local,false);
  assert.equal(h.report().current.length,15);assert.doesNotMatch(JSON.stringify(h.report()),/PRIVATE/);
 });
+
+test('command value inspection exposes counts and fixed failures without operand data',()=>{
+ const recordMacros={stage:'available',valueCommands:2,valueApplications:5,exitUnknown:1,
+  valueMacro:'PRIVATE_MACRO',source:975311,valueProof:'PRIVATE_PROOF',inputs:{PRIVATE_KEY:21}};
+ const safe=stage=>safeDataInspection({recordMacros:{...recordMacros,stage}}).recordMacros;
+ const view=safe('available');
+ assert.deepEqual([view.valueCommands,view.valueApplications,view.exitUnknown],[2,5,1]);
+ recordMacros.code='COMMAND_SOURCE';
+ assert.equal(safe('error').code,'COMMAND_SOURCE');
+ recordMacros.code='PRIVATE_CODE';
+ for(const stage of ['available','error','empty','collecting','timeout','unavailable'])
+  assert.doesNotMatch(JSON.stringify(safe(stage)),/PRIVATE_|975311/);
+});

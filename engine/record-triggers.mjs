@@ -243,7 +243,7 @@ export function validateStateTriggers(triggers=[],commands=[],macros=[],calendar
   for(const id of [t.onPulse,t.onMiss])if(id)timing(byName.get(id)?.op==='add')
   const start=byName.get(t.activate),stop=byName.get(t.deactivate)
   stateDefinition(start?.op==='set'&&stop?.op==='set'&&address(start)===address(stop)&&
-   start.value!==stop.value&&triggerCommands(t).every(k=>byName.has(k)))
+   !start.valueMacro&&!stop.valueMacro&&start.value!==stop.value&&triggerCommands(t).every(k=>byName.has(k)))
   if(!t.enabled)continue
   for(const id of [t.onPulse,t.onMiss])if(id){
    if(pulses.has(id))fail('MACRO_TIME_CONFLICT','周期指令不能被其他自动动作重复调用。')

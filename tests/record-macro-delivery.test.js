@@ -7,7 +7,7 @@ import {createMatrixHost} from '../engine/host.mjs';
 import {indexedStorage} from '../engine/controller.mjs';
 import {baseline} from '../engine/config.mjs';
 import {formatChange} from '../engine/record-formats.mjs';
-import {routeChange,checkProgram,ROUTES} from '../engine/record-macros.mjs';
+import {routeChange,checkProgram,readDefinitions,ROUTES} from '../engine/record-macros.mjs';
 import {createRecordMacroService} from '../engine/record-macro-session.mjs';
 import {createTextTransport} from '../config/text-transport.js';
 import {safeDataInspection} from '../inspection-report.js';
@@ -1852,6 +1852,124 @@ test('effective values use the same saved definition in the editor, a shared con
  assert.equal(await progress(host),1);
  const bad={...data,triggers:[{name:'循环',mode:'change',enabled:true,macro:'等级',onPass:'巡查'}]};
  assert.throws(()=>checkProgram(bad),{code:'MACRO_EVENT_CONFLICT'});
+});
+
+const fromMacro=(name,valueMacro,recordId,op='add')=>({name,valueMacro,table,recordId,field,op});
+
+test('command operands read a live formula once across triggers and only the updated target reaches the sender',async()=>{
+ const f=await performanceFixture(),{host,session,owner,story,row}=f;
+ const data={
+  macros:[config.macros[1],{...binding,recordId:'stock',field,mode:'value',name:'内部基数'},
+   {name:'内部额度',mode:'effective',base:'内部基数',steps:[{op:'multiply',value:'2'},{op:'add',value:'3'}]}],
+  commands:[fromMacro('领取','内部额度',recordId)],
+  triggers:[{name:'点卯',mode:'turn',enabled:true,onPass:'领取'},
+   {name:'签到',mode:'condition',enabled:true,macro:'次数',compare:'gte',value:'0',onPass:'领取'}],
+  templates:[{name:'通知',enabled:true,template:'最新进度 {{次数}}'}]
+ };
+ assert.equal(await session.preview(data),'最新进度 0');
+ await session.save(data,(await session.read()).version);
+ const {config:projection}=readDefinitions(await host.readGlobalPreferences(),owner,story,{delivery:true});
+ assert.deepEqual(projection.commands,[]);
+ assert.deepEqual(projection.macros.map(m=>m.name),['次数']);
+ assert.equal(await progress(host),0);
+ await changeRows(host,[row('stock',7)]);
+ const before=await host.readDatabase();
+ const first=await turn(f);
+ assert.equal(first,'<WorldContext>\n最新进度 17\n</WorldContext>');
+ assert.equal((await host.readDatabase()).revision,before.revision+1);
+ const report=safeDataInspection({recordMacros:host.recordMacros.report()}).recordMacros;
+ assert.deepEqual([report.fired,report.commands,report.valueCommands,report.valueApplications],[2,1,1,1]);
+ assert.doesNotMatch(JSON.stringify(report),/内部额度|内部基数|领取|stock|progress_current/);
+ const awake=f.create();
+ assert.equal(await turn(f,'normal',awake),first);
+ assert.equal((await awake.readDatabase()).revision,before.revision+1);
+ await changeRows(awake,[row('stock',9)]);
+ nextRound(f,1);
+ assert.equal(await turn(f,'normal',awake),'<WorldContext>\n最新进度 38\n</WorldContext>');
+ assert.equal(await progress(awake),38);
+});
+
+test('editing an entry command operand invalidates its roll evidence without creating another entry',async()=>{
+ const f=await performanceFixture(),{host,session,row,deny,restore}=f;
+ const data={
+  macros:[...f.program.macros,{name:'票数',mode:'effective',base:'材料',steps:[{op:'multiply',value:'2'}]}],
+  commands:[fromMacro('发票','票数',recordId)],
+  triggers:[{name:'开幕',mode:'enter',enabled:true,macro:'散场铃',compare:'eq',value:'0',dice:'d6',onPass:'发票'}],
+  templates:[showRolls[0]]
+ };
+ await session.save(data,(await session.read()).version);
+ assert.match(await turn(f),/开幕 [1-6]/);
+ assert.equal(await progress(host),2);
+ await changeRows(host,[deny('stock')]);
+ assert.equal(await turn(f,'normal',f.create()),undefined);
+ await changeRows(host,[restore('stock')]);
+ data.macros.at(-1).steps[0].value='3';
+ await session.save(data,(await session.read()).version);
+ assert.equal(await turn(f),undefined);
+ nextRound(f,1);
+ assert.equal(await turn(f),undefined);
+ assert.equal(await progress(host),2);
+ await changeRows(host,[row('bell',1)]);
+ nextRound(f,2);
+ assert.equal(await turn(f),undefined);
+ await changeRows(host,[row('bell',0)]);
+ nextRound(f,3);
+ assert.match(await turn(f),/开幕 [1-6]/);
+ assert.equal(await progress(host),5);
+});
+
+test('a revoked command operand rolls back the whole state transition and an authorized zero remains a real value',async()=>{
+ const f=await performanceFixture(),{host,session,program,values,deny,restore}=f;
+ program.macros.push(config.macros[1]);
+ program.commands.push(fromMacro('同步余料','次数','stock','set'));
+ program.triggers[0].onEnter='同步余料';
+ await session.save(program,(await session.read()).version);
+ await changeRows(host,[deny(recordId)]);
+ const initial=await host.readDatabase();
+ try{await assert.rejects(host.before('normal'),{code:'COMMAND_SOURCE'});}
+ finally{await host.event('GENERATION_STOPPED');}
+ assert.deepEqual(await host.readDatabase(),initial);
+ await changeRows(host,[restore(recordId)]);
+ assert.match(await turn(f),/节目单 · 余料 0/);
+ assert.deepEqual(await values(),[1,0,0]);
+});
+
+test('a manual command reads the selected calendar only on a fresh confirmation and rechecks source access',async()=>{
+ const {host,session,program,row,deny}=await calendarFixture();
+ program.commands.push(fromMacro('记拍','拍数',recordId,'set'));
+ const saved=await session.save(program,(await session.read()).version);
+ await changeRows(host,[row('cue',116)]);
+ await assert.rejects(session.execute('记拍',saved.version,'old'),{code:'COMMAND_STALE'});
+ assert.equal(await progress(host),0);
+ const {version}=await session.read();
+ assert.deepEqual(await session.execute('记拍',version,'record-beat'),{changed:1,replayed:false});
+ assert.equal((await session.execute('记拍',version,'record-beat')).replayed,true);
+ assert.equal(await progress(host),8);
+ await changeRows(host,[deny('cue')]);
+ const next=await session.read(),initial=await host.readDatabase();
+ await assert.rejects(session.execute('记拍',next.version,'denied'),{code:'COMMAND_SOURCE'});
+ const report=safeDataInspection({recordMacros:host.recordMacros.report()}).recordMacros;
+ assert.equal(report.code,'COMMAND_SOURCE');
+ assert.doesNotMatch(JSON.stringify(report),/记拍|拍数|cue|剧场时刻|progress_current/);
+ assert.deepEqual(await host.readDatabase(),initial);
+});
+
+test('a command operand projects both a custom calendar and the evolving balance at each skipped boundary',async()=>{
+ const f=await calendarFixture(),{host,session,program,advance,balances}=f;
+ program.macros.push({name:'本次应付',mode:'effective',base:'演资',steps:[{op:'add',macro:'潮次'}]});
+ program.commands.push(fromMacro('依潮发放','本次应付','salary'));
+ program.triggers[0].onPulse='依潮发放';
+ await session.save(program,(await session.read()).version);
+ await turn(f);
+ // The three boundaries add 0+1, 1+2, then 4+3. The fourth is exclusive.
+ const paid=await advance(120);
+ assert.match(paid,/累计 11/);
+ assert.deepEqual(await balances(),[1,0,11,0]);
+ assert.equal(host.recordMacros.report().pulseApplied,3);
+ const awake=f.create();
+ assert.equal(await turn(f,'normal',awake),paid);
+ await advance(126,[],awake);
+ assert.deepEqual(await balances(awake),[0,0,11,1]);
 });
 
 test('configuration editions restore to a private draft, persist only on save and recheck current permissions',async()=>{

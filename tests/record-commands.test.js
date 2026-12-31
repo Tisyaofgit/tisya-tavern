@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import catalog from '../engine/catalog.json' with {type:'json'};
 import {readerAccess} from '../engine/archive-reader.mjs';
+import {checkProgram} from '../engine/record-macros.mjs';
 import {bindTurnCommands,commandOptions,validateCommand,runRecordCommand} from '../engine/record-commands.mjs';
 import {fixture} from './workspace-fixture.mjs';
 
@@ -191,4 +192,47 @@ test('state bindings reuse the authoritative typed command cell and never guess 
         assert.throws(()=>activeState(t,{}),{code:'MACRO_STATE'});
     }
     assert.equal(bind('missing','是','否').activeState(t,{}),null);
+});
+
+const dynamic=(name,valueMacro,field='left',op='add')=>({name,valueMacro,table:'T',recordId:'a',field,op});
+test('a command references exactly one numeric source and state markers remain fixed',()=>{
+    const c=dynamic('增补','计数');
+    assert.deepEqual(validateCommand(c),c);
+    for(const change of [{value:'1'},{value:''},{op:'toggle'},{valueMacro:1},{valueMacro:'constructor'},
+        {valueMacro:''},{valueMacro:'{{计数}}'},{valueMacro:'计数.点数'},{valueMacro:'计数 + 1'}])
+        assert.throws(()=>validateCommand({...c,...change}),{code:'COMMAND_DEFINITION'});
+    const source={name:'计数',mode:'value',table:'T',subject:'record',recordId:'a',field:'count'};
+    const program={commands:[c],templates:[],macros:[source]};
+    assert.deepEqual(checkProgram(program).commands,[c]);
+    for(const macros of [[],[{...source,mode:'expression',format:'正文'}],[{...source,mode:'form',format:'正文'}],
+        [{name:'计数',mode:'value',table:'T_CHAR_DOSSIER',subject:'focus',field:'age'}]])
+        assert.throws(()=>checkProgram({...program,macros}),{code:'COMMAND_SOURCE'});
+    const clock={id:'units',name:'节拍',source:'macro',ref:'计数',parts:[{label:'上',size:'1'},{label:'下',size:'2'}]};
+    const count={name:'节次',mode:'calendar',field:'units',output:'total'};
+    const timed={...program,macros:[source,count],calendarFields:[clock],commands:[{...c,valueMacro:'节次'}]};
+    assert.equal(checkProgram(timed).commands[0].valueMacro,'节次');
+    assert.throws(()=>checkProgram({...timed,macros:[source,{...count,output:'label'}]}),{code:'COMMAND_SOURCE'});
+    const start={...c,op:'set'},stop={...command,name:'停止',op:'set',value:'0'};
+    const rule={id:'go',name:'开始',when:{all:[{macro:'计数',compare:'gt',value:'0'}]}};
+    const trigger={name:'累积',enabled:false,mode:'state',ruleRef:'go',clock:'macro',clockMacro:'计数',
+        budget:'5',activate:start.name,deactivate:stop.name};
+    assert.throws(()=>checkProgram({...program,commands:[start,stop],rules:[rule],triggers:[trigger]}),{code:'MACRO_STATE'});
+});
+
+test('a selected command never coerces a missing, nonnumeric or out of range macro, and reads one pre-effect frame',async()=>{
+    const {host}=await setup(),snapshot=await host.readDatabase(),stats={};
+    const batch=bindTurnCommands(snapshot,[dynamic('增补','余额'),dynamic('同步','余额','right','set'),
+        dynamic('计算','次数','count'),dynamic('未选','不可用')],{stats});
+    const live=Object.fromEntries(Object.entries(batch.bindings).map(([k,b])=>[k,snapshot.state.tables.T.a.values[b.field]]));
+    const apply=(names,source,repeats)=>batch.apply(names,live,repeats,{},new Map(source));
+    for(const bad of [null,undefined,NaN,Infinity,true,'3','',{},[]])
+        assert.throws(()=>apply(['增补'],[['余额',bad]]),{code:'COMMAND_SOURCE'});
+    for(const bad of [0.5,-3,4,Number.MAX_SAFE_INTEGER+1])
+        assert.throws(()=>apply(['计算'],[['次数',bad]]),{code:'COMMAND_VALUE'});
+    assert.throws(()=>apply(['计算'],[['次数',1]],new Map([['计算',2]])),{code:'COMMAND_ACCESS'});
+    assert.throws(()=>bindTurnCommands(snapshot,[dynamic('写','余额','note','set')]),{code:'COMMAND_SOURCE'});
+    const fields=changes=>Object.fromEntries(Object.entries(changes).map(([alias,v])=>[batch.bindings[alias].field,v]));
+    assert.deepEqual(fields(apply(['增补','增补','同步','计算'],[['余额',10],['次数',-1]])),{left:20,right:10,count:1});
+    assert.deepEqual(fields(apply(['增补'],[['余额',0]])),{left:10});
+    assert.deepEqual(await host.readDatabase(),snapshot);
 });

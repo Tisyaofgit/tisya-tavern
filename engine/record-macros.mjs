@@ -1,11 +1,11 @@
-import {effectiveIndex} from './record-effective.mjs';
+import {effectiveIndex,numeric as isCommandValue} from './record-effective.mjs';
 import {prefixEditions} from './record-versions.mjs';
 import {readerAccess} from './archive-reader.mjs';
 import {compileCalendarFields,worldMinute} from './world-clock.mjs';
 import {digest,fail,stableId,immutableValue} from './common.mjs';
 import {compileRecordComposition} from './record-composition.mjs';
 import {FORMAT_TABLE} from './record-formats.mjs';
-import {validateCommand} from './record-commands.mjs';
+import {invalidSource,validateCommand} from './record-commands.mjs';
 import {guardEventTarget,matchCondition,ruleGraph,triggerSources,validateRule,validRuleId,validateStateTriggers,validateTrigger} from './record-triggers.mjs';
 import {validateRequirements} from './object-types.mjs';
 import {recordSubjects,singleSubject} from './record-subjects.mjs';
@@ -82,12 +82,13 @@ function calendarProjection(index,snapshot,stats){
  let minute;
  const values=new Map(),seen=new Set();
  const world=()=>minute===undefined?(minute=worldMinute(readerAccess(snapshot))):minute;
+ const counter=(m,total)=>({total,axis:digest([m.table,m.recordId,m.field])});
  const point=index.project(m=>{
   if(!m){
    const w=world();
    return w&&{total:w.now,axis:w.axis};
   }
-  return {total:values.get(m.name),axis:digest([m.table,m.recordId,m.field])};
+  return counter(m,values.get(m.name));
  });
  function value(m){
   const v=point(m.field)?.[m.output]??null;
@@ -102,7 +103,7 @@ function calendarProjection(index,snapshot,stats){
   const m=index.root(id);
   return m?values.get(m.name):world()?.now;
  };
- return {...index,world,point,value,readRoot,feed:(m,v)=>values.set(m.name,v)};
+ return {...index,world,point,value,readRoot,counter,feed:(m,v)=>values.set(m.name,v)};
 }
 
 export function checkProgram(input){
@@ -117,7 +118,7 @@ export function checkProgram(input){
    names.add(item.name);
   }
  }
- const names=new Set(macros.map(m=>m.name));
+ const byName=new Map(macros.map(m=>[m.name,m]));
  const calendar=calendarIndex(data),effective=effectiveIndex(macros);
  for(const m of macros){
   if(m.mode==='calendar'||m.mode==='effective')continue;
@@ -149,19 +150,20 @@ export function checkProgram(input){
  const graph=ruleGraph(rules);
  for(const id of ruleIds)graph.visit(id);
  for(const command of commands){
-  check(!names.has(command.name),'MACRO_NAME');
+  check(!byName.has(command.name),'MACRO_NAME');
   validateCommand(command);
+  if(command.valueMacro&&!isCommandValue(byName.get(command.valueMacro)))invalidSource();
  }
  validateStateTriggers(triggers,commands,macros,calendar);
  // Template titles are local labels. Only callable names share a namespace.
- const reserved=new Set([...names,...commands.map(c=>c.name)]);
+ const reserved=new Set([...byName.keys(),...commands.map(c=>c.name)]);
  const dice=new Map();
  for(const trigger of triggers){
   check(!reserved.has(trigger.name),'MACRO_NAME');
   validateTrigger(trigger,data,graph,calendar);
   if(trigger.mode==='change'){
    for(const name of effective.refs(trigger.macro).size?effective.expand([trigger.macro]):[]){
-    const m=macros.find(item=>item.name===name);
+    const m=byName.get(name);
     guardEventTarget(trigger,m.mode==='calendar'?calendar.root(m.field):m,commands);
    }
   }
@@ -171,7 +173,7 @@ export function checkProgram(input){
   check(shape(t,['name','enabled','template','ruleRef'])&&typeof t.enabled==='boolean'&&typeof t.template==='string'&&t.template.length<=8192);
   if(Object.hasOwn(t,'ruleRef'))check(ruleIds.has(t.ruleRef),'MACRO_RULE');
   const refs=parseTemplate(t.template);
-  for(const name of refs.names)reference(names.has(name));
+  for(const name of refs.names)reference(byName.has(name));
   for(const {name,key} of refs.rolls.values())reference(dice.has(name)&&(key!=='结果'||dice.get(name).target!==undefined));
  }
  return data;
@@ -322,8 +324,8 @@ function observe(source,m,stats,targets){
 
 // Resolve permissions per binding before merging physical coordinates. The
 // settlement and narrative paths share the same per-snapshot projection.
-function prepareInputs(macros,requested,{source,stats,targets,cache,calendar,register}){
- const index=effectiveIndex(macros),names=index.expand(requested),values=new Map(),bindings=[];
+function prepareInputs(macros,requested,{source,stats,targets,cache,calendar,register,index=effectiveIndex(macros)}){
+ const names=index.expand(requested),values=new Map(),bindings=[];
  const outputs=macros.filter(m=>m.mode==='calendar'&&names.has(m.name));
  for(const m of outputs){
   const root=calendar.root(m.field);
@@ -371,11 +373,11 @@ function prepareInputs(macros,requested,{source,stats,targets,cache,calendar,reg
 
 const cellKey=(row,field)=>address(address(row.tableId,row.recordId),field);
 export async function readTriggerInputs(config,{snapshot,playerBinding,current,queries,stats={},targets,
- sources=triggerSources(config.triggers,config.rules),cache,counts,calendar=calendarProjection(calendarIndex(config),snapshot,stats)}){
+ sources=triggerSources(config.triggers,config.rules),cache,counts,index,calendar=calendarProjection(calendarIndex(config),snapshot,stats)}){
  if(!sources.macros.size)return new Map();
  check(current()===true,'MACRO_STALE');
  const source=cache?.source??recordSource(snapshot,playerBinding),specs={},aliases=new Map();
- const finish=prepareInputs(config.macros,sources.macros,{source,stats,targets,cache,calendar,register(row,field){
+ const finish=prepareInputs(config.macros,sources.macros,{source,stats,targets,cache,calendar,index,register(row,field){
   const key=cellKey(row,field);
   if(aliases.has(key))return;
   const alias='p'+aliases.size;
@@ -409,9 +411,18 @@ export async function readConditionFrame(config,scope){
  for(const [trigger,slice] of source.byTrigger??[]){
   sources.byTrigger.set(trigger,{...slice,macros:index.expand(slice.macros)});
  }
- const reproject=index.projector(sources.macros,stats);
  const calendar=scope.calendar??calendarProjection(calendarIndex(config),snapshot,stats);
- const facts=await readTriggerInputs(config,{...scope,sources,stats,calendar});
+ // Write-only operands join the same authorized read batch, without
+ // becoming trigger predicates or granting a template a read capability.
+ if(scope.valueSources?.size){
+  for(const name of index.expand(scope.valueSources))sources.macros.add(name);
+  for(const m of config.macros)if(m.mode==='calendar'&&sources.macros.has(m.name)){
+   const root=calendar.root(m.field);
+   if(root)sources.macros.add(root.name);
+  }
+ }
+ const reproject=index.projector(sources.macros,stats);
+ const facts=await readTriggerInputs(config,{...scope,sources,stats,calendar,index});
  check(current()===true,'MACRO_STALE');
  const refs=[...sources.refs],groups=refs.length&&projectConditions?projectConditions(snapshot,refs):new Map();
  const decisions=new Map();
@@ -422,7 +433,7 @@ export async function readConditionFrame(config,scope){
  stats.ruleNodes=sources.nodes;
  stats.conditionGroups=refs.length;
  stats.ruleChecks=decisions.size;
- return {facts,groups,decisions,calendar,reproject,shared:sources.shared,byTrigger:sources.byTrigger};
+ return {facts,groups,decisions,calendar,reproject,index,shared:sources.shared,byTrigger:sources.byTrigger};
 }
 
 // All read-only consumers use the same evidence frame. The caller owns the

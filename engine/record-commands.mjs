@@ -11,18 +11,23 @@ const requireDefinition=ok=>{if(!ok)fail('COMMAND_DEFINITION','请检查指令�
 const invalid=()=>fail('COMMAND_VALUE','指令值不符合字段类型或范围');
 const stale=()=>fail('COMMAND_STALE','指令或当前档案已变化，请重新确认');
 const denied=()=>fail('COMMAND_ACCESS','该字段不可用于当前指令');
-const props=['name','table','recordId','field','op','value'];
+const props=['name','table','recordId','field','op','value','valueMacro'];
+const validName=name=>validKey(name)&&/^[\p{L}\p{N}_-]{1,36}$/u.test(name);
+export const invalidSource=()=>fail('COMMAND_SOURCE','请选择当前可读取的单个数值宏。');
 export function validateCommand(command){
     requireDefinition(command&&typeof command==='object'&&Object.getPrototypeOf(command)===Object.prototype&&
         Reflect.ownKeys(command).every(k=>props.includes(k)&&own(Object.getOwnPropertyDescriptor(command,k),'value')));
-    const {name,table,recordId,field,op,value}=command;
-    requireDefinition(validKey(name)&&/^[\p{L}\p{N}_-]{1,36}$/u.test(name)&&
+    const {name,table,recordId,field,op,value,valueMacro}=command;
+    requireDefinition(validName(name)&&
         [table,recordId,field].every(validKey)&&!table.includes('#')&&['set','add','toggle'].includes(op));
-    requireDefinition(op==='toggle'?!own(command,'value')||value==='':typeof value==='string');
-    return Object.freeze({name,table,recordId,field,op,...(op==='toggle'?{}:{value})});
+    const dynamic=own(command,'valueMacro');
+    if(dynamic)requireDefinition(!own(command,'value')&&op!=='toggle'&&validName(valueMacro));
+    else requireDefinition(op==='toggle'?!own(command,'value')||value==='':typeof value==='string');
+    return Object.freeze({name,table,recordId,field,op,...(dynamic?{valueMacro}:op==='toggle'?{}:{value})});
 }
 
 const numbers=new Set(['NUMBER','INTEGER','INT','DECIMAL','FLOAT','RATIO']);
+export const numericType=type=>numbers.has(type);
 const switches=new Set(['BOOLEAN','BOOL']);
 const texts=new Set(['TEXT','LONG_TEXT','LONGTEXT']);
 const reserved=/^(?:deleted|visibility|default_disclosure|hidden_remainder|target_.*|native_.*|.*_(?:key|refs))$/i;
@@ -97,7 +102,20 @@ export function commandOptions(snapshot,table,recordId,{access}={}){
     return Object.freeze(select(snapshot,table,recordId,null,access).map(({option})=>option));
 }
 
+// Values are supplied only by the authorized projector. Never parse text
+// or coerce unknown facts. A computed delta can be negative even on a
+// nonnegative field. Its final balance is checked separately in change().
+function projectedOperand(command,spec,inputs){
+    const n=inputs?.get(command.valueMacro);
+    if(!numbers.has(spec.type)||!Number.isFinite(n))invalidSource();
+    if(!fits(command.op==='add'?{type:spec.type}:spec,n))invalid();
+    return n;
+}
 function operand(command,spec){
+    if(command.valueMacro){
+        if(!numbers.has(spec.type))invalidSource();
+        return;
+    }
     const {op,value}=command;
     if(op==='toggle')return;
     if(numbers.has(spec.type)&&!/^[+-]?\d+(?:\.\d+)?$/.test(value))invalid();
@@ -131,7 +149,7 @@ function change(spec,op,previous,value){
     return next;
 }
 
-export async function runRecordCommand({command,snapshot,openWork,current,intentRef}){
+export async function runRecordCommand({command,snapshot,openWork,current,intentRef,inputs}){
     const definition=validateCommand(command),fixed=Object.isFrozen(command);
     requireDefinition(validKey(intentRef)&&typeof openWork==='function'&&typeof current==='function');
     if(current()!==true)stale();
@@ -140,7 +158,7 @@ export async function runRecordCommand({command,snapshot,openWork,current,intent
     if(!validKey(contextKey)||!Number.isSafeInteger(revision)||revision<0)stale();
     const [target]=select(snapshot,table,recordId,field);
     if(!target?.option.ops.includes(op))denied();
-    const value=operand(definition,target.spec);
+    const value=definition.valueMacro?projectedOperand(definition,target.spec,inputs):operand(definition,target.spec);
     const scopeOf=db=>stable(db.state.runtime?.scope??{});
     const scope=scopeOf(snapshot),schema=stable(target.spec),signature=digest(definition);
     const owner='RECORD_COMMAND';
@@ -183,7 +201,7 @@ export async function runRecordCommand({command,snapshot,openWork,current,intent
 
 // A turn may choose several branches. Look up each writable cell once and
 // fold the chosen commands in trigger order. The host still owns CAS.
-export function bindTurnCommands(snapshot,commands){
+export function bindTurnCommands(snapshot,commands,{stats={},facts}={}){
  const access=readerAccess(snapshot),entries=new Map(),cells=new Map(),bindings={},parameters={};
  const owner='RECORD_COMMAND';
  for(const raw of commands){
@@ -200,16 +218,21 @@ export function bindTurnCommands(snapshot,commands){
   const {alias,spec}=cell;
   bindings[alias]={tableId:table,recordId,field};
   parameters[alias]={owner,check:x=>fits(spec,x)};
-  entries.set(c.name,{cell,op:c.op,value:operand(c,spec)});
+  entries.set(c.name,{cell,command:c,op:c.op,value:operand(c,spec)});
  }
  const keys=Object.keys(bindings);
- function apply(names,values,repetitions=new Map(),changes={}){
+ function apply(names,values,repetitions=new Map(),changes={},inputs=facts){
   for(const name of new Set(names)){
    if(!entries.has(name))denied();
-   const {cell,op,value}=entries.get(name),{alias,spec}=cell;
+   const {cell,command,op,value}=entries.get(name),{alias,spec}=cell;
    if(values[alias]!==cell.value)stale();
    let delta=value;
-   if(repetitions.has(name)){
+   if(command.valueMacro){
+    // A dynamic amount must be evaluated at each boundary, never multiplied.
+    if(repetitions.has(name))denied();
+    delta=projectedOperand(command,spec,inputs);
+    stats.valueApplications=(stats.valueApplications??0)+1;
+   }else if(repetitions.has(name)){
     const count=repetitions.get(name);
     if(op!=='add'||!Number.isSafeInteger(count)||count<1)denied();
     if(count>1){
@@ -228,7 +251,7 @@ export function bindTurnCommands(snapshot,commands){
  function activeState(t,values){
   const start=entries.get(t.activate),stop=entries.get(t.deactivate);
   if(!start||!stop)return null;
-  if(start.cell!==stop.cell||start.op!=='set'||stop.op!=='set')denied();
+  if(start.cell!==stop.cell||start.op!=='set'||stop.op!=='set'||start.command.valueMacro||stop.command.valueMacro)denied();
   validateStateValues(start.value,stop.value);
   const actual=values[start.cell.alias];
   if(actual!==start.cell.value)stale();

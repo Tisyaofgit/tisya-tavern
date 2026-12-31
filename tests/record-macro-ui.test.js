@@ -1225,6 +1225,80 @@ function calendarFixture(t,triggers=[]){
  return ui;
 }
 
+const earned={name:'实得',mode:'effective',base:'刻度',steps:[{op:'multiply',macro:'换潮次数'}]};
+const payout={name:'前进',table:person,recordId:'hero',field:'points',op:'add',valueMacro:'实得'};
+
+test('写入指令可改用单值数值宏，试读和预览不写入，手动确认只提交名称、版本和意图',async t=>{
+ const {panel,session,tab,click,edit,key,button,query,seen}=calendarFixture(t);
+ seen.config.macros.push(earned,{...source,name:'关注',subject:'focus'},{...source,name:'年龄表达',mode:'expression',format:'岁数'});
+ const trials=[];
+ session.testValue=async(...args)=>{trials.push(args);return {value:0};};
+ await panel.ready;tab('commands');edit('picker','4');
+ assert.equal(key('valueSource').value,'literal');assert.equal(key('value').value,'3');
+ edit('valueSource','macro');assert.equal(key('value'),null);assert.equal(key('valueMacro').value,'');
+ assert.deepEqual(valuesOf(key('valueMacro')).filter(Boolean),['阅历','刻度','换潮次数','拍余','实得']);
+ click('save');assert.equal(seen.save.length,0);assert.match(query('[role=status]').textContent,/数值宏/);
+ edit('valueMacro','实得');click('testValue');await panel.settled();
+ assert.equal(query('[data-macro-result=value]').textContent,'0');
+ assert.deepEqual(trials,[['实得',seen.config.macros,layers]]);
+ click('preview');await panel.settled();
+ assert.deepEqual(seen.preview[0].commands[4],payout);
+ assert.equal(seen.execute.length+seen.save.length+seen.confirm.length,0);assert.equal(button('execute').disabled,true);
+ click('save');await panel.settled();
+ assert.deepEqual(seen.config.commands[4],payout);assert.equal(key('valueMacro').value,'实得');
+ seen.approve=false;click('execute');assert.equal(seen.execute.length,0);
+ assert.match(seen.confirm[0],/小满.*进度.*加上 数值宏「实得」.*执行时取值/s);
+ seen.approve=true;click('execute');await panel.settled();
+ assert.equal(seen.execute.length,1);assert.equal(seen.execute[0].length,3);
+ assert.deepEqual(seen.execute[0].slice(0,2),['前进',2]);assert.match(seen.execute[0][2],/^[0-9a-f-]{36}$/);
+ tab('macros');edit('picker','6');assert.equal(button('remove').disabled,true);
+ edit('name','净收入');click('viewUse');assert.equal(key('valueMacro').value,'净收入');
+ edit('valueSource','literal');assert.equal(key('valueMacro'),null);assert.equal(key('value').value,'');
+ edit('value','3');click('save');await panel.settled();assert.deepEqual(seen.config.commands[4],command);
+ edit('valueSource','macro');edit('valueMacro','阅历');edit('field','visible');
+ assert.equal(key('valueSource'),null);assert.equal(key('valueMacro'),null);
+ click('save');await panel.settled();assert.deepEqual(seen.config.commands[4],{...toggle,name:'前进'});
+});
+
+test('仅供指令使用的宏也随自动触发确认，修改间接公式、历法或原始记录须重新确认',async t=>{
+ const {panel,tab,click,edit,seen}=calendarFixture(t,[{name:'发放',enabled:true,mode:'turn',onPass:'前进'}]);
+ seen.config.macros.push(earned);
+ await panel.ready;tab('commands');edit('picker','4');edit('valueSource','macro');edit('valueMacro','实得');
+ click('save');await panel.settled();
+ assert.match(seen.confirm[0],/发放.*前进.*加上 数值宏「实得」.*小满.*实得.*乘以「换潮次数」.*涨潮/s);
+ tab('macros');edit('name','无关字段');click('save');await panel.settled();
+ assert.equal(seen.confirm.length,1);assert.equal(seen.save.length,2);
+ seen.approve=false;
+ edit('picker','6');edit('op','add');click('save');
+ assert.match(seen.confirm[1],/实得.*加上「换潮次数」/);
+ edit('op','multiply');tab('calendarFields');edit('step','6');click('save');
+ assert.match(seen.confirm[2],/每 6 为一组/);
+ edit('step','2');tab('macros');edit('picker','1');edit('recordId','friend');click('save');
+ assert.match(seen.confirm[3],/发放.*同伴/s);
+ assert.equal(seen.config.macros[1].recordId,'hero');assert.equal(seen.save.length,2);assert.equal(seen.execute.length,0);
+});
+
+test('动态设值可用于附加动作，不能充当状态标记。失效来源不回显标识或回退到固定值',async t=>{
+ const {panel,tab,click,edit,key,button,main,seen}=calendarFixture(t,[stateRule]);
+ seen.config.commands.push({...payout,name:'调整',field:'stock',op:'set',valueMacro:'刻度'});
+ await panel.ready;tab('triggers');
+ assert.equal(valuesOf(key('activate')).includes('调整'),false);
+ assert.ok(valuesOf(key('onEnter')).includes('调整'));
+ edit('onEnter','调整');click('save');await panel.settled();
+ assert.match(seen.confirm[0],/调整.*材料.*设为 数值宏「刻度」/);
+ seen.config.commands[7].valueMacro='lost-canary';click('reload');await panel.settled();
+ tab('commands');edit('picker','7');
+ assert.equal(button('execute').disabled,true);assert.equal(key('value'),null);
+ assert.doesNotMatch(main.innerHTML,/lost-canary/);
+ click('preview');assert.equal(seen.preview.length+seen.execute.length,0);
+ edit('valueMacro','换潮次数');click('save');await panel.settled();
+ assert.equal(seen.config.commands[7].valueMacro,'换潮次数');
+ seen.executeResult=Promise.reject(Object.assign(Error('source-canary'),{code:'COMMAND_SOURCE'}));
+ click('execute');await panel.settled();click('execute');
+ assert.equal(seen.execute.length,1);assert.equal(button('execute').disabled,true);
+ assert.match(main.textContent,/重新读取后试读数值宏/);assert.doesNotMatch(main.textContent,/source-canary/);
+});
+
 test('没有表时也能注册世界计量来源、重新排列分段、插入读数并保护引用',async t=>{
  const {panel,tab,key,button,click,edit,query,seen}=fixture(t,undefined,[]);
  await panel.ready;tab('calendarFields');assert.equal(button('save').disabled,true);

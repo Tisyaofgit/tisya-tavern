@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createWorkspaceQueries} from '../engine/workspace-queries.mjs';
-import {checkProgram,compileRecordRoutes,readDefinitions,readRecordSelection,
+import {checkProgram,compileRecordRoutes,readDefinitions,readRecordSelection,readConditionFrame,
  renderRecordRoutes,ROUTES,routeChange} from '../engine/record-macros.mjs';
 import {effectiveIndex,effectiveOps,renameEffective} from '../engine/record-effective.mjs';
 
@@ -170,4 +170,28 @@ test('a run projects only changed inputs and rebinds a previously skipped operan
  const other=new Map([['时刻',4],['修正',2]]);
  plan.projector(['双倍'],{})(other);
  assert.equal(other.has('双倍'),false);
+});
+
+test('command and condition consumers share one typed query per coordinate without changing the observed predicate',async()=>{
+ const raw=name=>({...field(name),table:'Inputs',recordId:'one',field:'amount'});
+ const calls=[],stats={};
+ const trigger={name:'入口',enabled:true,mode:'enter',macro:'是否满足',compare:'gt',value:'0',onPass:'支付'};
+ const program=checkProgram({
+  commands:[{name:'支付',op:'add',table:'Balances',recordId:'two',field:'total',valueMacro:'合计'}],
+  macros:[raw('是否满足'),raw('基数'),result('合计','基数',[{op:'add',macro:'基数'}]),
+   {...raw('未使用'),field:'ignored'}],
+  triggers:[trigger],templates:[]
+ });
+ const snapshot={contextKey:'one',revision:1,state:{
+  schema:{Inputs:{id:'Inputs',fields:[{key:'amount',type:'NUMBER'},{key:'ignored',type:'NUMBER'}]}},
+  tables:{Inputs:{one:{values:{amount:7,ignored:100},states:{amount:'known',ignored:'known'}}}}
+ }};
+ const frame=await readConditionFrame(program,{valueSources:new Set(['合计']),snapshot,stats,counts:stats,
+  current:()=>true,queries:(options,db,reader)=>createWorkspaceQueries({...options,select:async project=>project(db)},
+   c=>{calls.push(c.field);return reader(c);})});
+ assert.deepEqual(calls,['amount']);
+ assert.equal(frame.facts.get('合计'),14);
+ assert.equal(frame.facts.has('未使用'),false);
+ assert.deepEqual([...frame.byTrigger.get(program.triggers[0]).macros],['是否满足']);
+ assert.deepEqual([stats.effectiveReads,stats.batches,stats.fields],[1,1,1]);
 });
