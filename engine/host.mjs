@@ -38,7 +38,8 @@ import {narrativeSourceFragments} from './narrative-source-policy.mjs';
 import {applyRequestLayers,createPromptSourceMap} from './request-layers.mjs';
 import {projectSystemAuthority} from './system-authority.mjs';
 import {createMatrixContextRecorder} from './context-recorder.mjs';
-import {compileWorldbooks,deliverWorldbooks} from './worldbook-runtime.mjs';
+import {compileWorldbooks,deliverWorldbooks,preflightWorldbooks} from './worldbook-runtime.mjs';
+import {registerBookReceipt} from './worldbook-registry.mjs';
 import {usesPromptTemplate} from './template-dream-sources.mjs';
 import {createNativePresetLayers} from './native-preset-layers.mjs';
 import {phoneFormReferenceCandidates} from './phone-form-contract.mjs';
@@ -996,11 +997,13 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    try{
     const program=compileWorldbooks(books,inputs.definitions.bookDefinitions);
     if(program.books.length){
+     preflightWorldbooks(program,{state:reviewed.bundle.state,journal:{scope:reviewed.bundle.journal?.scope},
+      revision:inputs.revision,contextKey:key});
      inputs.program=program;
      inputs.messages=generation.messages;
      bookReport={stage:'available',...program.counts};
     }
-   }catch(error){bookReport={stage:'error'};throw error;}
+   }catch(error){if(ownGeneration())bookReport={stage:'error'};throw error;}
   }
   let decision;
   if(inputs.automation&&!pendingRevision?.targets&&['normal','swipe','regenerate','continue'].includes(type)){
@@ -2676,7 +2679,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    }
    updateMatrixAtlasIndex(e,{changes:indexChanges,meta,operationId,revision:(bundle.local_revision??0)+1});
    assertObjectUniqueness(current.state,e.data,touched);
-   return {changed:touched.length,source:clone(source),...(gate?.draw?{bookTurn:gate.draw()}:{}),...(work?.recordTurn?{recordTurn:work.recordTurn}:{}),...(ruling?{ruling}:{}),...(timing?{timing}:{})};
+   return {changed:touched.length,source:clone(source),...(gate?.draw?{bookTurn:registerBookReceipt(e.data.runtime,operationId,gate.draw())}:{}),...(work?.recordTurn?{recordTurn:work.recordTurn}:{}),...(ruling?{ruling}:{}),...(timing?{timing}:{})};
   });
   const draws=e.randomReport();
   if(transaction.status==='FAILED'){

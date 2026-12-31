@@ -154,7 +154,12 @@ function influenceRules(contributions){
  }
  return Object.freeze({rules:Object.freeze(rules),program});
 }
-function sorted(records){
+// Worldbook modules and workshop packages share one release comparator
+// and one dependency traversal. Callers validate their own manifest fields.
+export function comparePackageVersions(actual,release){
+ return compareRelease(version(actual),version(release));
+}
+export function orderWorkshopPackages(records){
  const byId=new Map();for(const record of records){const id=record.pack.manifest.id;if(byId.has(id))fail('WORKSHOP_PACKAGE_DUPLICATE','包 ID 重复：'+id);byId.set(id,record);}
  const out=[],state=new Map();
  function visit(record){
@@ -233,7 +238,7 @@ export function createWorkshopAssembler({hostVersion,registry=createBuiltinWorks
    row.scope=scope;
    prepared.push(row);
   }
-  const ordered=sorted(prepared);
+  const ordered=orderWorkshopPackages(prepared);
   checkReplacement(prepared,replacing);
   // Validate the same inner identity the world runtime will mount, even across carriers.
   const mounted=new Map(priorWorlds.map(({pack})=>[pack.id,pack]));

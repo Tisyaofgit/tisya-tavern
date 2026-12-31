@@ -18,6 +18,17 @@ const check=ok=>{if(!ok)throw Object.assign(Error('Invalid state transition'),{c
 const result=(status,count=0)=>({status,count})
 const pick=(x,ks)=>Object.freeze(Object.fromEntries(ks.map(k=>[k,x[k]])))
 
+// Rank already qualified transitions from one occurrence. Unknown evidence
+// can create a tie or displace the winner only at equal or higher priority.
+export function selectTransition(candidates,unresolved=-1){
+ const [winner,second]=[...candidates].sort(precedence)
+ if(unresolved>=0&&(!winner||unresolved>=winner.priority))
+  return {...result('blocked'),missingEvidence:true}
+ if(!winner)return result('blocked')
+ if(second?.priority===winner.priority)return result('ambiguous',candidates.length)
+ return {...result('ready',candidates.length),winner}
+}
+
 function compile({domain,graph,events,effects,rules,registry}){
  const topology=inspectStateTopology(domain,graph)
  check(topology.inspect().ok&&names(events,4096)&&names(effects,4096)&&list(rules,65536))
@@ -82,14 +93,9 @@ export function bindStateTransitions({scope,domain,graph,events,effects,rules,re
      candidates.push({priority:r.priority,rule:r,request:x})
     }
    }
-   candidates.sort(precedence)
-   // A missing fact can change the winner or introduce a tie. A lower
-   // priority unknown cannot displace a confirmed higher priority move.
-   if(unresolved>=0&&(!candidates.length||unresolved>=candidates[0].priority))
-    return guard({...result('blocked'),missingEvidence:true})
-   if(!candidates.length)return guard(result('blocked'))
-   const [{rule:r,request}]=candidates
-   if(candidates[1]?.priority===r.priority)return guard(result('ambiguous',candidates.length))
+   const selection=selectTransition(candidates,unresolved)
+   if(selection.status!=='ready')return guard(selection)
+   const {rule:r,request}=selection.winner
    // No implicit winner on ties, no fallback effects from lower priorities.
    return guard({...result('ready',candidates.length),plan:{operation,fingerprint,expected:start,domain:key,rule:r.key,
     request,from:r.from,to:r.to,effects:[...r.effects]}})

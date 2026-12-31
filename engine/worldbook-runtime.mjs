@@ -2,8 +2,9 @@
 // in it can register a write, a callback or a new storage namespace.
 import {digest,fail} from './common.mjs';
 import {isProgramEntry,parseWorldbookProgram} from './worldbook-program.mjs';
-import {checkProgram,compileRecordRoutes,parseRecordTemplate,readConditionFrame,recordFrameCache,renderRecordRoutes} from './record-macros.mjs';
-import {matchCondition,rollTriggerDie,triggerSources,validateRule} from './record-triggers.mjs';
+import {assembleBookDeclarations,openBookEdition,stepBookStates} from './worldbook-registry.mjs';
+import {compileRecordRoutes,parseRecordTemplate,readConditionFrame,recordFrameCache,renderRecordRoutes} from './record-macros.mjs';
+import {matchCondition,rollTriggerDie,ruleGraph,triggerSources,validateRule} from './record-triggers.mjs';
 import {turnReference} from './record-turn.mjs';
 import {weightedIndex} from './event-pools.mjs';
 
@@ -11,21 +12,20 @@ const stale=()=>fail('BOOK_STALE','世界书所属故事或判定依据已变化
 const limit=ok=>{if(!ok)fail('BOOK_LIMIT','世界书扩展的数量或输出超过限制。');};
 const tree=node=>node.all||node.any?node:{all:[node]};
 const key=(...args)=>digest(args);
-const blank={macros:[],rules:[],templates:[],commands:[]};
 const requireRef=ok=>{if(!ok)fail('BOOK_REFERENCE','世界书条目引用的资料宏、条件或检定未登记。');};
 
-// Bind stable declarations before any command can run. A book sees the
-// story's declarations and its own, never a sibling's private aliases.
-function compileBook(book,definitions){
- const base=definitions?.config??blank;
- const rules=book.rules.map(row=>({...row,when:tree(row.when)}));
- const config=checkProgram({...base,templates:[],macros:[...base.macros,...book.macros],rules:[...(base.rules??[]),...rules]});
- const macros=new Set(config.macros.map(m=>m.name));
+// Resolve all references, including unused definitions, before a turn
+// command can run. An import never lends its entries or pool candidates.
+function compileBook(module){
+ const {book,config,states}=module;
+ const namespace=module.version?module.key:book.name;
+ const macros=new Set(config.macros.map(m=>m.name)),rules=ruleGraph(config.rules);
  const dice=new Set(config.triggers?.filter(t=>t.dice).map(t=>t.name));
  function compileRow(row){
   const when=row.when&&tree(row.when);
   if(when){
    validateRule({when},config.macros);
+   rules.describe({when});
   }
   const rolls=new Set(),parts=row.parts.map(part=>{
    if(part.pool)return part;
@@ -34,18 +34,22 @@ function compileBook(book,definitions){
    for(const {name} of refs.rolls.values()){requireRef(dice.has(name));rolls.add(name);}
    return refs;
   });
-  return {...row,parts,rolls,when,key:key(book.name,row.id)};
+  return {...row,parts,rolls,when,key:key(namespace,row.id)};
  }
  const entries=book.entries.map(compileRow);
- const pools=new Map([...book.pools].map(([id,rows])=>[id,{key:key(book.name,'pool',id),items:rows.map(compileRow)}]));
+ const pools=new Map([...book.pools].map(([id,rows])=>[id,{key:key(namespace,'pool',id),items:rows.map(compileRow)}]));
  const active=entries.filter(e=>e.chance>0);
  const outlets=new Set(active.flatMap(e=>e.parts.filter(p=>p.pool).map(p=>p.pool)));
  const tests=[...active,...[...outlets].flatMap(id=>pools.get(id).items)]
   .filter(e=>e.when).map(({when})=>({when,enabled:true}));
- return {entries,pools,config,formats:definitions?.formats??new Map(),sources:triggerSources(tests,config.rules)};
+ for(const {machine} of states)if(machine)for(const when of machine.whens)tests.push({when,enabled:true});
+ const sources=triggerSources(tests,config.rules);
+ const {position,key:identity,version,stamp,projection,formats}=module;
+ return {entries,pools,config,formats,sources,states,position,key:identity,version,stamp,projection};
 }
 export function compileWorldbooks(sources,definitions){
- const books=[],counts={books:0,definitions:0,entries:0,pools:0,items:0,macros:0,rules:0};
+ const parsed=[],counts={books:0,definitions:0,entries:0,pools:0,items:0,macros:0,rules:0,
+  packages:0,dependencies:0,calendars:0,formulas:0,forms:0,types:0,assignments:0,states:0};
  for(const source of sources){
   if(!source.entries.some(row=>isProgramEntry(row)&&row.disable!==true))continue;
   const book=parseWorldbookProgram(source);
@@ -53,19 +57,57 @@ export function compileWorldbooks(sources,definitions){
   counts.macros+=book.macros.length;counts.rules+=book.rules.length;counts.pools+=book.pools.size;
   for(const items of book.pools.values())counts.items+=items.length;
   limit(counts.books<=32&&counts.entries+counts.items+counts.definitions<=1024);
-  books.push(compileBook(book,definitions));
+  parsed.push(book);
  }
+ const books=assembleBookDeclarations(parsed,definitions,counts).map(compileBook);
  return {books,counts};
+}
+
+// Validate before automation. Project again from the post-command state.
+export function preflightWorldbooks(program,snapshot){
+ for(const book of program.books){
+  openBookEdition(book,snapshot.state.runtime);
+  book.projection(snapshot);
+ }
 }
 
 // Project standard conditions and field comparisons in one frame per book.
 // Unknown inputs never count as negative evidence. A hidden candidate cannot
 // consume weight or replace a previously selected item on retry.
-async function project(book,scope,stats,{source,cells}){
- // Only authorized physical cells are common. Membership verdicts use
- // local macro names and must never leak into a different book.
- const cache={source,cells,tests:new Map()};
- const {facts,groups,decisions}=await readConditionFrame(book.config,{...scope,cache,sources:book.sources});
+async function project(book,scope,stats,shared,turn){
+ const {snapshot,playerBinding}=scope;
+ const projected=book.projection(snapshot);
+ const source=projected===snapshot?shared.source:recordFrameCache(projected,playerBinding).source;
+ const cache={source,cells:shared.cells,tests:new Map(),bookStates:new Map()};
+ const edition=openBookEdition(book,snapshot.state.runtime);
+ for(const {owner,name,machine} of book.states){
+  const saved=machine&&edition.labels.get(name);
+  const value=machine?(saved.hidden?null:saved.label):turn.outputs.get(owner)?.get(name);
+  cache.bookStates.set(name,value);
+ }
+ const frame=await readConditionFrame(book.config,{...scope,cache,sources:book.sources});
+ const {facts,groups,decisions}=frame;
+ if(edition){
+  const outputs=new Map();
+  stepBookStates(book,edition,frame,turn.advance,outputs,stats);
+  turn.outputs.set(book.key,outputs);
+  if(edition.changed||turn.advance&&outputs.size){
+   turn.editions[book.key]=edition.data;
+   if(edition.upgrade)stats.upgrades++;
+  }
+  if(outputs.size){
+   for(const [name,value] of outputs){
+    cache.bookStates.set(name,value);
+    if(value===null)facts.delete(name);
+    else facts.set(name,value);
+   }
+   // Prose observes the settled node, including named predicates that
+   // refer to it. Do not ask for the same data or condition groups again.
+   frame.reproject(facts);
+   for(const [id,rule] of frame.shared)
+    decisions.set(id,matchCondition(rule.when,facts,groups,decisions,stats));
+  }
+ }
  function eligible(row){
   for(const roll of row.rolls)if(!scope.rolls?.has(roll))return false;
   if(!row.when)return true;
@@ -148,31 +190,42 @@ function validateReceipt(receipt,operationId,ref){
 // invokes the draw closure inside it. A preview / swipe has no new chance.
 export async function deliverWorldbooks(program,scope){
  const {snapshot,lineage,messages,type,current,commit}=scope;
- const stats={...program.counts,eligible:0,unknown:0,selected:0,draws:0,replayed:0,committed:0};
+ const stats={...program.counts,eligible:0,unknown:0,selected:0,draws:0,replayed:0,committed:0,steps:0,transitions:0,blocked:0,upgrades:0};
  const guard=()=>{if(!current()||!lineage)stale();};
  guard();
- const cache=scope.frameCache??recordFrameCache(snapshot,scope.playerBinding),frames=[];
- // Each in-memory projection extends the preceding set of checked fields.
- // The workspace reads a given address once, even under distinct aliases.
- const refs=new Set(program.books.flatMap(book=>[...book.sources.refs]));
- const groups=refs.size&&scope.projectConditions?scope.projectConditions(snapshot,[...refs]):new Map();
- const view={...scope,projectConditions:()=>groups};
- for(const book of program.books)frames.push(await project(book,view,stats,cache));
- guard();
- limit(frames.reduce((n,{length})=>n+length+(n&&length?2:0),0)<=65536);
  const ref=turnReference(lineage,messages,type),operationId='worldbook-program:'+ref;
  const prior=snapshot.state.runtime.receipts?.[operationId];
+ const canCommit=type==='normal'&&typeof commit==='function';
  let note;
  if(prior){
   note=validateReceipt(prior,operationId,ref);
   stats.replayed++;
- }else if(type==='normal'&&commit&&frames.some(needsDraw)){
-  const receipt=await commit(operationId,()=>{
+ }
+ const turn={advance:canCommit&&!prior,outputs:new Map(),editions:{}};
+ const cache=scope.frameCache??recordFrameCache(snapshot,scope.playerBinding),frames=[];
+ const refs=new Set(program.books.flatMap(book=>[...book.sources.refs]));
+ const groups=refs.size&&scope.projectConditions?scope.projectConditions(snapshot,[...refs]):new Map();
+ const view={...scope,projectConditions:()=>groups};
+ for(const book of program.books)frames.push(await project(book,view,stats,cache,turn));
+ guard();
+ // Dependency order evaluates providers first, not a change to the
+ // author's chosen reading order or the pool draw order.
+ frames.sort((a,b)=>a.book.position-b.book.position);
+ limit(frames.reduce((n,{length})=>n+length+(n&&length?2:0),0)<=65536);
+ const changed=Object.keys(turn.editions).length>0;
+ if(canCommit&&(changed||!prior&&frames.some(needsDraw))){
+  // Installing a newer declaration mid-turn records its identity only.
+  // The original reservation still decides chance, picks and transitions.
+  const id=prior?'worldbook-edition:'+digest([ref,turn.editions]):operationId;
+  const receipt=await commit(id,()=>{
    guard();
-   return select(frames,ref,rollTriggerDie,stats);
+   const selected=prior?{ref,gates:[],picks:[]}:select(frames,ref,rollTriggerDie,stats);
+   return changed?{...selected,editions:turn.editions}:selected;
   });
   guard();
-  note=validateReceipt(receipt,operationId,ref);
+  const settled=validateReceipt(receipt,id,ref);
+  if(changed&&digest(settled.editions??null)!==digest(turn.editions))stale();
+  if(!prior)note=settled;
   stats.committed++;
  }
  const sections=[];

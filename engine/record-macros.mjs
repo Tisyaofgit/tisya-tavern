@@ -108,7 +108,16 @@ function calendarProjection(index,snapshot,stats){
  return {...index,world,point,value,readRoot,counter,feed:(m,v)=>values.set(m.name,v)};
 }
 
-export function checkProgram(input){
+export function checkProgram(input){return checkDeclarations(input);}
+// A state output exists only in a checked, read-only book projection. It
+// cannot be registered by a saved macro, command, or an authored @macro.
+export function checkBookProgram(input,names){
+ const states=new Set(names);
+ const config=checkDeclarations({...input,macros:[...input.macros,...names.map(name=>({name,mode:'bookState'}))]},states);
+ projected.add(config);
+ return config;
+}
+function checkDeclarations(input,states){
  const data=immutableValue(input,'MACRO_DEFINITION');
  check(shape(data,['macros','templates','commands','triggers','rules','calendarFields'])&&JSON.stringify(data).length<=131072);
  const {macros,templates,commands,triggers=[],rules=[]}=data;
@@ -123,6 +132,10 @@ export function checkProgram(input){
  const byName=new Map(macros.map(m=>[m.name,m]));
  const calendar=calendarIndex(data),effective=effectiveIndex(macros);
  for(const m of macros){
+  if(m.mode==='bookState'){
+   check(states?.has(m.name)&&shape(m,['name','mode']),'MACRO_DEFINITION');
+   continue;
+  }
   if(m.mode==='calendar'||m.mode==='effective')continue;
   check(shape(m,['name','table','subject','mode','separator','field','recordId','format','via','requires'])&&
    validKey(m.table)&&['value','expression','form','membership'].includes(m.mode)&&
@@ -260,7 +273,7 @@ export function compileRecordRoutes(input,formats,{preview=false,strict=false,fr
  }
  for(const m of config.macros){
   const subject='s'+bindings.size;
-  if(m.mode==='calendar'||m.mode==='effective'){
+  if(m.mode==='calendar'||m.mode==='effective'||m.mode==='bookState'){
    bindings.set(subject,m);
    calls[m.name]={subject:m.mode,field:column({key:subject,expression:'{x}'}),mode:'value'};
    continue;
@@ -339,7 +352,10 @@ function prepareInputs(macros,requested,{source,stats,targets,cache,calendar,reg
  }
  for(const m of macros){
   if(!names.has(m.name))continue;
-  if(m.mode==='membership'){
+  if(m.mode==='bookState'){
+   const value=cache?.bookStates?.get(m.name);
+   if(value!=null)values.set(m.name,value);
+  }else if(m.mode==='membership'){
    const value=cache?.tests.has(m.name)?cache.tests.get(m.name):observe(source,m,stats,targets);
    cache?.tests.set(m.name,value);
    if(value!==null)values.set(m.name,value);
@@ -535,7 +551,7 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
   stats.filtered=guarded.gates.filter((_,i)=>!includePart(i)).length;
  }
  function resolve(subject){
-  if(subject==='dice'||subject==='membership'||subject==='calendar'||subject==='effective')return [subject];
+  if(subject==='dice'||subject==='membership'||subject==='calendar'||subject==='effective'||subject==='bookState')return [subject];
   if(!roles.has(subject)){
    const m=bindings.get(subject);
    const ids=m?source.resolve(m).map(id=>{
@@ -549,7 +565,7 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
  }
  function permit(id,field,_mode,alias){
   if(id==='dice')return alias==='dice'&&outcomes.has(field);
-  if(id==='membership'||id==='calendar'||id==='effective'){
+  if(id==='membership'||id==='calendar'||id==='effective'||id==='bookState'){
    const m=bindings.get(field);
    if(alias!==id||m?.mode!==id)return false;
    if(!resolved.has(m.name))virtual.add(m.name);
@@ -591,7 +607,7 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
  async function read(id,keys){
   if(id==='dice')return Object.fromEntries(keys.map(key=>[key,outcomeCell(outcomes.get(key),rolls,preview)]));
   const data=await (pending??=cells());
-  if(id==='membership'||id==='calendar'||id==='effective'){
+  if(id==='membership'||id==='calendar'||id==='effective'||id==='bookState'){
    return Object.fromEntries(keys.map(key=>{
     const value=resolved.get(bindings.get(key).name);
     return [key,value==null?null:{state:'derived',value}];

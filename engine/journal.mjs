@@ -27,7 +27,7 @@ export function inversePatch(before,after,path=[]){
 const incomplete=Object.freeze({complete:false,fields:Object.freeze([]),records:Object.freeze([])});
 const referenceTypes=new Set(['REF','CHILD_REF','REF_LIST','ROW_REF']);
 const rowParts=new Set(['values','states','formulas','metadata']);
-const bookkeeping=new Set(['revision','receipts','form_numbers']);
+const bookkeeping=new Set(['revision','receipts','form_numbers','bookHeads']);
 const runtimeLists=new Set(['archive','archive_queue','turn_order','events','preferences','failures']);
 function initialContainer(key,previous,next){
  if(previous!==undefined)return false;

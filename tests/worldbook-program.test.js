@@ -194,3 +194,71 @@ test('表单默认 100 允许粘贴概率正文，显式概率冲突或非法分
   rejects(()=>formatProgramEntry({...original,chanceTags:tags}),'TEMPLATE',5);
  }
 });
+
+test('define records and the form share named extension declarations without materializing a story entry',()=>{
+ const declarations=[
+  {kind:'package',id:'harbor.docks-v2_en',data:{version:'1.0.0',dependencies:[{id:'harbor',range:'>=1.0.0 <2.0.0'}]}},
+  {kind:'calendar',id:'潮钟',data:{name:'潮钟',source:'world',step:'60'}},
+  {kind:'formula',id:'水深',data:{base:'水位',steps:[{op:'add',value:'3'}]}},
+  {kind:'form',id:'水深',data:{table:'T_DYN_ENTITY_GAUGES',columns:[{key:'value',expression:'{x}米'}]}},
+  {kind:'type',id:'泊位',data:{label:'泊位',parents:[],capabilities:['系船']}},
+  {kind:'assignment',id:'码头_01',data:{table:'T_STATIC_PLACES',recordId:'pier-1',types:['泊位']}},
+  {kind:'state',id:'潮汐',data:{initial:'低',transitions:[{from:'低',to:'高',when:{macro:'水深',compare:'gt',value:'5'}}]}}
+ ];
+ const first={kind:'define',id:'基础',declarations:declarations.slice(0,3),
+  macros:[{name:'水位',table:'T_DYN_ENTITY_GAUGES',recordId:'depth',subject:'record',field:'value',mode:'value'}]};
+ const copy=structuredClone(first),a=formatProgramEntry(first),b=formatProgramEntry({kind:'define',id:'附加',declarations:declarations.slice(3)});
+ assert.deepEqual(copy,first);
+ assert.equal(parseProgramEntry({content:a}).declarations[0].data.dependencies[0].range,'>=1.0.0 <2.0.0');
+ assert.equal(formatProgramEntry(parseProgramEntry({content:b})),b);
+ const loaded=read(a.replaceAll('\n','\r\n'),b,{content:a,disable:true});
+ assert.deepEqual(loaded.declarations,declarations);
+ assert.deepEqual(loaded.macros,first.macros);
+ assert.equal(loaded.definitions,2);
+ assert.equal(loaded.entries.length,0);
+ assert.equal(loaded.pools.size,0);
+ assert.deepEqual(read({content:a,disable:true}).declarations,[]);
+ assert.deepEqual(read(program('@entry 常规','@package example {"version":"1.0.0"}')).declarations,[]);
+});
+
+test('the same declaration or a second manifest cannot shadow an earlier active definition',()=>{
+ const publish='@package port {"version":"1.0.0"}';
+ const one=program('@define 甲\n'+publish);
+ for(const field of ['@package boat {"version":"2.0.0"}',publish]){
+  rejects(()=>row('@define 甲\n'+publish+'\n\n'+field),'DUPLICATE',5);
+  rejects(()=>read(one,program('@define 乙\n\n'+field)),'DUPLICATE',4);
+ }
+ for(const kind of ['calendar','formula','form','type','assignment','state']){
+  const field='@'+kind+' 同名 {"field":"PRIVATE"}';
+  rejects(()=>row('@define 甲\n'+field+'\n'+field),'DUPLICATE',4);
+  rejects(()=>read(program('@define 甲\n'+field),program('@define 乙\n'+field)),'DUPLICATE',3);
+  for(const header of ['@entry 甲','@item 池 甲'])rejects(()=>row(header+'\n'+field,'原文'),'HEADER',3);
+ }
+});
+
+test('declarations reject injected fields, poisoned objects and malformed identities with fixed diagnostics',()=>{
+ const format=declarations=>formatProgramEntry({kind:'define',id:'配置',declarations});
+ const spec={kind:'calendar',id:'潮钟',data:{step:'1'}};
+ for(const bad of ['Upper','PRIVATE','中文','abc..v2','a_-b','_a','a-','constructor','prototype','x'.repeat(161)])
+  rejects(()=>row('@define 甲\n@package '+bad+' {"version":"1.0.0"}'),'HEADER',3);
+ for(const bad of ['x.y','prototype','constructor','__proto__','x'.repeat(65)])
+  rejects(()=>row('@define 甲\n@calendar '+bad+' {"step":"1"}'),'HEADER',3);
+ for(const kind of ['formula','form','state'])rejects(()=>row('@define 甲\n@'+kind+' '+'x'.repeat(37)+' {"key":3}'),'HEADER',3);
+ for(const data of ['{"PRIVATE":','{}','[]','null','1e999','{"a":{"prototype":1}}','{"constructor":"PRIVATE"}'])
+  rejects(()=>row('@define 甲\n@type 乙 '+data),'DATA',3);
+ for(const bad of [{...spec,id:'a\n@type b'},{...spec,kind:'command'},{...spec,extra:'PRIVATE'},null])
+  rejects(()=>format([bad]),'HEADER',3);
+ rejects(()=>format([spec,spec]),'DUPLICATE',4);
+ rejects(()=>format('PRIVATE'),'DATA',1);
+ rejects(()=>format([{...spec,data:{}}]),'DATA',3);
+ rejects(()=>formatProgramEntry({kind:'entry',id:'甲',body:'字',declarations:[spec]}),'HEADER',3);
+});
+
+test('extension limits are counted across enabled records only',()=>{
+ const make=(n,start=0)=>Array.from({length:n},(_,i)=>'@type 甲'+(start+i)+' {"label":"a"}').join('\n');
+ const full=program('@define 甲\n'+make(128)),one=program('@define 乙\n'+make(1,128));
+ assert.equal(read(full,{content:one,disable:true}).declarations.length,128);
+ rejects(()=>read(full,one),'LIMIT',3);
+ rejects(()=>row('@define 甲\n'+make(129)),'LIMIT',131);
+ rejects(()=>formatProgramEntry({kind:'define',id:'甲',declarations:new Array(129)}),'LIMIT',1);
+});

@@ -162,3 +162,59 @@ test('整段概率模板可直接粘贴，重开表单修改概率时保留原�
  assert(content.endsWith(wrapped.replace('35','100')));
  assert.equal(parseProgramEntry({content}).chance,100);
 });
+
+test('定义表单在同一条目添加七种扩展声明，保留宏与版本依赖，沿用暂存和撤销',async t=>{
+ const {ui,set,find}=programUi(t);
+ const action=name=>find('[data-declaration-command="'+name+'"]').click();
+ await ui.open();set('kind','define');set('id','泊位登记');
+ set('binding','gauge');set('alias','水位');set('record','tide');ui.register();
+ const kinds=['package','calendar','formula','type','assignment','form','state'];
+ for(const kind of kinds){
+  set('declaration-type',kind);action('add');
+  assert.equal(find('#program-declaration-id').value,'');
+  action('sample');
+  assert.ok(find('#program-declaration-id').value);
+  assert.equal(find('[data-declaration-command="sample"]').hidden,true);
+ }
+ set('declaration-index','0');
+ assert.equal(find('#program-declaration-id').value,'harbor.core');
+ set('declaration-type','package');action('add');
+ assert.match(find('[data-program-error]').textContent,/已有扩展包/);
+ const data={version:'1.1.0',dependencies:[{id:'base.world',range:'>=1.0.0'}]};
+ set('declaration-data',JSON.stringify(data));
+ set('declaration-index','3');set('declaration-id','码头');
+ await ui.apply();
+ const text=ui.inspect().draft.content;
+ const row=parseProgramEntry({content:text});
+ assert.deepEqual(row.declarations.map(d=>d.kind),kinds);
+ assert.deepEqual(row.declarations[0].data,data);
+ assert.equal(row.macros[0].name,'水位');
+ assert.equal(ui.inspect().entry.content,'');
+ await ui.open();set('declaration-index','6');
+ assert.equal(find('#program-declaration-id').value,'港况');
+ action('ask');action('cancel');
+ assert.equal(find('#program-declaration-index').options.length,7);
+ action('ask');action('remove');
+ assert.equal(find('#program-declaration-index').options.length,6);
+ await ui.apply();ui.save();
+ const entry=ui.inspect().entry.content;
+ assert.deepEqual(parseProgramEntry({content:entry}).declarations,row.declarations.slice(0,6));
+ ui.undo();assert.equal(ui.inspect().entry.content,'');
+});
+
+test('切换声明不丢失未完成的 JSON，变更条目用途、写入错误、关闭都保护原稿',async t=>{
+ const original='@tisya/1\r\n@define 声明\r\n@package harbor.core   {"version":"1.0.0"}\r\n@type 码头 {"label":"</textarea><img id=unsafe>","parents":[],"capabilities":[]}';
+ const {ui,set,find}=programUi(t,original);
+ await ui.open();set('declaration-index','1');assert.equal(find('#unsafe'),null);
+ await ui.apply();assert.equal(ui.inspect().draft.content,original);
+ await ui.open();set('declaration-data','{"version":');
+ set('declaration-index','1');set('declaration-index','0');
+ assert.equal(find('#program-declaration-data').value,'{"version":');
+ await ui.apply();assert.match(find('[data-program-error]').textContent,/第 1 项.*JSON/);
+ assert.equal(ui.inspect().draft.content,original);
+ set('kind','entry');set('body','可能漏掉定义');
+ await ui.apply();assert.match(find('[data-program-error]').textContent,/移除全部声明/);
+ ui.close();assert.equal(ui.inspect().sheet.confirm,true);ui.close(true);
+ assert.equal(ui.inspect().draft.content,original);
+ assert.equal(ui.inspect().dirty,false);
+});

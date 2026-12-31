@@ -340,6 +340,10 @@ function validateOperands(t,config){
   reference(found.length===1)
   const [m]=found
   if(m.mode==='effective')return m
+  if(m.mode==='bookState'){
+   rule(!!leaf&&['eq','ne'].includes(leaf.compare))
+   return m
+  }
   if(m.mode==='calendar'){
    if(m.output==='label'){
     reference(!!leaf)

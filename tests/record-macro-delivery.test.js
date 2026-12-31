@@ -6,7 +6,8 @@ import {createConditionService} from '../tables/condition-service.js';
 import {createWorldbookConditionGate} from '../worldbook-conditions.js';
 import {buildWorldTagPack,evaluateTagConditions} from '../engine/tag-system.mjs';
 import {createMatrixHost} from '../engine/host.mjs';
-import {indexedStorage} from '../engine/controller.mjs';
+import {captureMessages,indexedStorage} from '../engine/controller.mjs';
+import {forkHistory} from '../engine/journal.mjs';
 import {baseline} from '../engine/config.mjs';
 import {formatChange} from '../engine/record-formats.mjs';
 import {routeChange,checkProgram,readDefinitions,ROUTES} from '../engine/record-macros.mjs';
@@ -2761,4 +2762,105 @@ test('worldbook programs cannot forge a business write or continue with an unsav
  await f.host.event('GENERATION_STOPPED');
  assert.equal((await f.host.readDatabase()).revision,revision);
  assert.equal((await f.send()).stats.committed,1);
+});
+
+test('worldbook declarations across two selected books settle one state and share the authorized view after a cold restart',async()=>{
+ const provider=[
+  wrow('@define 核心\n@package harbor.core {"version":"1.0.0"}'+
+   '\n@macro 原值 {"table":"T_DYN_TASKS","subject":"record","recordId":"watch","field":"progress_current","mode":"value"}'+
+   '\n@calendar 潮钟 {"source":"macro","ref":"原值","parts":[{"label":"进","size":"2"},{"label":"出","size":"3"}]}'+
+   '\n@macro 潮名 {"mode":"calendar","field":"潮钟","output":"label"}'+
+   '\n@formula 双倍 {"base":"原值","steps":[{"op":"multiply","value":"2"}]}'+
+   '\n@form 标牌 {"table":"T_DYN_TASKS","columns":[{"key":"name","expression":"「{x}」"}]}'+
+   '\n@type 港区 {"label":"港区","parents":[],"capabilities":["靠泊"]}'+
+   '\n@assignment 港 {"table":"T_DYN_TASKS","recordId":"watch","types":["港区"]}'+
+   '\n@state 港况 {"initial":"通航","transitions":[{"from":"通航","to":"警戒","when":{"macro":"双倍","compare":"gte","value":"4"}},{"from":"警戒","to":"封港","when":{"macro":"双倍","compare":"gte","value":"4"}}]}')
+ ];
+ const consumer=[wrow('@define 用法\n@package harbor.events {"version":"1.0.0","dependencies":[{"id":"harbor.core","range":">=1.0.0 <2.0.0"}]}'+
+  '\n@macro 港名 {"table":"T_DYN_TASKS","subject":"record","recordId":"watch","mode":"form","format":"标牌"}'+
+  '\n@macro 能泊 {"table":"T_DYN_TASKS","subject":"record","recordId":"watch","mode":"membership","requires":{"capabilities":["靠泊"]}}'),
+  wrow('@entry 现场\n@when {"macro":"能泊","compare":"eq","value":"是"}','{{港名}} {{潮名}} {{双倍}} {{港况}} <%= pick("码头") %>'),
+  wrow('@item 码头 钟','钟'),wrow('@item 码头 鼓','鼓')];
+ const f=await fixture(),books={事件:consumer,资料:provider};
+ f.ctx.loadWorldInfo=async name=>({entries:Object.fromEntries(books[name].map((content,uid)=>[uid,{uid,content}]))});
+ async function select(names){
+  const settings=f.host.config.read();
+  settings.story.referenceBooks=names;
+  await f.host.config.save(settings);
+ }
+ async function send(host=f.host){
+  await host.before('normal');
+  const scan={chatLore:[],globalLore:[]};
+  await host.entriesLoaded(scan);
+  assert.deepEqual(scan.chatLore,[]);
+  const p=f.payload();
+  await host.payloadReady(p);
+  const report=host.dispatchReport().worldbookProgram;
+  await host.event('GENERATION_STOPPED');
+  return {text:outbound(p)[0]?.content,report};
+ }
+ await f.write({progress_current:2});
+ await select(['事件','资料']);
+ const db=await f.host.readDatabase();
+ const first=await send();
+ assert.match(first.text,/「夜航」 出 4 警戒 [钟鼓]/);
+ assert.equal(first.report.transitions,1);assert.equal(first.report.draws,1);
+ const saved=await f.host.readDatabase();
+ assert.equal(saved.revision,db.revision+1);
+ assert.equal(Object.keys(saved.state.runtime.bookHeads).length,2);
+ assert.deepEqual(saved.state.tables.X_OBJECT_ROLES,db.state.tables.X_OBJECT_ROLES);
+ assert.doesNotMatch(JSON.stringify(saved.state.runtime.receipts),/harbor\.core|警戒|潮钟|双倍|通航|标牌/);
+ const replay=await send(f.create());
+ assert.equal(replay.text,first.text);assert.equal(replay.report.replayed,1);assert.equal(replay.report.steps,0);
+ assert.equal((await f.host.readDatabase()).revision,saved.revision);
+ const before=provider[0];
+ provider[0]=before.replace('"value":"2"','"value":"3"');
+ await assert.rejects(f.host.before('normal'),{code:'BOOK_VERSION_CONTENT'});
+ await f.host.event('GENERATION_STOPPED');
+ assert.equal((await f.host.readDatabase()).revision,saved.revision);
+ provider[0]=provider[0].replace('1.0.0','1.1.0');
+ const upgrade=await send();
+ assert.ok(upgrade.text.includes('出 6 警戒'));assert.equal(upgrade.text.replace('出 6','出 4'),first.text);
+ assert.equal(upgrade.report.upgrades,1);assert.equal(upgrade.report.draws,0);
+ provider[0]=before;
+ await assert.rejects(f.host.before('normal'),{code:'BOOK_DOWNGRADE'});
+ await f.host.event('GENERATION_STOPPED');
+ provider[0]=before.replace('1.0.0','1.2.0');
+ const parent=await f.storage.get(f.story);
+ const prefix=captureMessages(f.ctx);
+ nextRound(f,1);
+ const second=await send();
+ assert.match(second.text,/「夜航」 出 4 封港/);
+ const fork=structuredClone(await f.storage.get(f.story));
+ assert.notDeepEqual(fork.state.runtime.bookHeads,parent.state.runtime.bookHeads);
+ assert.ok(forkHistory(fork,prefix).removed>0);
+ assert.deepEqual(fork.state.runtime.bookHeads,parent.state.runtime.bookHeads);
+ for(const id of Object.values(fork.state.runtime.bookHeads))
+  assert.deepEqual(fork.state.runtime.receipts[id],parent.state.runtime.receipts[id]);
+ assert.notDeepEqual((await f.storage.get(f.story)).state.runtime.bookHeads,parent.state.runtime.bookHeads);
+ await select(['事件']);
+ await assert.rejects(f.host.before('normal'),{code:'WORKSHOP_DEPENDENCY_MISSING'});
+ await f.host.event('GENERATION_STOPPED');
+ await select([]);
+ assert.equal(await turn(f),undefined);
+ await select(['事件','资料']);
+ assert.match((await send()).text,/封港/);
+ assert.equal(await progress(f.host),2);
+});
+
+test('worldbook package conflict prevents any automatic change and failed persistence publishes no state',async()=>{
+ const f=await mounted([wrow('@define 框架\n@package harbor.core {"version":"1.0.0"}\n@formula 次数 {"base":"次数","steps":[]}')],{macros:autoConfig});
+ await assert.rejects(f.host.before('normal'),{code:'BOOK_CONFLICT'});
+ assert.equal(await progress(f.host),0);
+ const g=await mounted([wrow('@define 状态\n@package pier {"version":"1.0.0"}\n@state 结果 {"initial":"未见","transitions":[{"from":"未见","to":"已见","when":{"macro":"次数","compare":"eq","value":"0"}}]}'),wrow('@entry 观测','{{结果}}')],{macros:config});
+ const old=await g.host.readDatabase();
+ await g.scan();
+ const request=g.payload(),copy=structuredClone(request),real=g.storage.commit;
+ g.storage.commit=async()=>{throw Error('write unavailable');};
+ try{await assert.rejects(g.host.payloadReady(request));}finally{g.storage.commit=real;}
+ assert.deepEqual(request,copy);
+ await g.host.event('GENERATION_STOPPED');
+ assert.deepEqual((await g.host.readDatabase()).state.runtime.bookHeads,old.state.runtime.bookHeads);
+ const after=await g.send();
+ assert.match(after.text,/已见/);assert.equal(after.stats.transitions,1);
 });

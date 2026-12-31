@@ -105,7 +105,15 @@ function splitBody(row,start){
  return {parts,picks};
 }
 
-function readEntry({content}){
+// An extension declaration is a named JSON object, never a new executable
+// directive. Its consumer validates the schema after dependency resolution.
+const declarationKinds=new Set(['package','calendar','formula','form','type','assignment','state']);
+function declarationId(kind,id){
+ if(typeof id!=='string'||id==='prototype'||own(Object.prototype,id))return false;
+ if(kind==='package')return id.length<=160&&/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/.test(id);
+ return kind==='formula'||kind==='form'||kind==='state'?validMacroName(id):validRuleId(id);
+}
+function readEntry({content},declared=new Set()){
  if(content.length>32768)invalid('LIMIT');
  const separator=/(?:\r\n?|\n)[ \t]*---[ \t]*(?:\r\n?|\n|$)/.exec(content);
  const lines=(separator?content.slice(0,separator.index):content).split(/\r\n?|\n/);
@@ -125,9 +133,17 @@ function readEntry({content}){
   const match=/^@([a-z]+)\s+([\s\S]+)$/u.exec(header);
   if(!match)invalid('HEADER',line);
   const [,key,value]=match;
-  if(key==='macro'||key==='rule'){
+  if(key==='macro'||key==='rule'||declarationKinds.has(key)){
    const decl=/^(\S+)\s+([\s\S]+)$/u.exec(value);
-   if(!decl||!validMacroName(decl[1]))invalid('HEADER',line);
+   if(!decl)invalid('HEADER',line);
+   if(declarationKinds.has(key)){
+    if(kind!=='define'||!declarationId(key,decl[1]))invalid('HEADER',line);
+    unique(declared,key==='package'?key:key+':'+decl[1],line);
+    if(declared.size>128)invalid('LIMIT',line);
+    (row.declarations??=[]).push({kind:key,id:decl[1],data:data(decl[2],line)});
+    continue;
+   }
+   if(!validMacroName(decl[1]))invalid('HEADER',line);
    const name=decl[1],spec=data(decl[2],line),macro=key==='macro';
    const index=macro?macroLines:ruleLines;
    if(index.has(name))invalid('DUPLICATE',line);
@@ -145,7 +161,7 @@ function readEntry({content}){
  }
  const start=lines.length+2;
  if(kind==='define'){
-  if(!row.macros.length&&!row.rules.length)invalid('HEADER',2);
+  if(!row.macros.length&&!row.rules.length&&!row.declarations)invalid('HEADER',2);
   if(body.trim())invalid('BODY',start);
   row.body='';
  }else if(!separator||!body.trim())invalid('BODY',separator?start:start-1);
@@ -160,8 +176,8 @@ export function parseProgramEntry(entry){
 }
 export function parseWorldbookProgram(book){
  if(typeof book?.name!=='string'||!book.name.trim()||!Array.isArray(book.entries))invalid('HEADER');
- const out={name:book.name,macros:[],rules:[],entries:[],pools:new Map(),definitions:0};
- const ids=new Set(),uids=new Set(),macros=new Set(),rules=new Set(),references=[];
+ const out={name:book.name,macros:[],rules:[],declarations:[],entries:[],pools:new Map(),definitions:0};
+ const ids=new Set(),uids=new Set(),macros=new Set(),rules=new Set(),declared=new Set(),references=[];
  let size=0;
  for(const entry of book.entries){
   if(!isProgramEntry(entry)||entry.disable===true)continue;
@@ -170,13 +186,14 @@ export function parseWorldbookProgram(book){
   unique(uids,entry.uid,1);
   size+=entry.content.length;
   if(uids.size>128||size>262144)invalid('LIMIT');
-  const {row,macroLines,ruleLines,parts,picks}=readEntry(entry);
+  const {row,macroLines,ruleLines,parts,picks}=readEntry(entry,declared);
   unique(ids,row.id,2);
   for(const [name,line] of macroLines)unique(macros,name,line);
   for(const [id,line] of ruleLines)unique(rules,id,line);
   if(macros.size>128||rules.size>128)invalid('LIMIT');
   out.macros.push(...row.macros);
   out.rules.push(...row.rules);
+  if(row.declarations)out.declarations.push(...row.declarations);
   if(row.kind==='define'){out.definitions++;continue;}
   const common={id:row.id,uid:entry.uid,...(row.when?{when:row.when}:{}),parts};
   if(row.kind==='item'){
@@ -192,16 +209,22 @@ export function parseWorldbookProgram(book){
  return out;
 }
 
-const rowFields=new Set(['kind','id','pool','macros','rules','when','chance','chanceTags','order','weight','body']);
+const rowFields=new Set(['kind','id','pool','macros','rules','declarations','when','chance','chanceTags','order','weight','body']);
 export function formatProgramEntry(row){
  if(!object(row)||Object.keys(row).some(key=>!rowFields.has(key))||
     !['entry','item','define'].includes(row.kind)||!validRuleId(row.id)||
     (row.kind==='item'?!validRuleId(row.pool):row.pool!==undefined))invalid('HEADER',2);
- const {kind,id,pool,macros=[],rules=[],body=''}=row;
- if(!Array.isArray(macros)||!Array.isArray(rules)||typeof body!=='string')invalid('DATA');
+ const {kind,id,pool,macros=[],rules=[],declarations=[],body=''}=row;
+ if(!Array.isArray(macros)||!Array.isArray(rules)||!Array.isArray(declarations)||typeof body!=='string')invalid('DATA');
+ if(declarations.length>128)invalid('LIMIT');
  const lines=[marker,'@'+kind+' '+(pool?pool+' ':'')+id];
  function json(value){
   try{return JSON.stringify(immutableValue(value));}catch{invalid('DATA',lines.length+1);}
+ }
+ for(const decl of declarations){
+  if(kind!=='define'||!object(decl)||Object.keys(decl).some(k=>!['kind','id','data'].includes(k))||
+     !declarationKinds.has(decl.kind)||!declarationId(decl.kind,decl.id))invalid('HEADER',lines.length+1);
+  lines.push('@'+decl.kind+' '+decl.id+' '+json(decl.data));
  }
  for(const macro of macros){
   if(!object(macro)||!validMacroName(macro.name))invalid('HEADER',lines.length+1);

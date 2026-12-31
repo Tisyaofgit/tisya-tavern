@@ -119,6 +119,80 @@ const programFields={
 };
 const programOps={eq:'等于',ne:'不等于',lt:'小于',lte:'不大于',gt:'大于',gte:'不小于'};
 const programJSON=value=>JSON.stringify(value,null,2);
+
+// Keep each JSON draft as typed, including temporarily invalid edits while
+// switching rows. Only the host parser serializes these into the book.
+const declarationTypes={
+ package:['扩展包','harbor.core',{version:'1.0.0',dependencies:[]},'跨书引用时登记包，每册最多一个。依赖项填写 id 和 range。已装载的包修改定义后请升级版本。'],
+ calendar:['历法字段','潮汐',{source:'world',parts:[{label:'涨潮',size:'360'},{label:'退潮',size:'360'}]},'用世界时钟分段。在宏列表添加 {"name":"潮名","mode":"calendar","field":"潮汐","output":"label"} 可读取时段名。'],
+ formula:['数值公式','双倍水位',{base:'水位',steps:[{op:'multiply',value:'2'}]},'请先在本书或故事中登记数值宏「水位」。'],
+ type:['对象类型','码头',{label:'码头',parents:[],capabilities:['靠泊']},'可声明父类型和能力键。'],
+ assignment:['对象绑定','东港',{table:'T_STATIC_PLACES',recordId:'port',types:['码头']},'先声明「码头」类型，再把 port 换成已有地点的记录 ID。'],
+ form:['档案简表','泊位',{table:'T_STATIC_PLACES',columns:[{key:'name',expression:'「{x}」'}],separator:'，'},'{x} 代表字段值。在宏列表添加 {"name":"地方","table":"T_STATIC_PLACES","subject":"scene","mode":"form","format":"泊位"} 可读取当前地点简表。'],
+ state:['状态机','港况',{initial:'平静',transitions:[{from:'平静',to:'警戒',when:{macro:'水位',compare:'gte',value:'80'}}]},'示例使用数值宏「水位」判断状态。']
+};
+function declarationControls(){
+ const {declarations:rows}=sheet.fields;
+ const idx=sheet.declarationIndex??0,row=rows[idx];
+ const option=(value,label,selected)=>'<option value="'+esc(value)+'" '+(selected?'selected':'')+'>'+esc(label)+'</option>';
+ const command=(key,text,attr='')=>'<button type="button" data-declaration-command="'+key+'" '+attr+'>'+text+'</button>';
+ const types=Object.entries(declarationTypes).map(([kind,[label]])=>option(kind,label+' · @'+kind,kind===sheet.declarationKind)).join('');
+ const add='<div class="flex"><select aria-label="选择声明种类" id="program-declaration-type" data-declaration-field="type">'+types+'</select>'+command('add','添加声明')+'</div>';
+ if(!row)return add;
+ const choices=rows.map((item,i)=>option(i,(i+1)+' · '+declarationTypes[item.kind][0]+' · '+(item.id.trim()||'未命名'),i===idx)).join('');
+ const [label,,,help]=declarationTypes[row.kind];
+ const remove=sheet.removingDeclaration?command('cancel','保留')+command('remove','确认移除「'+esc(row.id||label)+'」','class="danger"'):command('ask','移除此项');
+ return add+'<label class="field"><span>编辑声明 · 共 '+rows.length+' 项</span><select id="program-declaration-index" data-declaration-field="index">'+choices+'</select></label>'+
+  '<label class="field"><span>'+label+'标识</span><input id="program-declaration-id" data-declaration-field="id" value="'+esc(row.id)+'"></label>'+
+  '<label class="field"><span>定义 · JSON 对象</span><textarea id="program-declaration-data" data-declaration-field="data" rows="6" spellcheck="false">'+esc(row.data)+'</textarea></label>'+
+  '<p class="hint">'+esc(help)+'</p><div class="flex">'+command('sample','填入示例',row.data.trim()||row.id.trim()?'hidden':'')+remove+'</div>';
+}
+function updateDeclarations(focus){
+ sheet.removingDeclaration=focus==='remove';
+ $('[data-declaration-controls]').innerHTML=declarationControls();
+ const target=$('#program-declaration-'+focus)??$('[data-declaration-command="'+focus+'"]');
+ target?.focus();
+}
+function editDeclaration(node){
+ const action=node.dataset.declarationCommand,field=node.dataset.declarationField;
+ if(!action&&!field)return;
+ if(sheet?.type!=='programEntry'||sheet.pending||sheet.confirm||sheet.fields?.kind!=='define')return;
+ const rows=sheet.fields.declarations,idx=sheet.declarationIndex??0,row=rows[idx];
+ if(field==='type'){sheet.declarationKind=node.value;return;}
+ if(field==='index'){sheet.declarationIndex=Number(node.value);updateDeclarations('index');return;}
+ if(action==='ask'||action==='cancel'){updateDeclarations(action==='ask'?'remove':'ask');return;}
+ let focus;
+ if(action==='add'){
+  const kind=sheet.declarationKind??'package';
+  if(kind==='package'&&rows.some(d=>d.kind===kind)){programError(Error('当前条目已有扩展包，请选择原声明编辑。'));return;}
+  sheet.declarationIndex=rows.push({kind,id:'',data:''})-1;focus='id';
+ }else if(action==='sample'&&!row.id.trim()&&!row.data.trim()){
+  const [,id,data]=declarationTypes[row.kind];
+  row.id=id;row.data=programJSON(data);focus='id';
+ }else if(action==='remove'&&sheet.removingDeclaration){
+  rows.splice(idx,1);sheet.declarationIndex=Math.max(0,Math.min(idx,rows.length-1));focus=rows.length?'index':'type';
+ }else if(field==='id'||field==='data'){
+  row[field]=node.value;
+  $('[data-declaration-command="sample"]').hidden=!!(row.data.trim()||row.id.trim());
+  if(field==='id')$('#program-declaration-index').options[idx].textContent=(idx+1)+' · '+declarationTypes[row.kind][0]+' · '+(row.id.trim()||'未命名');
+  if(sheet.removingDeclaration)focus=field;
+ }else return;
+ sheet.dirty=true;
+ $('[data-program-error]').textContent='';
+ if(focus)updateDeclarations(focus);
+ if(action)notifyHost();
+}
+function programDeclarations(rows){
+ return rows.map(({kind,id,data},index)=>{
+  const value=id.trim();
+  if(!value)throw Error('请填写第 '+(index+1)+' 项声明的标识。');
+  let parsed;
+  try{parsed=JSON.parse(data);}catch{}
+  if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw Error('请为第 '+(index+1)+' 项声明填写 JSON 对象。');
+  return {kind,id:value,data:parsed};
+ });
+}
+
 function programFieldsFor(row,source){
  const rule=row?.when,keys=Object.keys(rule??{});
  const simple=keys.length===3&&typeof rule.macro==='string'&&typeof rule.value==='string'&&Object.hasOwn(programOps,rule.compare);
@@ -126,6 +200,7 @@ function programFieldsFor(row,source){
  return {kind:row?.kind??'entry',id:row?.id??'',chance:row?.chance??100,chanceTags:row?.chanceTags,order:row?.order??0,pool:row?.pool??'',weight:row?.weight??1,
   whenKind,left:simple?rule.macro:'',op:simple?rule.compare:'eq',right:simple?rule.value:'',ref:rule?.conditionRef??'',
   condition:rule?programJSON(rule):'',body:row?.body??source,macros:programJSON(row?.macros??[]),rules:programJSON(row?.rules??[]),
+  declarations:(row?.declarations??[]).map(({kind,id,data})=>({kind,id,data:programJSON(data)})),
   binding:'stage',alias:'',record:''};
 }
 const programActive=editingSheet=>sheet===editingSheet&&draft===editingSheet.owner&&draft?.content===editingSheet.source&&hostVersion===editingSheet.version;
@@ -142,6 +217,7 @@ async function openProgramEntry(){
    return;
   }
   panel.fields=programFieldsFor(row,panel.source);
+  panel.parsed=!!row;
   panel.examples=!panel.source.trim();
   renderSheet();
   $('#program-id')?.focus();
@@ -208,8 +284,10 @@ function readProgramRow(f){
  const row={kind:f.kind,id:f.id.trim(),macros:programList(f.macros,'宏列表'),rules:programList(f.rules,'规则列表')};
  if(f.kind==='define'){
   if(f.body.trim()||f.whenKind!=='always')throw Error('定义条目不含正文与触发条件。请切回触发条目，先清空正文并取消条件。');
+  if(f.declarations.length)row.declarations=programDeclarations(f.declarations);
   return row;
  }
+ if(f.declarations.length)throw Error('请切回「只登记定义」处理扩展声明，改用途前需要先移除全部声明。');
  row.body=f.body;
  if(f.kind==='item'){row.pool=f.pool.trim();row.weight=number('weight','权重');}
  else{
@@ -233,6 +311,7 @@ async function applyProgramEntry(){
  const panel=sheet;
  if(!panel?.fields||panel.pending||hostBusy)return;
  try{
+  if(panel.parsed&&!panel.dirty){closeSheet();return;}
   const row=readProgramRow(panel.fields);
   panel.pending=true;
   const area=$('[data-program-panel]');if(area)area.inert=true;
@@ -288,10 +367,16 @@ sheetContent=function(){
    '<p class="hint">'+(f.chanceTags?'已从正文读出整段概率。修改上方概率会同步更新原有标签。':'也可保留 100，在正文填写 &lt;% if (chance(35)) { %&gt;整段正文&lt;% } %&gt;。两种写法只选一种。')+'</p>')+
   show('kind item',pair(input('pool','清单池名','maxlength="64"'),input('weight','抽取权重','type="number" min="1" max="1000000"'))+'<p class="hint">启用后只进入候选池。用同名池登记多项，各项按权重参与抽取。</p>')+
   show('kind entry item',when+area('body','正文模板',4)+'<p class="hint">读宏可写 {{年龄}} 或 &lt;%= macro("年龄") %&gt;。触发条目可用 &lt;%= pick("港口见闻") %&gt; 抽取本书的池项。</p>')+
+  show('kind define','<details open><summary>扩展声明</summary><div data-declaration-controls>'+declarationControls()+'</div></details>')+
   defs+'<p data-program-error class="error" role="alert" tabindex="-1"></p><div class="sheet-footer"><button type="button" onclick="closeSheet()">返回</button><button class="primary" type="button" data-program-submit onclick="applyProgramEntry()">写入正文草稿</button></div></div>';
 };
-document.addEventListener('input',e=>{if(e.target?.dataset?.programField)editProgramField(e.target);},true);
-document.addEventListener('change',e=>{if(e.target?.dataset?.programField)editProgramField(e.target);},true);
-document.addEventListener('click',e=>{if(e.target?.dataset?.programExample)exampleProgram(e.target.dataset.programExample);});
+for(const event of ['input','change'])document.addEventListener(event,e=>{
+ if(e.target?.dataset?.programField)editProgramField(e.target);
+ if(e.target?.dataset?.declarationField&&(event==='change')===(e.target.tagName==='SELECT'))editDeclaration(e.target);
+},true);
+document.addEventListener('click',e=>{
+ if(e.target?.dataset?.programExample)exampleProgram(e.target.dataset.programExample);
+ if(e.target?.dataset?.declarationCommand)editDeclaration(e.target);
+});
 
 render();

@@ -16,30 +16,59 @@ function entry(row){
  if(row?.states?.entry!=='known'||row.values?.entry==null)invalid();
  return row.values.entry;
 }
+// Only this short-lived state identity sees the added classifications. Its
+// tables remain the original Matrix tables, including when cloned or saved.
+const bookViews=new WeakMap();
+function storedTypes(rows){
+ const definition=rows[head];
+ return compileObjectTypes({types:definition?entry(definition):[],assignments:[]});
+}
+export function bookTypeView(state,types,assignments,identity){
+ const rows=state.tables?.[TYPE_TABLE]??{},parent=bookViews.get(state);
+ const stored=parent?.stored??storedTypes(rows),extra=new Map(parent?.extra);
+ const priorTypes=parent?.compiled??stored;
+ const compiled=compileObjectTypes({types:[...priorTypes.config.types,...types],assignments});
+ for(const a of compiled.config.assignments){
+  const target=identity(a.table,a.recordId);
+  if(!target)continue;
+  const {table,recordId}=target,id=assignmentId(table,recordId);
+  // A missing type in a damaged save cannot be revived by a same-named book entry.
+  const row=rows[id],saved=row?entry(row):null;
+  if(saved&&(saved.table!==table||saved.recordId!==recordId||!stored.describeTypes(saved.types)))invalid();
+  const prior=extra.get(id)??saved;
+  const direct=Object.freeze([...new Set([...(prior?.types??[]),...a.types])]);
+  extra.set(id,Object.freeze({table,recordId,types:direct}));
+ }
+ const view=Object.freeze({...state});
+ bookViews.set(view,{compiled,extra,stored});
+ return view;
+}
 export function typeRegistry(state){
  const rows=state?.tables?.[TYPE_TABLE]??{};
- const definition=rows[head],types=definition?entry(definition):[];
- const compiled=compileObjectTypes({types,assignments:[]});
+ const book=bookViews.get(state);
+ const stored=book?.stored??storedTypes(rows),compiled=book?.compiled??stored;
  // A single authorized snapshot may ask several questions about the
  // same object (including through aliases). Only read its binding once.
  const bindings=new Map();
  function binding(table,recordId){
   const key=JSON.stringify([table,recordId]);
   if(bindings.has(key))return bindings.get(key);
-  const row=rows[assignmentId(table,recordId)];
-  if(!row){bindings.set(key,null);return null;}
-  const a=entry(row);
-  if(a.table!==table||a.recordId!==recordId||!compiled.describeTypes(a.types))invalid();
+  const id=assignmentId(table,recordId),added=book?.extra.get(id),row=added?null:rows[id];
+  const a=added??(row?entry(row):null);
+  if(!a){bindings.set(key,null);return null;}
+  if(a.table!==table||a.recordId!==recordId||!added&&!stored.describeTypes(a.types))invalid();
   bindings.set(key,a);return a;
  }
  function* assignments(table){
   for(const [id,row] of Object.entries(rows)){
    if(id===head)continue;
-   const a=entry(row);
+   const added=book?.extra.get(id),a=added??entry(row);
    if(table!==undefined&&a.table!==table)continue;
-   if(id!==assignmentId(a.table,a.recordId)||!compiled.describeTypes(a.types))invalid();
+   if(id!==assignmentId(a.table,a.recordId)||!added&&!stored.describeTypes(a.types))invalid();
    yield a;
   }
+  if(book)for(const [id,a] of book.extra)
+   if(!Object.hasOwn(rows,id)&&(table===undefined||table===a.table))yield a;
  }
  function matches(table,recordId,requires){
   const a=binding(table,recordId);
@@ -62,7 +91,7 @@ export function typeRegistry(state){
  return {types:compiled.config.types,assignments,describe,matches,test,find};
 }
 export function typeOptions(state){
- const types=state?.tables?.[TYPE_TABLE]?.[head]?typeRegistry(state).types:[];
+ const types=bookViews.has(state)||state?.tables?.[TYPE_TABLE]?.[head]?typeRegistry(state).types:[];
  return {types:types.map(({id,label})=>({id,label})),capabilities:[...new Set(types.flatMap(t=>t.capabilities))]};
 }
 
