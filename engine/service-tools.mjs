@@ -5,9 +5,9 @@ import {own,stable,normalizeIdentityName,immutableValue} from './common.mjs'
 import {workContract,compileTerms,prepareCatalogParameters,createParameterRegistry} from './parameter-registry.mjs'
 import {effectiveIndex} from './record-effective.mjs'
 import {matchCondition,validateRule,conditionLimits} from './record-triggers.mjs'
-import {createDimensions} from './dimensions.mjs'
+import {bindDimensionFields,createDimensions,searchDimensions} from './dimensions.mjs'
 import {occurrences} from './text-search.mjs'
-import {workForms,serviceForm,registerServices} from './service-registry.mjs'
+import {serviceIndex,workForms,serviceForm,registerServices} from './service-registry.mjs'
 
 const {plain}=workContract
 const valid=ok=>workContract.check(ok,'SERVICE_INPUT')
@@ -53,6 +53,12 @@ export const serviceData=Object.freeze({exact,list,snapshot})
 // Kernels hold only a validated rule and numbered input slots. Neither
 // a definition nor its executable retains a world, a grant or a reading.
 const kernels=new WeakMap()
+function bindPlan(refs,kernel){
+ const plan=Object.freeze({refs:Object.freeze([...refs]),...(kernel.score?{tool:'score'}:{}),
+  evaluate:values=>kernel.start()(kernel.read(values))})
+ kernels.set(plan,kernel)
+ return plan
+}
 function prepare(cache,shape,build){
  return cache?cache.get(JSON.stringify(shape),build):build()
 }
@@ -61,11 +67,15 @@ function prepare(cache,shape,build){
 // drops all graphs and results together, including explicitly absent values.
 export function createServiceScope(capacity=4096){
  const plans=createPlanCache(),results=createPlanCache(Math.max(1,capacity))
- let graphs=new WeakMap(),built=0,uncached=0
+ // A compiled slot and a tool request can come from separate registries.
+ // Only the normalized metric definition and its numeric inputs may join.
+ const metrics=createPlanCache()
+ let graphs=new WeakMap(),built=0,uncached=0,scores=0,scoreHits=0
  function evaluate(plan,values){
   const kernel=kernels.get(plan)
   valid(!!kernel)
-  const {start,read}=kernel
+  const {read,score}=kernel
+  const start=score&&capacity?metrics.get(score,()=>kernel.start):kernel.start
   let graph=graphs.get(start)
   if(!graph){
    graph={id:++built,apply:start()}
@@ -75,15 +85,22 @@ export function createServiceScope(capacity=4096){
   const key=capacity&&JSON.stringify([...frame.values()])
   if(!capacity||key.length>4096){
    uncached++
+   if(score)scores++
    return graph.apply(frame)
   }
-  return results.get(graph.id+'|'+key,()=>graph.apply(frame))
+  let hit=true
+  const result=results.get(graph.id+'|'+key,()=>{
+   hit=false
+   return graph.apply(frame)
+  })
+  if(score){if(hit)scoreHits++;else scores++}
+  return result
  }
- function clear(){plans.clear();results.clear();graphs=new WeakMap()}
+ function clear(){plans.clear();results.clear();metrics.clear();graphs=new WeakMap()}
  function report(){
   const {built:computed,hits}=results.report()
   const compiled=plans.report()
-  return {plans:compiled.built,planHits:compiled.hits,graphs:built,evaluated:computed+uncached,evaluationHits:hits}
+  return {plans:compiled.built,planHits:compiled.hits,graphs:built,evaluated:computed+uncached,evaluationHits:hits,scores,scoreHits}
  }
  return Object.freeze({plans,evaluate,clear,report})
 }
@@ -115,9 +132,7 @@ function operands(){
    if(Number.isFinite(base))frame.set('literal',base)
    return frame
   }
-  const plan=Object.freeze({refs:Object.freeze([...refs.keys()]),evaluate:values=>start()(read(values))})
-  kernels.set(plan,{start,read})
-  return plan
+  return bindPlan(refs.keys(),{start,read})
  }
  return {ref,leaf,macros,bind}
 }
@@ -179,25 +194,95 @@ function match(input,signal,scope){
 
 // Only supplied projections are eligible. Search uses the same numeric
 // engine and precedence as a single score, including unknown versus zero.
-function metric(input,scope){
+function metric(input,cache){
  const vector=own(input,'profile')
  valid(vector!==own(input,'comparison'))
- return prepare(scope?.plans,['metric',input.dimensions,vector,vector?input.profile:input.comparison],()=>{
+ const signature=JSON.stringify(['metric',input.dimensions,vector,vector?input.profile:input.comparison])
+ function build(){
   const space=createDimensions(input.dimensions)
-  return vector?space.compile(input.profile):space.compare(input.comparison)
- })
+  const plan=vector?space.compile(input.profile):space.compare(input.comparison)
+  const kernel={score:signature,start:()=>pair=>plan.score(...pair),
+   read:({current,reference})=>[current,reference]}
+  kernels.set(plan,kernel)
+  return {plan,resolve:space.resolve,kernel}
+ }
+ return cache?cache.get(signature,build):build()
 }
+// A service declaration uses the existing score form, with parameter names
+// in place of numeric values. Never treat axis names or profile data as
+// parameter references, even when an axis happens to be called "field".
+export function mapScoreBindings(input,ref){
+ const spec=serviceIndex(standard).input('score',input)
+ function vector(fields){
+  valid(plain(fields))
+  return Object.fromEntries(Object.entries(fields).map(([id,key])=>[id,ref(key)]))
+ }
+ function point(row){
+  exact(row,['at','values'])
+  return {at:ref(row.at),values:vector(row.values)}
+ }
+ if(spec.comparison?.mode==='trend'){
+  list(spec.reference,1024)
+  valid(spec.reference.length>=2)
+  spec.current=point(spec.current)
+  spec.reference=spec.reference.map(point)
+ }else{
+  spec.current=vector(spec.current)
+  if(own(spec,'reference'))spec.reference=vector(spec.reference)
+ }
+ return spec
+}
+
+export function compileServiceScore(input,cache){
+ const spec=serviceIndex(standard).input('score',snapshot(input))
+ const {plan,resolve,kernel}=metric(spec,cache)
+ valid(!!plan.mode===own(spec,'reference'))
+ const refs=new Set()
+ function ref(key){
+  valid(workContract.reference(key)&&key.trim()===key)
+  refs.add(key)
+  return key
+ }
+ function read(values,key){
+  const value=Object.getOwnPropertyDescriptor(values,key)?.value
+  return Number.isFinite(value)?value:undefined
+ }
+ function vector(fields){
+  const bindings=bindDimensionFields(plan.ids,fields,resolve,ref,valid)
+  const keys=[...bindings.keys()].sort()
+  return values=>Object.fromEntries(keys.map(id=>[id,read(values,bindings.get(id))]))
+ }
+ function point(row){
+  exact(row,['at','values'])
+  const time=ref(row.at),project=vector(row.values)
+  return values=>({at:read(values,time),values:project(values)})
+ }
+ const trend=plan.mode==='trend'
+ const current=trend?point(spec.current):vector(spec.current)
+ let reference
+ if(trend){
+  list(spec.reference,1024)
+  valid(spec.reference.length>=2)
+  const history=spec.reference.map(point)
+  reference=values=>history.map(read=>read(values))
+ }else if(plan.mode)reference=vector(spec.reference)
+ return bindPlan(refs,{...kernel,read(values){
+  valid(plain(values))
+  return [current(values),reference?.(values)]
+ }})
+}
+
 function score(input,signal,scope){
- const plan=metric(input,scope)
+ const {plan}=metric(input,scope?.plans)
  valid(!!plan.mode||!own(input,'reference'))
- return plan.score(input.current,input.reference)
+ return scope?scope.evaluate(plan,input):plan.score(input.current,input.reference)
 }
 function indexRow(index,key,row){
  const first=oncePerKey(index,key,()=>row)
  valid(first===row||stable(first)===stable(row))
 }
 function search(input,signal,scope){
- const plan=metric(input,scope),byKey=new Map()
+ const {plan}=metric(input,scope?.plans),byKey=new Map()
  const {candidates}=input
  list(candidates,4096)
  for(const row of candidates){
@@ -206,7 +291,8 @@ function search(input,signal,scope){
  }
  const options={allow:key=>byKey.has(key),read:key=>byKey.get(key)}
  for(const k of ['min','max','order','topK'])if(own(input,k))options[k]=input[k]
- return plan.search([...byKey.keys()],options)
+ const evaluate=scope?(current,reference)=>scope.evaluate(plan,{current,reference}):plan.score
+ return searchDimensions(plan,[...byKey.keys()],options,evaluate)
 }
 function locate(input){
  valid(typeof input.text==='string'&&typeof input.needle==='string')

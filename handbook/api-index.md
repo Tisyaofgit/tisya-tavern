@@ -4,7 +4,7 @@
 
 先按名称检索已有实现，再查所属模块的用例和调用边界。箭头指向声明名与来源。`()` 表示能静态识别的函数，`class` 表示类，其他名称保留为绑定。返回对象上的方法和动态注册项须沿工厂入口查看。
 
-索引覆盖 702 份已跟踪应用源码，其中 695 份提供具名或默认导出。共 3146 个导出入口，含 2546 个可识别的函数入口。转导出会占用一个入口。生成文件、第三方脚本、预览、工具和测试不列入。
+索引覆盖 702 份已跟踪应用源码，其中 695 份提供具名或默认导出。共 3150 个导出入口，含 2550 个可识别的函数入口。转导出会占用一个入口。生成文件、第三方脚本、预览、工具和测试不列入。
 
 ```sh
 node tools/architecture/api-index.mjs --name createServiceEngine
@@ -30,7 +30,7 @@ node tools/architecture/api-index.mjs --write
 - [engine/service-batch.mjs](../engine/service-batch.mjs)　`appendIndex()`、`createBatchReader()`、`createBatchWindow()`、`createJobShare()`、`createPlanCache()`、`createSerialQueue()`、`createServiceQueue()`、`createToolFlights()`、`oncePerKey()`、`pickFields()`
 - [engine/service-registry.mjs](../engine/service-registry.mjs)　`normalizeFields()`、`normalizeLogic()`、`normalizeOperations()`、`orderFields`、`registerServices()`、`serviceFields`、`serviceForm()`、`serviceIndex()`、`serviceProvider()`、`slotOptions`、`workForms`
 - [engine/service-modules.mjs](../engine/service-modules.mjs)　`compileServiceModules()`
-- [engine/service-tools.mjs](../engine/service-tools.mjs)　`compileServiceCalculation()`、`compileServiceMatch()`、`computeServiceTool()`、`createServiceScope()`、`createServiceTools()`、`serviceData`
+- [engine/service-tools.mjs](../engine/service-tools.mjs)　`compileServiceCalculation()`、`compileServiceMatch()`、`compileServiceScore()`、`computeServiceTool()`、`createServiceScope()`、`createServiceTools()`、`mapScoreBindings()`、`serviceData`
 - [engine/service-engine.mjs](../engine/service-engine.mjs)　`canonicalUses()`、`createServiceEngine()`
 - [engine/evolution.mjs](../engine/evolution.mjs)　`compileEvolution()`、`compileEvolutionSlots()`、`evolutionDeclarations()`、`evolutionForms`、`normalizeEvolutionSlot()`
 - [engine/workspace-program.mjs](../engine/workspace-program.mjs)　`bindDurationWorkspace()`、`createWorkspaceProgram()` ← `createServiceEngine` BASE [engine/service-engine.mjs](../engine/service-engine.mjs)
@@ -329,7 +329,7 @@ node tools/architecture/api-index.mjs --write
 - [engine/workshop-service.mjs](../engine/workshop-service.mjs)　`NATIVE_OWNER`、`WORKSHOP_CONTRIBUTOR`、`WORKSHOP_OWNER`、`createWorkshopPackageService()`、`legacyPreferencePack()`、`legacyTagPack()` ← `legacyTagPack` TAG [engine/tag-system.mjs](../engine/tag-system.mjs)、`migrateLegacyPreferenceConfiguration()`、`migratePreferenceChoices()`、`workshopImpact()`、`workshopPackageRows()`、`workshopProjectionChanges()`
 - [engine/tag-catalog.mjs](../engine/tag-catalog.mjs)　`TAG_TABLE_FIELDS`、`extendTagCatalog()`
 - [engine/tag-pack-ui.mjs](../engine/tag-pack-ui.mjs)　`mountTagPackEditor()`
-- [engine/dimensions.mjs](../engine/dimensions.mjs)　`createDimensions()`
+- [engine/dimensions.mjs](../engine/dimensions.mjs)　`bindDimensionFields()`、`createDimensions()`、`searchDimensions()`
 - [engine/tag-vocabulary.mjs](../engine/tag-vocabulary.mjs)　`entriesOf()`、`publicTagDefinition()`、`record()`、`resolveReadings()`、`tagVocabulary()`、`text()`
 - [engine/tag-space.mjs](../engine/tag-space.mjs)　`builtinCatalog`、`builtinSpace`、`checkTagTerms()`、`createTagSpace()`、`publicTagDefinition()` ← `publicTagDefinition` TAG [engine/tag-vocabulary.mjs](../engine/tag-vocabulary.mjs)、`resolveReadings()` ← `resolveReadings` TAG [engine/tag-vocabulary.mjs](../engine/tag-vocabulary.mjs)、`tagForOwner()`
 - [engine/tag-motion.mjs](../engine/tag-motion.mjs)　`graphLayout()`、`graphMotion()`

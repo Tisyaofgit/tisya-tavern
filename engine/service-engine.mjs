@@ -273,8 +273,16 @@ export function createServiceEngine({parameters,tasks,open,limit=4,signal,diagno
        },null,scope)
        return service.bind(t.owner).call(key,data)
       }
+      let checkedTool
       function evaluate(plan,frame){
        check(live&&running&&!jobSignal.aborted,'WORK_CANCELLED')
+       // Synchronous plans never leave this task's uninterrupted step.
+       // Direct engine users still owe a grant before a shared lookup.
+       if(plan.tool&&checkedTool!==plan.tool){
+        check(t.uses.includes(plan.tool)&&permit(t.owner,plan.tool,'tool')===true,'WORK_ACCESS')
+        checkedTool=plan.tool
+        queueMicrotask(()=>{checkedTool=undefined})
+       }
        return scope.evaluate(plan,frame)
       }
       const context=Object.freeze({input,values,upstream,signal:jobSignal,call,evaluate})

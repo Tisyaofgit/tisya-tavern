@@ -5,7 +5,7 @@ import {digest,fail,own} from './common.mjs'
 import {workContract} from './parameter-registry.mjs'
 import {serviceForm,orderFields,slotOptions,normalizeFields,normalizeOperations,workForms} from './service-registry.mjs'
 import {oncePerKey,createPlanCache,appendIndex} from './service-batch.mjs'
-import {compileServiceCalculation,compileServiceMatch,serviceData} from './service-tools.mjs'
+import {compileServiceCalculation,compileServiceMatch,compileServiceScore,mapScoreBindings,serviceData} from './service-tools.mjs'
 
 const {name,list}=workContract
 const {exact}=serviceData
@@ -67,9 +67,26 @@ function compileSlot(spec,roles,plans,parameter){
  }
  const clock=own(spec,'clock')?interval(spec.clock,parameter):null
  if(!clock)check(isEvent(event))
- const reads=new Set(),writes=new Set()
+ const reads=new Set(),writes=new Set(),scores=new Map(),used=new Set()
+ if(own(spec,'scores')){
+  check(workContract.plain(spec.scores))
+  const names=Object.keys(spec.scores)
+  check(names.length>0&&names.length<=64&&names.every(name))
+  for(const key of names){
+   const plan=compileServiceScore(spec.scores[key],plans)
+   for(const ref of plan.refs){
+    check(parameter(ref)&&!own(spec.scores,ref))
+    reads.add(ref)
+   }
+   scores.set(key,plan)
+  }
+ }
+ function requireInput(key){
+  if(scores.has(key))used.add(key)
+  else{check(parameter(key));reads.add(key)}
+ }
  function output(key,kind){
-  check(parameter(key)&&!writes.has(key))
+  check(parameter(key)&&!scores.has(key)&&!writes.has(key))
   // A shared clock is read-only. Each interval has its own checkpoint.
   check(!roles.has(key)||kind!=='cursor'&&roles.get(key)===kind)
   roles.set(key,kind)
@@ -78,31 +95,39 @@ function compileSlot(spec,roles,plans,parameter){
  }
  output(field,'value')
  if(clock){
-  check(!roles.has(clock.at)||roles.get(clock.at)==='clock')
+  check(!scores.has(clock.at)&&(!roles.has(clock.at)||roles.get(clock.at)==='clock'))
   roles.set(clock.at,'clock')
   reads.add(clock.at)
   output(clock.cursor,'cursor')
  }
  function bind(compile,definition){
   const plan=compile(definition,plans)
-  for(const key of plan.refs){check(parameter(key));reads.add(key)}
+  for(const key of plan.refs)requireInput(key)
   return (values,evaluate)=>evaluate?evaluate(plan,values):plan.evaluate(values)
  }
- const apply=bind(compileServiceCalculation,{base:field,steps})
  const gate=own(spec,'when')?bind(compileServiceMatch,spec.when):null
+ const beforeGate=[...used]
+ const apply=bind(compileServiceCalculation,{base:field,steps})
  function bound(value){
   if(finite(value))return ()=>value
   if(own(value,'macro')){
    validate(value,forms.bound)
-   check(parameter(value.macro))
    const key=value.macro
-   reads.add(key)
+   requireInput(key)
    return frame=>frame[key]
   }
   return bind(compileServiceCalculation,value)
  }
  const minimum=bound(own(spec,'min')?spec.min:-Number.MAX_SAFE_INTEGER)
  const maximum=bound(own(spec,'max')?spec.max:Number.MAX_SAFE_INTEGER)
+ check(used.size===scores.size)
+ const afterGate=[...used].slice(beforeGate.length)
+ function measure(keys,frame,evaluate){
+  for(const key of keys){
+   const plan=scores.get(key)
+   frame[key]=evaluate?evaluate(plan,frame):plan.evaluate(frame)
+  }
+ }
  if(finite(spec.min)&&finite(spec.max))check(spec.min<=spec.max)
  serviceData.list(thresholds,128)
  if(own(spec,'level')){
@@ -128,9 +153,13 @@ function compileSlot(spec,roles,plans,parameter){
   }
   for(let i=0;i<count;i++){
    if(clock)frame[clock.at]=frame[clock.cursor]+clock.every
+   // Re-evaluate against the pre-step snapshot, including the current
+   // boundary during catch-up. Local scores are never persistent fields.
+   if(beforeGate.length)measure(beforeGate,frame,evaluate)
    const eligible=gate?gate(frame,evaluate):true
    if(typeof eligible!=='boolean')fail('EVOLUTION_VALUE','演化条件尚无可用依据。')
    if(eligible){
+    if(afterGate.length)measure(afterGate,frame,evaluate)
     // Every input sees the same pre-step state. Only the local next step
     // can observe the result. Siblings cannot see a half-completed slot.
     const low=number(minimum(frame,evaluate)),high=number(maximum(frame,evaluate))
@@ -161,12 +190,17 @@ function compileSlot(spec,roles,plans,parameter){
   return {changes,records,output:{steps:count,applied:totals.EVOLUTION_APPLIED}}
  }
  return Object.freeze({id,owner,...timing,needs:Object.freeze([...needs]),
+  ...(scores.size?{uses:Object.freeze(['score'])}:{}),
   reads:Object.freeze([...reads]),writes:Object.freeze([...writes]),when,run})
 }
 
 export function normalizeEvolutionSlot(spec){
  const row=normalizeOperations(normalizeFields(forms.slot,spec))
  if(own(row,'clock'))row.clock=normalizeFields(forms.clock,row.clock)
+ if(own(row,'scores')){
+  check(workContract.plain(row.scores))
+  row.scores=Object.fromEntries(Object.entries(row.scores).map(([key,score])=>[key,mapScoreBindings(score,k=>k)]))
+ }
  if(Array.isArray(row.thresholds))row.thresholds=row.thresholds.map(item=>normalizeFields(forms.threshold,item))
  for(const key of ['min','max'])if(workContract.plain(row[key])){
   const bound=normalizeFields({fields:['macro',...workForms.formula.fields],required:[]},row[key])
@@ -205,14 +239,15 @@ export function compileEvolutionSlots(slots,parameter=name){
   }
   // Select before opening the database. Only the normal work graph may
   // admit dependencies. Its clock gates still check the actual cursor.
-  function route(trigger){
+  function route(trigger,clockReferences){
    const source=normalizeFields(workForms.trigger,serviceData.snapshot(trigger))
    const names=own(source,'clocks')?source.clocks:[]
    serviceData.list(names,256)
    workContract.check((names.length||own(source,'event'))&&names.every(parameter)&&
     (!own(source,'event')||isEvent(source.event)),'WORK_REQUEST')
    const selected=new Set(events.get(source.event))
-   for(const name of new Set(names))for(const id of clocks.get(name)??[])selected.add(id)
+   const unique=new Set(names)
+   for(const name of clockReferences?clockReferences(unique):unique)for(const id of clocks.get(name)??[])selected.add(id)
    return {event:source.event,targets:[...selected]}
   }
   return Object.freeze({tasks:Object.freeze(tasks),signature:digest([...seen.values()]),route})

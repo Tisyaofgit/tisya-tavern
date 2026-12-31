@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createWorkspaceQueries} from '../engine/workspace-queries.mjs'
-import {createServiceTools,compileServiceCalculation,compileServiceMatch,serviceData} from '../engine/service-tools.mjs'
+import {createServiceTools,compileServiceCalculation,compileServiceMatch,compileServiceScore,serviceData} from '../engine/service-tools.mjs'
 
 function service(permit=()=>true){
  const pipeline=createWorkspaceQueries({tools:createServiceTools(),current:()=>true,permit,
@@ -180,4 +180,47 @@ test('advancing a wave keeps only bounded, pure results and always checks curren
  assert.equal(await call(2),2)
  assert.equal(queue.report().started,4)
  queue.close()
+})
+
+test('a bound metric uses the same reference, aliases and chronological inputs as the public score tool',async()=>{
+ const {left,pipeline}=service()
+ const current={level:30},reference={level:20}
+ for(const mode of ['difference','similarity','offset']){
+  const comparison={mode,weights:{水深:1}}
+  const plan=compileServiceScore({dimensions:dims,comparison,current:{水位:'now'},reference:{level:'start'}})
+  assert.deepEqual(plan.refs,['now','start'])
+  assert.equal(plan.evaluate({now:30,start:20}),await left.call('score',{dimensions:dims,comparison,current,reference}))
+  assert.equal(plan.evaluate({now:30}),null)
+ }
+ const at=(at,level)=>({at,values:{level}})
+ const spec={dimensions:dims,comparison:{mode:'trend',weights:{level:1}}}
+ const plan=compileServiceScore({...spec,current:at('t2','c'),reference:[at('t0','a'),at('t1','b')]})
+ const values={t0:0,t1:2,t2:4,a:10,b:20,c:30}
+ const answer=await left.call('score',{...spec,current:at(4,30),reference:[at(0,10),at(2,20)]})
+ assert.equal(answer,5)
+ assert.equal(plan.evaluate(values),answer)
+ assert.equal(plan.evaluate({...values,t2:2}),null)
+ assert.equal(plan.evaluate({...values,get a(){assert.fail('getter')}}),null)
+ assert.throws(()=>compileServiceScore({...spec,current:at('t2','c'),reference:[at('t0','a')]}))
+ assert.throws(()=>compileServiceScore({...metric,current:{get level(){assert.fail('getter')}}}),{code:'SERVICE_INPUT'})
+ pipeline.close()
+})
+
+test('search keeps separate ranked identities but shares a numeric projection with a direct score',async()=>{
+ const {left,right,pipeline}=service()
+ const candidates=Array.from({length:1024},(_,i)=>({key:'k'+i,current:{level:80}}))
+ assert.equal(await right.call('score',{...metric,current:{level:80}}),100)
+ const equal=await left.call('search',{...metric,candidates})
+ assert.deepEqual(equal,candidates.map(({key})=>({key,score:100})))
+ assert.deepEqual([pipeline.report().scores,pipeline.report().scoreHits],[1,1024])
+ candidates[1].current.level=60
+ candidates[2].current={}
+ const next=await left.call('search',{...metric,candidates,order:'asc',min:0})
+ assert.equal(next.length,1023)
+ assert.deepEqual(next[0],{key:'k1',score:50})
+ assert.equal(pipeline.report().scores,3)
+ pipeline.reset()
+ await left.call('score',{...metric,current:{level:80}})
+ assert.equal(pipeline.report().scores,4)
+ pipeline.close()
 })

@@ -4,7 +4,7 @@ import {digest,own} from './common.mjs'
 import {pickFields as select} from './service-batch.mjs'
 import {workContract} from './parameter-registry.mjs'
 import {normalizeFields,workForms} from './service-registry.mjs'
-import {serviceData} from './service-tools.mjs'
+import {mapScoreBindings,serviceData} from './service-tools.mjs'
 import {normalizeEvolutionSlot} from './evolution.mjs'
 
 const {check,name,list,plain}=workContract
@@ -48,21 +48,28 @@ function parameterFor(params,item,alias){
 const outputs=new Set(['field','cursor','level','active','acquired'])
 const inputs=new Set(['macro','valueMacro','base','at'])
 function mapEvolutionBindings(slot,ref){
+ const {scores,...fields}=slot
  function map(value){
   if(Array.isArray(value))return Object.freeze(value.map(map))
   if(!plain(value))return value
   const pairs=Object.entries(value).map(([key,v])=>{
    const reference=outputs.has(key)||inputs.has(key)&&typeof v==='string'
-   return [key,reference?ref(v,key):map(v)]
+   const local=reference&&scores&&own(scores,v)&&['macro','valueMacro','base'].includes(key)
+   return [key,reference&&!local?ref(v,key):map(v)]
   })
   return Object.freeze(Object.fromEntries(pairs))
  }
- return map(slot)
+ const bound=map(fields)
+ if(!scores)return bound
+ const readings=Object.entries(scores).map(([key,score])=>[key,mapScoreBindings(score,k=>ref(k,'macro'))])
+ return serviceData.snapshot({...bound,scores:Object.fromEntries(readings)})
 }
 
 function bindSlot(slot,{params,targets},item,cursors){
+ for(const key of Object.keys(slot.scores??{}))check(!own(params,key),'WORK_DUPLICATE_BINDING')
  return mapEvolutionBindings(slot,(alias,role)=>{
   const field=parameterFor(params,item,alias)
+  check(!slot.scores||!own(slot.scores,field),'WORK_DUPLICATE_BINDING')
   if(outputs.has(role)){
    check(!targets.has(field),'WORK_DUPLICATE_BINDING')
    targets.add(field)

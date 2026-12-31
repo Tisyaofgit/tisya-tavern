@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {IDBFactory} from 'fake-indexeddb';
+import fogBook from '../examples/fog.worldbook.json' with {type:'json'};
 import catalog from '../engine/catalog.json' with {type:'json'};
 import {createConditionService} from '../tables/condition-service.js';
 import {createWorldbookConditionGate} from '../worldbook-conditions.js';
@@ -3600,4 +3601,68 @@ test('one model on two objects isolates rows, refreshes a condition and drops hi
   await assert.rejects(late,{code:'BOOK_STALE'});
   assert.deepEqual(await cold.bookTables.readObjects(ask('灯台_名称','浮标_强度')),[null,null]);
  }finally{f.ctx.chatMetadata=metadata;}
+});
+
+test('one service event moves independently bound object axes, receipts survive reopen, previews and the wire agree',async t=>{
+ const {transport,target,requests}=captureRequests(t),f=await fixture(transport);
+ const sample=fogBook;
+ f.ctx.loadWorldInfo=async()=>structuredClone(sample);
+ const {host}=f,book='雾中声光',walk='DLC_FOG_WALK',light='DLC_FOG_LIGHT';
+ await setBooks(host,[book]);
+ await host.bookTables.commit(portChange(await host.bookTables.open(),[
+  {tableId:walk,recordId:'guest',create:true,values:{name:'小满',berth:'西堤',sound:10,light:0,sound_delta:0,light_delta:0}},
+  {tableId:light,recordId:'east',create:true,values:{plate:'三号灯',berth:'东堤',sound:0,light:95,sound_delta:0,light_delta:-60,remaining_power:0}}
+ ]));
+ const axis={owner:'FOG',check:Number.isSafeInteger};
+ const open=h=>h.openServices({id:'signals',version:'1',permit:()=>true,current:()=>true,
+  parameters:{voice:axis,beam:axis,originalVoice:axis,originalBeam:axis},bindings:{
+   voice:{tableId:walk,recordId:'guest',field:'sound_delta'},beam:{tableId:light,recordId:'east',field:'light_delta'},
+   originalVoice:{tableId:walk,recordId:'guest',field:'sound'},originalBeam:{tableId:light,recordId:'east',field:'light'}
+  },
+  modules:[{id:'FOG',params:{delta:{walk:'voice',east:'beam'},origin:{walk:'originalVoice',east:'originalBeam'}},slots:[
+   {id:'brighten',each:['walk','east','walk'],field:'delta',event:'rise',
+    scores:{fit:{
+     dimensions:[{id:'base',label:'起点',min:0,max:100},{id:'shift',label:'累积',min:-100,max:100}],
+     profile:{base:{min:1},shift:{max:0}},current:{起点:'origin',累积:'delta'}
+    }},
+    when:{macro:'fit',compare:'gte',value:'1'},steps:[{op:'add',value:'20'}]}
+  ]}]
+ });
+ const ask=['来客_信号','信标_信号'].map(name=>({book,name}));
+ async function send(h,one,two){
+  assert.deepEqual(await h.bookTables.readObjects(ask),[one,two]);
+  await h.before('normal');
+  await h.entriesLoaded({globalLore:[],chatLore:[],personaLore:[],characterLore:[]});
+  const p=f.payload();await h.payloadReady(p);
+  const prior=requests.length;
+  await target.fetch('/api/backends/chat-completions/generate',{method:'POST',body:JSON.stringify(p)});
+  assert.equal(requests.length,prior+1);
+  const sent=requests.at(-1);
+  assert.deepEqual(sent.messages,h.contextPreview().messages);
+  const text=outbound(sent).map(m=>m.content).join('\n');
+  assert.deepEqual(text.split('\n').filter(line=>/小满|三号灯/.test(line)).sort(),['小满｜在西堤｜'+one,'三号灯｜在东堤｜'+two+'｜余量0'].sort());
+  assert.doesNotMatch(JSON.stringify(sent.messages),/DLC_FOG|@object|@model|light_delta|sound_delta|originalVoice|originalBeam/);
+  await h.event('GENERATION_STOPPED');
+ }
+ await send(host,'0–100｜声响10、亮光0','0–100｜声响0、亮光95→35');
+ const service=open(host),event={intentRef:'rise-1',trigger:{event:'rise'}};
+ const initial=(await host.readDatabase()).revision;
+ const result=await service.run(event);
+ assert.deepEqual([result.status,result.changed],['committed',2]);
+ assert.equal((await host.readDatabase()).revision,initial+1);
+ assert.equal((await service.run(event)).status,'replay');
+ service.close();
+ await send(host,'0–100｜声响10→30、亮光0','0–100｜声响0、亮光95→55');
+ const cold=f.create(),again=open(cold);
+ assert.equal((await again.run(event)).status,'replay');
+ await send(cold,'0–100｜声响10→30、亮光0','0–100｜声响0、亮光95→55');
+ // Only the light still has a nonpositive displacement. The score is
+ // local to this step, never a proposed column, projected macro or action.
+ assert.equal((await again.run({...event,intentRef:'rise-2'})).changed,1);
+ again.close();
+ await send(cold,'0–100｜声响10→30、亮光0','0–100｜声响0、亮光95→75');
+ const {steps,scores,applied}=safeDataInspection({dispatch:cold.dispatchReport()}).services;
+ assert.deepEqual([steps,scores,applied],[2,2,1]);
+ const data=(await cold.readDatabase()).state.tables;
+ for(const row of [data[walk].guest,data[light].east])assert.ok(!Object.hasOwn(row.values,'fit'));
 });

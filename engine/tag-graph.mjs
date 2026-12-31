@@ -2,6 +2,7 @@
 // the same snapshot. Faces describe co-presence, never a persistent trait.
 import {graphLayout,graphMotion} from './tag-motion.mjs';
 import {record,resolveReadings} from './tag-vocabulary.mjs';
+import {createPlanCache,oncePerKey} from './service-batch.mjs';
 
 const own=(o,k)=>Object.getOwnPropertyDescriptor(o,k)?.value;
 const shape=(o,keys)=>record(o)&&Reflect.ownKeys(o).every(k=>
@@ -20,10 +21,14 @@ const signed=n=>n>0?'+'+n:String(n);
 // A single trajectory and a whole graph use exactly the same coordinates.
 // An observed zero growth is distinct from an unreadable history.
 export function profileReader(input,resolve,clamp){
+ return readPoint(input,resolve,clamp);
+}
+function readPoint(input,resolve,clamp,trace){
  if(!record(input))return null;
  const base=own(input,'base'),growth=own(input,'growth'),offset=Object.hasOwn(input,'offset')?own(input,'offset'):{};
  if(!record(base)||!record(growth)||!record(offset))return null;
- const b=resolveReadings(base,resolve),g=resolveReadings(growth,resolve),o=resolveReadings(offset,resolve);
+ const b=trace?.base??resolveReadings(base,resolve),g=resolveReadings(growth,resolve),o=resolveReadings(offset,resolve);
+ if(trace)trace.base=b;
  const start=Object.create(null),current=Object.create(null),view=Object.create(null);
  for(const [key,x] of b){
   const d=g.get(key),s=o.has(key)?o.get(key):0;
@@ -33,7 +38,18 @@ export function profileReader(input,resolve,clamp){
   start[key]=x;current[key]=y;view[key]=z;
  }
  return profile=>{
-  const a=profile.score(start),b=profile.score(current),c=profile.score(view);
+  // Only a profile's own normalized dimensions can affect its score.
+  // Missing observations stay absent even when the baseline is shared.
+  const {ids}=profile;
+  const same=(left,right)=>ids?.length&&ids.every(id=>left[id]===right[id]);
+  const cache=trace&&ids?.length&&oncePerKey(trace.profiles??=new Map(),profile,()=>createPlanCache(32));
+  function evaluate(row){
+   if(!cache)return profile.score(row);
+   const key=ids.length===1?row[ids[0]]:JSON.stringify(ids.map(id=>row[id]));
+   return cache.get(key,()=>profile.score(row));
+  }
+  const a=evaluate(start),b=same(start,current)?a:evaluate(current);
+  const c=same(current,view)?b:same(start,view)?a:evaluate(view);
   return [a,b,c].every(Number.isFinite)?{base:tidy(a),current:tidy(b),shown:tidy(c)}:null;
  };
 }
@@ -96,8 +112,8 @@ export function compileTagGraph(spec,{resolveTag,label,profile,resolveDimension,
  const names=new Map(ids.map(k=>[k,label(k)]));
  const profiles=new Map(roots.map(k=>[k,profile(k)]));
  const dimensions=freeze([...new Set([...profiles.values()].flatMap(p=>p?.ids??[]))]);
- function score(input){
-  const read=profileReader(input,resolveDimension,clamp);
+ function scorePoint(input,trace){
+  const read=readPoint(input,resolveDimension,clamp,trace);
   if(!record(input))return null;
   const raw=new Map(),points=new Map(),objective=new Map(),links=[];
   for(const [k,rule] of profiles){
@@ -211,5 +227,6 @@ export function compileTagGraph(spec,{resolveTag,label,profile,resolveDimension,
   }
   return ['0–100｜'+keys.map(k=>clean(names.get(k))).join('、'),...rows].join('\n');
  }
- return freeze({id,label:title,owners:freeze([...owners]),ids,dimensions,derived:freeze([...derived]),score,render,renderFrame,...graphMotion(ids,names,score,render)});
+ return freeze({id,label:title,owners:freeze([...owners]),ids,dimensions,derived:freeze([...derived]),
+  score:input=>scorePoint(input),render,renderFrame,...graphMotion(ids,names,scorePoint,render)});
 }

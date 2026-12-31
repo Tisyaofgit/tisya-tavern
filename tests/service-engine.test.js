@@ -163,6 +163,45 @@ test('a timer cannot reuse its own cursor through alternate spellings',async()=>
  }),{code:'WORK_DUPLICATE_BINDING'})
 })
 
+test('clock labels, authorized synonyms and the formal key share one subscription and one receipt',async()=>{
+ const {host,storage,owner}=await fixture(plant)
+ const before=await storage.stat(owner)
+ let allowed=true,advances=0
+ const terms=compileTerms({current,mode:'object',permit:id=>id!=='tick'||allowed,entries:[
+  {id:'tick',label:'世界时点',aliases:['时刻','worldTick','同名时钟']},
+  {id:'last',label:'上次'}, {id:'level',label:'另一游标'},
+  {id:'energy',label:'能量'}, {id:'reserve',label:'储备'},
+  {id:'unused',label:'无订阅',aliases:['同名时钟']}
+ ]})
+ const keys=['tick','last','level','energy','reserve']
+ const group=host.openServices({...work,terms,
+  parameters:Object.fromEntries(keys.map(k=>[k,qty])),
+  bindings:Object.fromEntries(keys.map(k=>[k,cell(k,'POWER','grid')])),
+  tasks:[testTask('advance',{reads:['世界时点'],writes:['世界时点'],run:({values})=>{
+   advances++
+   return {changes:{世界时点:values.世界时点+2}}
+  }})],
+  evolution:{slots:[
+   {id:'east',owner:'WORLD',field:'能量',clock:{at:'世界时点',cursor:'上次'},needs:['advance'],steps:[{op:'add',value:'1'}]},
+   {id:'west',owner:'WORLD',field:'储备',clock:{at:'时刻',cursor:'另一游标'},needs:['advance'],steps:[{op:'add',value:'1'}]}
+  ]}})
+ const byClock=(...clocks)=>group.run({...req,trigger:{clocks}})
+ assert.equal((await byClock('无订阅','unknown')).status,'skipped')
+ await assert.rejects(byClock('时刻','同名时钟'),{code:'TERM_AMBIGUOUS'})
+ assert.equal(advances,0)
+ assert.equal((await byClock('ＷＯＲＬＤＴＩＣＫ')).status,'committed')
+ for(const key of ['tick','世界时点','时刻'])assert.equal((await byClock(key)).status,'replay')
+ assert.equal((await byClock('tick','时刻','worldTick','时刻')).status,'replay')
+ assert.equal((await group.run({...req,targets:['east','west']})).status,'replay')
+ assert.equal(advances,1)
+ const {tick,last,level,energy,reserve}=await read(host)
+ assert.deepEqual([tick,last,level,energy,reserve],[2,2,2,6,2])
+ allowed=false
+ await assert.rejects(byClock('tick'),{code:'TERM_UNAVAILABLE'})
+ assert.equal((await storage.stat(owner)).revision,before.revision+1)
+ group.close()
+})
+
 test('diagnostics expose only counters, including timeout and revocation with no save',async()=>{
  const {host,storage,owner}=await fixture()
  const before=await storage.stat(owner)
@@ -423,4 +462,40 @@ test('built-in readers share an in-flight calculation, followed by a separate ac
  assert.equal(inspection.queries.graphs,1)
  assert.equal(inspection.queries.evaluated,1)
  a.close();b.close()
+})
+
+test('per-item score bindings use one directory, one authorized evaluation and a versioned Matrix receipt',async()=>{
+ const {host,owner,storage,create}=await fixture()
+ const initial=await storage.stat(owner)
+ let allow=true
+ const config=(limit=10)=>({...work,permit:(_,k,mode)=>mode!=='tool'||k==='score'&&allow,
+  parameters:{east:qty,west:qty},bindings:{east:cell('left'),west:cell('right')},
+  modules:[{id:'WORLD',params:{amount:{a:'east',b:'west'}},slots:[{
+   标识:'apply',循环目标:['a','b','a'],事件:'advance',绑定字段:'amount',
+   向量读数:{privateFit:{
+    维度:[{id:'field',label:'私有量',min:0,max:20}],匹配目标:{field:{max:limit}},当前向量:{私有量:'amount'}
+   }},
+   条件:{参数引用:'privateFit',比较符:'gt',字面量:'0'},运算步骤:[{运算符:'add',字面量:'1'}]
+  }]}]})
+ const event={intentRef:'observation',trigger:{event:'advance'}}
+ const group=host.openServices(config())
+ allow=false
+ await assert.rejects(group.run(event),{code:'WORK_ACCESS'})
+ assert.equal((await storage.stat(owner)).revision,initial.revision)
+ allow=true
+ const first=await group.run(event)
+ assert.equal(first.changed,2)
+ const {scores,scoreHits}=inspect(host)
+ assert.deepEqual([scores,scoreHits],[1,1])
+ assert.doesNotMatch(JSON.stringify(inspect(host)),/privateFit|私有量|observation/)
+ allow=false
+ await assert.rejects(group.run(event),{code:'WORK_ACCESS'})
+ group.close()
+ allow=true
+ const next=create(),cold=next.openServices(config()),changed=next.openServices(config(11))
+ assert.equal((await cold.run(event)).status,'replay')
+ await assert.rejects(changed.run(event),{code:'OPERATION_CONFLICT'})
+ assert.equal(inspect(next).scores,0)
+ assert.equal((await storage.stat(owner)).revision,initial.revision+1)
+ cold.close();changed.close()
 })

@@ -14,7 +14,7 @@ export const serviceFields=immutableValue([
  ['base','基值','number | key',['基础值']],['steps','运算步骤','step[]'],['values','输入值','record'],
  ['op','运算符','enum'],['value','字面量','scalar'],['macro','参数引用','key'],['valueMacro','比较值引用','key'],
  ['compare','比较符','enum'],['when','条件','condition'],['all','全部成立','condition[]'],['any','任一成立','condition[]'],
- ['dimensions','维度','dimension[]'],['profile','匹配目标','profile'],['comparison','比较规则','comparison'],
+ ['dimensions','维度','dimension[]'],['scores','向量读数','record'],['profile','匹配目标','profile'],['comparison','比较规则','comparison'],
  ['current','当前向量','record'],['reference','参照向量','record'],['candidates','候选','candidate[]'],
  ['min','下限','number | bound',['最小值']],['max','上限','number | bound',['最大值']],['order','排序','order'],
  ['topK','返回条数','integer'],['text','原文','text'],['needle','检索词','text'],['entries','词条','term[]'],
@@ -38,7 +38,7 @@ export function serviceForm(id,label,required,optional=[]){
  return immutableValue({id,label,fields,required})
 }
 export const orderFields=Object.freeze(['priority','speed','match','order'])
-export const slotOptions=Object.freeze(['event','clock','needs','steps','when','min','max','level','thresholds',...orderFields])
+export const slotOptions=Object.freeze(['event','clock','needs','steps','scores','when','min','max','level','thresholds',...orderFields])
 const taskOptions=['needs','reads','writes','initial','gives','when','settles','required','uses',...orderFields]
 export const workForms=Object.freeze({
  parameter:serviceForm('work.parameter','公共参数',['id','label','type'],['aliases']),

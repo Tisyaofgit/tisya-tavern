@@ -224,3 +224,78 @@ test('256 independent clocks retain every cursor and effect while sharing 16 dis
  assert.equal(f.state.meter1,17)
  assert.deepEqual([reports[1].evaluated,reports[1].evaluationHits],[2,254])
 })
+
+const axis=[{id:'level',label:'读数',min:0,max:100}]
+test('bound score gates see each pre-step value, share by input and never become stored facts',async()=>{
+ const state={tick:16},reports=[],slots=Array.from({length:256},(_,i)=>{
+  const field='load'+i,cursor='last'+i
+  state[field]=state[cursor]=0
+  return {id:field,field,owner:'WORLD',clock:{at:'tick',cursor},
+   scores:{fit:{dimensions:axis,profile:{读数:{max:9}},current:{level:field}}},
+   when:{macro:'fit',compare:'gt',value:'0'},steps:[{op:'add',value:'1'}]}
+ })
+ const f=fixture(slots,state,{diagnose:r=>reports.push(r)})
+ await f.run({intentRef:'first'})
+ const [r]=reports
+ assert.deepEqual([r.scores,r.scoreHits,r.fields,f.commits.length],[11,4085,512,1])
+ assert.deepEqual(f.requests[0],Object.keys(state).sort())
+ assert.ok(!Object.hasOwn(f.state,'fit'))
+ for(const {field,clock} of slots)assert.deepEqual([f.state[field],f.state[clock.cursor]],[10,16])
+ f.state.tick=17
+ f.state.load0=2
+ await f.run({intentRef:'changed'})
+ assert.deepEqual([reports[1].scores,reports[1].scoreHits,f.state.load0,f.state.load1],[2,254,3,10])
+})
+
+test('a projected difference can serve as a signed operand, a bound, and a gate in another wave',async()=>{
+ const ref={dimensions:axis,current:{level:'now'},reference:{读数:'then'},comparison:{mode:'offset',weights:{读数:1}}}
+ const scale={id:'scale',owner:'WORLD',field:'balance',event:'next',scores:{delta:ref},
+  steps:[{op:'add',macro:'delta'}],min:{base:'delta',steps:[{op:'subtract',value:'1'}]}}
+ const ship={id:'ship',needs:['scale'],owner:'WORLD',field:'other',event:'next',scores:{delta:ref},
+  when:{macro:'balance',compare:'gte',valueMacro:'delta'},max:{macro:'delta'}}
+ const reports=[]
+ const f=fixture([scale,ship],{balance:0,other:9,now:10,then:12},{diagnose:r=>reports.push(r)})
+ const request=intentRef=>f.run({intentRef,input:{event:'next'}})
+ await request('reverse')
+ assert.deepEqual([f.state.balance,f.state.other,reports[0].scores,reports[0].scoreHits],[-2,-2,1,1])
+ f.state.then=10
+ await request('flat')
+ assert.equal(f.state.balance,-1)
+ for(const value of [null,101,'missing']){
+  f.state.then=value
+  const before={...f.state}
+  await assert.rejects(request('unknown-'+value),{code:'EVOLUTION_VALUE'})
+  assert.deepEqual(f.state,before)
+ }
+ assert.equal(f.commits.length,2)
+})
+
+test('local scores reject cycles, unused definitions, incomplete bindings and output shadowing',()=>{
+ const metric={dimensions:axis,current:{level:'data'},profile:{level:{min:0}}}
+ const slot={id:'x',owner:'WORLD',field:'stock',event:'event',steps:[{op:'add',macro:'fit'}],scores:{fit:metric}}
+ const build=patch=>compileEvolution({slots:[{...slot,...patch}]})
+ assert.deepEqual([...build({}).tasks[0].reads].sort(),['data','stock'])
+ for(const patch of [{field:'fit'}, {scores:{}},{scores:null},{scores:{fit:metric,extra:metric}},
+  {thresholds:[{at:2,active:'fit'}]}, {scores:{fit:{...metric,current:{level:'fit'}}}},
+  {scores:{fit:{...metric,current:{}}}},{scores:{fit:{...metric,reference:{level:'data'}}}},
+  {scores:{fit:{...metric,current:{读数:'data',level:'data'}}}}])
+  assert.throws(()=>build(patch),{code:'EVOLUTION_DEFINITION'})
+})
+
+test('a rejected step never evaluates an unneeded score or borrows an undeclared permission',async()=>{
+ const plan=compileEvolution({slots:[{id:'x',owner:'WORLD',field:'stock',event:'pull',
+  scores:{result:{dimensions:axis,current:{level:'stock'},profile:{读数:{min:1}}}},
+  when:{macro:'stock',compare:'gt',value:'0'},steps:[{op:'add',macro:'result'}]}]})
+ const reports=[]
+ let stock=0,writes=0
+ const run=createWorkspaceProgram({tasks:plan.tasks,permit:()=>false,diagnose:r=>reports.push(r),
+  parameters:{stock:{owner:'WORLD',check:Number.isFinite}},
+  open(){return {values:{stock},commit(){writes++;return {}}}}
+ })
+ const draw=intentRef=>run({intentRef,input:{event:'pull'}})
+ await draw('idle')
+ assert.equal(reports[0].scores,0)
+ stock=1
+ await assert.rejects(draw('blocked'),{code:'WORK_ACCESS'})
+ assert.deepEqual([reports[1].scores,writes],[0,1])
+})

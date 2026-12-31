@@ -3,7 +3,7 @@
 import {fail,own,stable} from './common.mjs';
 import {singleSubject} from './record-subjects.mjs';
 import {createTagSpace,builtinSpace,builtinCatalog as builtin,checkTagTerms} from './tag-space.mjs';
-import {createDimensions} from './dimensions.mjs';
+import {bindDimensionFields,createDimensions} from './dimensions.mjs';
 
 const check=ok=>{if(!ok)fail('BOOK_DECLARATION','请核对维度、标签、标签图、坐标组、定位方式及引用的单值宏。');};
 const plain=o=>o&&Object.getPrototypeOf(o)===Object.prototype;
@@ -148,13 +148,7 @@ function reading(data,space,macros,measures){
  }});
  function vector(plan,fields){
   check(plain(fields));
-  const bindings=new Map();
-  for(const [key,macro] of Object.entries(fields)){
-   const id=space.dimensions.resolve(key);
-   check(plan.ids.includes(id)&&!bindings.has(id));
-   bindings.set(id,input(macro));
-  }
-  check(bindings.size===plan.ids.length);
+  const bindings=bindDimensionFields(plan.ids,fields,space.dimensions.resolve,input,check);
   return values=>Object.fromEntries([...bindings].map(([id,name])=>[id,values.get(name)]));
  }
  function ranked(key,max,read){

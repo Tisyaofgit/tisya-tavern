@@ -66,14 +66,16 @@ export function graphMotion(ids,names,score,render){
   if(!record(input))return null;
   const base=own(input,'base'),history=own(input,'history');
   if(!record(base)||!Array.isArray(history)||history.length<2||history.length>256)return null;
-  const frames=[];
+  // Keep one scoring scope per trace. Repeated values still occupy their
+  // own time points and count towards the path, including pauses and turns.
+  const frames=[],scope=Object.create(null);
   for(let i=0;i<history.length;i++){
    const point=own(history,i);
    if(!record(point)||!Object.keys(point).every(k=>k==='at'||k==='growth'))return null;
    const at=own(point,'at'),growth=own(point,'growth');
    if(!Number.isFinite(at)||i&&at<=frames.at(-1).at||!record(growth))return null;
    // Each row is a cumulative displacement from the same baseline.
-   const result=score({base,growth});
+   const result=score({base,growth},scope);
    if(!result)return null;
    frames.push(freeze({at,result}));
   }

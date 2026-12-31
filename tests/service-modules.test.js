@@ -299,3 +299,15 @@ test('32 callers over 2048 targets share one read, one pure computation and one 
  const {waves,merged,calls,computed,shared,fields:written}=stats
  assert.deepEqual([opens,writes,waves,merged,calls,computed,shared,written],[1,1,1,31,1024,1,1023,1024])
 })
+
+test('a score cannot shadow a parameter after resolving its per-item mapping',()=>{
+ const score={dimensions:[{id:'q',label:'q',min:0,max:100}],profile:{q:{min:0}},current:{q:'stock'}}
+ const slot={id:'earn',field:'stock',each:['a','b'],event:'move',scores:{fit:score},
+  when:{macro:'fit',compare:'gt',value:'0'},steps:[{op:'add',macro:'amount'}]}
+ const fields={stock:{a:'left',b:'right'},amount:{a:'first',b:'fit'}}
+ const setup=params=>compileServiceModules([{id:'SITE',params,slots:[slot]}],directory)
+ assert.throws(()=>setup(fields),{code:'WORK_DUPLICATE_BINDING'})
+ assert.throws(()=>setup({...fields,fit:'extra'}),{code:'WORK_DUPLICATE_BINDING'})
+ const {slots}=setup({...fields,amount:{a:'first',b:'second'}})
+ assert.deepEqual(compileEvolution({slots}).tasks[1].reads,['right','second'])
+})

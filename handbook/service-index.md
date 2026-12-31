@@ -29,7 +29,7 @@
 | <a name="form-work.parameter"></a>`work.parameter` | 公共参数 | [`id`](#field-id)＊、[`label`](#field-label)＊、[`type`](#field-type)＊、[`aliases`](#field-aliases) |
 | <a name="form-work.binding"></a>`work.binding` | 参数引用与归属 | [`ref`](#field-ref)＊、[`owner`](#field-owner)＊、[`readers`](#field-readers)、[`writers`](#field-writers) |
 | <a name="form-work.module"></a>`work.module` | 模块 | [`id`](#field-id)＊、[`params`](#field-params)、[`tools`](#field-tools)、[`tasks`](#field-tasks)、[`slots`](#field-slots) |
-| <a name="form-work.slot"></a>`work.slot` | 模块演化槽 | [`id`](#field-id)＊、[`field`](#field-field)＊、[`each`](#field-each)、[`event`](#field-event)、[`clock`](#field-clock)、[`needs`](#field-needs)、[`steps`](#field-steps)、[`when`](#field-when)、[`min`](#field-min)、[`max`](#field-max)、[`level`](#field-level)、[`thresholds`](#field-thresholds)、[`priority`](#field-priority)、[`speed`](#field-speed)、[`match`](#field-match)、[`order`](#field-order) |
+| <a name="form-work.slot"></a>`work.slot` | 模块演化槽 | [`id`](#field-id)＊、[`field`](#field-field)＊、[`each`](#field-each)、[`event`](#field-event)、[`clock`](#field-clock)、[`needs`](#field-needs)、[`steps`](#field-steps)、[`scores`](#field-scores)、[`when`](#field-when)、[`min`](#field-min)、[`max`](#field-max)、[`level`](#field-level)、[`thresholds`](#field-thresholds)、[`priority`](#field-priority)、[`speed`](#field-speed)、[`match`](#field-match)、[`order`](#field-order) |
 | <a name="form-work.iteration"></a>`work.iteration` | 模块任务 | [`id`](#field-id)＊、[`run`](#field-run)＊、[`each`](#field-each)、[`needs`](#field-needs)、[`reads`](#field-reads)、[`writes`](#field-writes)、[`initial`](#field-initial)、[`gives`](#field-gives)、[`when`](#field-when)、[`settles`](#field-settles)、[`required`](#field-required)、[`uses`](#field-uses)、[`priority`](#field-priority)、[`speed`](#field-speed)、[`match`](#field-match)、[`order`](#field-order) |
 | <a name="form-work.task"></a>`work.task` | 服务任务 | [`id`](#field-id)＊、[`owner`](#field-owner)＊、[`run`](#field-run)＊、[`needs`](#field-needs)、[`reads`](#field-reads)、[`writes`](#field-writes)、[`initial`](#field-initial)、[`gives`](#field-gives)、[`when`](#field-when)、[`settles`](#field-settles)、[`required`](#field-required)、[`uses`](#field-uses)、[`priority`](#field-priority)、[`speed`](#field-speed)、[`match`](#field-match)、[`order`](#field-order) |
 | <a name="form-work.request"></a>`work.request` | 执行申请 | [`intentRef`](#field-intentRef)＊、[`input`](#field-input)、[`targets`](#field-targets)、[`trigger`](#field-trigger) |
@@ -40,7 +40,7 @@
 | <a name="form-work.condition"></a>`work.condition` | 单项判断 | [`macro`](#field-macro)＊、[`compare`](#field-compare)＊、[`value`](#field-value)、[`valueMacro`](#field-valueMacro) |
 | <a name="form-work.candidate"></a>`work.candidate` | 向量候选 | [`key`](#field-key)＊、[`current`](#field-current)＊、[`reference`](#field-reference) |
 | <a name="form-evolution.root"></a>`evolution.root` | 演化规则 | [`slots`](#field-slots)＊ |
-| <a name="form-evolution.slot"></a>`evolution.slot` | 演化槽 | [`id`](#field-id)＊、[`owner`](#field-owner)＊、[`field`](#field-field)＊、[`event`](#field-event)、[`clock`](#field-clock)、[`needs`](#field-needs)、[`steps`](#field-steps)、[`when`](#field-when)、[`min`](#field-min)、[`max`](#field-max)、[`level`](#field-level)、[`thresholds`](#field-thresholds)、[`priority`](#field-priority)、[`speed`](#field-speed)、[`match`](#field-match)、[`order`](#field-order) |
+| <a name="form-evolution.slot"></a>`evolution.slot` | 演化槽 | [`id`](#field-id)＊、[`owner`](#field-owner)＊、[`field`](#field-field)＊、[`event`](#field-event)、[`clock`](#field-clock)、[`needs`](#field-needs)、[`steps`](#field-steps)、[`scores`](#field-scores)、[`when`](#field-when)、[`min`](#field-min)、[`max`](#field-max)、[`level`](#field-level)、[`thresholds`](#field-thresholds)、[`priority`](#field-priority)、[`speed`](#field-speed)、[`match`](#field-match)、[`order`](#field-order) |
 | <a name="form-evolution.clock"></a>`evolution.clock` | 演化时钟 | [`at`](#field-at)＊、[`cursor`](#field-cursor)＊、[`every`](#field-every)、[`limit`](#field-limit) |
 | <a name="form-evolution.threshold"></a>`evolution.threshold` | 演化阈值 | [`at`](#field-at)＊、[`active`](#field-active)、[`acquired`](#field-acquired) |
 | <a name="form-evolution.bound"></a>`evolution.bound` | 上下限参数引用 | [`macro`](#field-macro)＊ |
@@ -54,7 +54,7 @@
 
 ## 参数原子
 
-共 74 个服务参数键。类型列用于选取输入控件，字面量、引用和公式沿用各自的类型检查。
+共 75 个服务参数键。类型列用于选取输入控件，字面量、引用和公式沿用各自的类型检查。
 
 | 正式键 | 显示名与别名 | 类型 | 被哪些表单使用 |
 | --- | --- | --- | --- |
@@ -84,6 +84,7 @@
 | <a name="field-all"></a>`all` | 全部成立 | `condition[]` | [`work.logic`](#form-work.logic) |
 | <a name="field-any"></a>`any` | 任一成立 | `condition[]` | [`work.logic`](#form-work.logic) |
 | <a name="field-dimensions"></a>`dimensions` | 维度 | `dimension[]` | [`score`](#form-score)、[`search`](#form-search) |
+| <a name="field-scores"></a>`scores` | 向量读数 | `record` | [`work.slot`](#form-work.slot)、[`evolution.slot`](#form-evolution.slot) |
 | <a name="field-profile"></a>`profile` | 匹配目标 | `profile` | [`score`](#form-score)、[`search`](#form-search) |
 | <a name="field-comparison"></a>`comparison` | 比较规则 | `comparison` | [`score`](#form-score)、[`search`](#form-search) |
 | <a name="field-current"></a>`current` | 当前向量 | `record` | [`work.candidate`](#form-work.candidate)、[`score`](#form-score) |

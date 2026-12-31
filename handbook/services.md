@@ -147,6 +147,61 @@ try {
 
 `trigger` 与 `targets`、手填 `input.event` 互斥。按声明中的事件名或时钟引用定位，未命中返回 `skipped`。同一事件的自动触发和手动目标使用相同输入、相同依赖集合即可取同一回执。宿主通过 `run` 派发已确认的事件或时间变化，查看页面不会推动时钟。
 
+## 多维读数怎样驱动演化
+
+让东库的补货规则同时看两处库存。东库不超过 10 份且西库至少有 5 份时，给东库补 2 份。西库只提供依据，库存保持不变。
+
+下面是受信宿主的示例。从新的测试记录 `T/a` 开始，两列初值都是 10。宿主提供 `current`、`permit`，允许模块读两列、写东库、使用 `score`。
+
+```js
+const matrix = window.Tisya.matrix
+const stock = {owner:'MAP',check:Number.isSafeInteger}
+const service = matrix.openServices({
+  id:'restock',version:'1',current,permit,
+  parameters:{east:stock,west:stock},
+  bindings:{
+    east:{tableId:'T',recordId:'a',field:'left'},
+    west:{tableId:'T',recordId:'a',field:'right'}
+  },
+  modules:[{
+    id:'MAP',params:{local:'east',nearby:'west'},
+    slots:[{
+      id:'supply',field:'local',event:'arrival',
+      scores:{fit:{
+        dimensions:[
+          {id:'stock',label:'本库',min:0,max:100},
+          {id:'reserve',label:'邻库',min:0,max:100}
+        ],
+        profile:{stock:{max:10},reserve:{min:5}},
+        current:{本库:'local',邻库:'nearby'}
+      }},
+      when:{macro:'fit',compare:'gt',value:'0'},
+      steps:[{op:'add',value:'2'}]
+    }]
+  }]
+})
+try {
+  for (const intentRef of ['cargo1','cargo1','cargo2']) {
+    await service.run({intentRef,trigger:{event:'arrival'}})
+  }
+} finally {
+  service.close()
+}
+```
+
+首次到货，读数为 100，库存变为 12 和 10。重试同一事件只取回执。第二次到货时东库已经超过 10，得 0 分，因此没有再补货。临时的 `fit` 不进数据库、宏清单或正文。
+
+| 想做的事 | 声明和边界 |
+| --- | --- |
+| 在多个目标上使用 | 在模块开头用 `params` 绑定字段，`each` 选择目标。`scores` 每项沿用[评分工具](service-index.md#form-score)，把数值换成参数引用。每个槽最多 64 个临时读数，名字不得遮住模块别名或展开后使用的字段。 |
+| 比较两个对象 | 用 `comparison` 替换 `profile`，提供 `current` 和 `reference` 两组引用。可选 `similarity`、`difference` 或单轴的 `offset`，后者保留当前值减参照值的正负号。 |
+| 比较变化趋势 | 单轴 `trend` 的 `current` 为 `{at:'now',values:{stock:'qty'}}`。`reference` 提供至少两个同形的历史采样。时点也引用参数，顺序须严格递增。 |
+| 使用读数 | 在 `when`、步骤、上下限的公式和比较中引用。读数直接绑定获准字段，彼此不能互引。缺失与越界为未知。结算依赖未决的值时以 `EVOLUTION_VALUE` 中止整笔。 |
+| 追赶多个时点 | 每一步按该步开始时的量与时点取值。先算门槛所需的部分，门槛未通过就略过只供算式使用的读数。触发时钟接受已登记的名称、别名和正式键，同一订阅只进一次。 |
+| 检查执行次数 | `scores` 统计实际评分，`scoreHits` 统计复用。是否推进另看 `steps` 和 `applied`。诊断只保留计数和固定状态。 |
+
+[雾中声光联测](../tests/record-macro-delivery.test.js)使用[同一份样书](../examples/fog.worldbook.json)。第一轮，来客的声响从 10 增至 30，灯光从 35 增至 55。重开后重试，读数保持不变。下一轮只有灯光满足条件，升至 75。测试逐次核对批读、预览与模拟传输捕获的消息。这里由宿主派发已确认事件，导入样书或打开资料页不会自动运行演化。
+
 ## 一次工作里哪些东西可以共享
 
 | 范围 | 可共享 | 各自保留 |

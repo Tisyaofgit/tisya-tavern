@@ -1,6 +1,55 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createTagSpace} from '../engine/tag-space.mjs';
+import {compileTagGraph} from '../engine/tag-graph.mjs';
+import {createDimensions} from '../engine/dimensions.mjs';
+
+function measured(profiles){
+ const dimensions=createDimensions(['a','b'].map(id=>({id,label:id,min:0,max:100,aliases:[id.toUpperCase()]})));
+ const calls=[],graph=compileTagGraph({id:'trace',label:'轨迹',vertices:Object.keys(profiles)},{
+  resolveTag:k=>k,label:k=>k,resolveDimension:dimensions.resolve,clamp:dimensions.clamp,
+  profile(id){
+   const profile=dimensions.compile(profiles[id]);
+   return {ids:profile.ids,score(row){calls.push(id);return profile.score(row);}};
+  }
+ });
+ return {graph,calls};
+}
+
+test('256 time points retain every turn with three actual profile evaluations, scoped to one trace',()=>{
+ const {graph,calls}=measured({left:{a:{target:100,radius:100}},right:{b:{target:100,radius:100}}});
+ const base={A:10,b:20};
+ const history=Array.from({length:256},(_,at)=>({at,growth:{a:at%2*10,b:0}}));
+ const trip=graph.trace({base,history});
+ assert.equal(trip.frames.length,256);
+ assert.deepEqual(calls,['left','right','left']);
+ assert.deepEqual([trip.motion.left.turns,trip.motion.left.travel,trip.motion.right.travel],[254,2550,0]);
+ calls.length=0;
+ base.A=30;
+ delete history.at(-1).growth.a;
+ const next=graph.trace({base,history});
+ assert.equal(next.frames[0].result.vertices.left.current,30);
+ assert.equal(next.last.vertices.left,undefined);
+ assert.equal(next.motion.left,undefined);
+ assert.equal(next.last.vertices.right.current,20);
+ assert.equal(trip.last.vertices.left.current,20);
+ assert.equal(calls.filter(k=>k==='right').length,1);
+});
+
+test('equivalent base, current and observer readings reuse only the same profile and complete inputs',()=>{
+ const {graph,calls}=measured({rise:{a:{target:100,radius:100}},fall:{a:{target:0,radius:100}},
+  both:{a:{target:100,radius:100},b:{target:100,radius:100}}});
+ const base={a:80,b:20},growth={a:20,b:0};
+ const {vertices}=graph.score({base,growth,offset:{A:-20}});
+ assert.deepEqual(calls,['rise','rise','fall','fall','both','both']);
+ assert.deepEqual([vertices.rise.current,vertices.rise.effective,vertices.fall.effective],[100,80,20]);
+ calls.length=0;
+ const trip=graph.trace({base,history:[{at:1,growth},{at:2,growth:{A:20,b:20}},
+  {at:3,growth:{a:30,b:0}},{at:4,growth:{a:20}}]});
+ assert.deepEqual(trip.frames.map(f=>f.result.vertices.both?.current),[60,70,60,undefined]);
+ assert.equal(calls.filter(k=>k==='rise').length,2);
+ assert.equal(calls.filter(k=>k==='fall').length,2);
+});
 
 test('six directions preserve names, scale and ordered changes in all three representations',t=>{
  const inputs=[

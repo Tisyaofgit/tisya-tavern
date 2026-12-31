@@ -58,34 +58,35 @@ function slope(current,history,{id,domain}){
 
 // Ask for opaque keys first. Never load a candidate's readings before the
 // caller explicitly grants access. Retain neither operands nor past results.
-function searchable(plan){
- function search(keys,options){
-  const valid=ok=>check(ok,'DIMENSION_SEARCH');
-  valid(Array.isArray(keys)&&keys.length<=4096&&shape(options,['allow','read','min','max','order','topK']));
-  const {allow,read,order='desc',topK=4096}=options;
-  // Zero is a useful signed offset or exact distance. For a tag profile
-  // it also means the hard filter failed. Include it only by explicit opt-in.
-  const min=Object.hasOwn(options,'min')?options.min:plan.mode?-Number.MAX_VALUE:Number.MIN_VALUE;
-  const max=Object.hasOwn(options,'max')?options.max:Number.MAX_VALUE;
-  valid(typeof allow==='function'&&typeof read==='function'&&finite(min)&&finite(max)&&min<=max);
-  valid((order==='asc'||order==='desc')&&Number.isInteger(topK)&&topK>=1&&topK<=4096);
-  const unique=new Set(),matches=[];
-  for(let i=0;i<keys.length;i++){
-   const key=data(keys,i);
-   valid(name(key));
-   unique.add(key);
-  }
-  for(const key of unique){
-   if(allow(key)!==true)continue;
-   const pair=read(key,plan.ids);
-   if(!record(pair))continue;
-   const score=plan.score(data(pair,'current'),plan.mode?data(pair,'reference'):undefined);
-   if(inside(score,min,max))matches.push({key,score});
-  }
-  // Stable sort preserves the caller's precedence among ties.
-  matches.sort(order==='asc'?(a,b)=>a.score-b.score:(a,b)=>b.score-a.score);
-  return matches.slice(0,topK);
+export function searchDimensions(plan,keys,options,evaluate=plan.score){
+ const valid=ok=>check(ok,'DIMENSION_SEARCH');
+ valid(Array.isArray(keys)&&keys.length<=4096&&shape(options,['allow','read','min','max','order','topK']));
+ const {allow,read,order='desc',topK=4096}=options;
+ // Zero is a useful signed offset or exact distance. For a tag profile
+ // it also means the hard filter failed. Include it only by explicit opt-in.
+ const min=Object.hasOwn(options,'min')?options.min:plan.mode?-Number.MAX_VALUE:Number.MIN_VALUE;
+ const max=Object.hasOwn(options,'max')?options.max:Number.MAX_VALUE;
+ valid(typeof allow==='function'&&typeof read==='function'&&finite(min)&&finite(max)&&min<=max);
+ valid((order==='asc'||order==='desc')&&Number.isInteger(topK)&&topK>=1&&topK<=4096);
+ const unique=new Set(),matches=[];
+ for(let i=0;i<keys.length;i++){
+  const key=data(keys,i);
+  valid(name(key));
+  unique.add(key);
  }
+ for(const key of unique){
+  if(allow(key)!==true)continue;
+  const pair=read(key,plan.ids);
+  if(!record(pair))continue;
+  const score=evaluate(data(pair,'current'),plan.mode?data(pair,'reference'):undefined);
+  if(inside(score,min,max))matches.push({key,score});
+ }
+ // Stable sort preserves the caller's precedence among ties.
+ matches.sort(order==='asc'?(a,b)=>a.score-b.score:(a,b)=>b.score-a.score);
+ return matches.slice(0,topK);
+}
+function searchable(plan){
+ const search=(keys,options)=>searchDimensions(plan,keys,options);
  return Object.freeze({...plan,search});
 }
 
@@ -98,6 +99,21 @@ function normalizeWeights(rules){
   total+=rule.weight;
  }
  return total;
+}
+
+// Both book macros and registered services bind exactly the axes the rule
+// needs. Resolve aliases first, before asking the owner for a field.
+export function bindDimensionFields(ids,fields,resolve,input,validate=check){
+ validate(record(fields));
+ const bindings=new Map();
+ for(const key of Reflect.ownKeys(fields)){
+  const field=Object.getOwnPropertyDescriptor(fields,key);
+  const id=typeof key==='string'&&resolve(key);
+  validate(field.enumerable&&Object.hasOwn(field,'value')&&ids.includes(id)&&!bindings.has(id));
+  bindings.set(id,input(field.value));
+ }
+ validate(bindings.size===ids.length);
+ return bindings;
 }
 
 export function createDimensions(defs=[]){

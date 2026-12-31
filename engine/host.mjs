@@ -2142,7 +2142,7 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
  // belongs to the occurrence, never to the current balance or last writer.
  const programs=new Set(),durations=new Set(),queries=new Set(),termCounts={resolved:0,failed:0,merged:0},drawStats={drawn:0,reused:0,pending:0,failed:0};
  const workStats={runs:0,replays:0,rejected:0,committed:0,unknown:0,peak:0,started:0,skipped:0,proposals:0,fields:0,records:0,
-  waves:0,merged:0,calls:0,computed:0,shared:0,graphs:0,evaluated:0,evaluationHits:0,timeouts:0,steps:0,applied:0,acquired:0,entered:0,left:0};
+  waves:0,merged:0,calls:0,computed:0,shared:0,graphs:0,evaluated:0,evaluationHits:0,scores:0,scoreHits:0,timeouts:0,steps:0,applied:0,acquired:0,entered:0,left:0};
  let serviceStage='empty',servicePending=0;
  // A vocabulary is already restricted to its owner's domain, point in
  // history, and purpose. Labels never become database coordinates.
@@ -2249,7 +2249,7 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
   standalone.push(...(plan?.tasks??[]));
   const signature=expanded||refs.length?digest([plan?.signature??null,expanded?.signature??null,refs]):plan?.signature??null;
   return bindNamedWork({...config,tools,parameters:bound,tasks:[...standalone,...(expanded?.tasks??[])]},
-   {tasks:plan?.tasks??[],groups,signature,route:plan?.route});
+   {tasks:plan?.tasks??[],groups,signature,route:plan?.route,clocks:new Set(slots.filter(s=>s.clock).map(s=>s.clock.at))});
  }
  function openWork(config){return bindNamedWork(config);}
  function bindNamedWork(config,services){
@@ -2264,7 +2264,7 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
    for(const name of task[role])sources[mode].add(name);
   }
   for(const mode of Object.keys(sources))sources[mode]=namesFor(terms,[...sources[mode]],mode,within);
-  const slotSet=new Set(services?.tasks),slotNames=new Map();
+  const slotSet=new Set(services?.tasks),slotNames=new Map(),clockRefs=new Map();
   const tasks=config.tasks.map(t=>{
    const fields={};
    for(const [key,mode] of Object.entries(modes)){
@@ -2272,8 +2272,14 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
     const mapped=fields[key]=namesFor(terms,t[key],mode,within,sources[mode]);
     if(key==='writes'||key==='settles')workContract.check(mapped.unique.length===t[key].length,'WORK_DUPLICATE_BINDING');
     if(slotSet.has(t))for(const [alias,key] of mapped.keys){
-     // Two logical clocks cannot be folded into the same cursor or value.
-     workContract.check(!slotNames.has(key)||slotNames.get(key)===alias,'WORK_DUPLICATE_BINDING');
+     // A read-only clock may have several spellings. A cursor or an
+     // output must still own a separate coordinate, even through aliases.
+     if(services.clocks.has(alias)){
+      workContract.check(!slotNames.has(key),'WORK_DUPLICATE_BINDING');
+      oncePerKey(clockRefs,key,()=>new Set()).add(alias);
+      continue;
+     }
+     workContract.check(!clockRefs.has(key)&&(!slotNames.has(key)||slotNames.get(key)===alias),'WORK_DUPLICATE_BINDING');
      slotNames.set(key,alias);
     }
    }
@@ -2296,6 +2302,30 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
      return {...result,changes};
     }};
   });
+  if(clockRefs.size){
+   // Route before opening the database. Only clocks bound and verified
+   // above can be selected, never an arbitrary field in the vocabulary.
+   const route=services.route;
+   function references(names){
+    const ids=new Set();
+    for(const name of names){
+     let id=sources.read.keys.get(name);
+     if(!id){
+      try{id=terms.requireId(name,within,'read');}
+      catch(error){if(error?.code!=='TERM_UNAVAILABLE')throw error;}
+     }
+     if(clockRefs.has(name)){
+      workContract.check(!id||id===name,'TERM_AMBIGUOUS');
+      id=name;
+     }
+     if(clockRefs.has(id))ids.add(id);
+    }
+    const refs=new Set();
+    for(const id of ids)for(const ref of clockRefs.get(id))refs.add(ref);
+    return refs;
+   }
+   services={...services,route:trigger=>route(trigger,references)};
+  }
   // Revalidate all names at the authorization barriers, never per pair of
   // tasks. Inside the graph, priority and dependencies use canonical keys.
   return bindProgram({...config,tasks},null,()=>{sources.read.verify();sources.write.verify();},null,null,null,services);
@@ -2353,7 +2383,7 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
    if(row.stage==='replay')workStats.replays++;
    if(row.stage==='committed')workStats.committed++;
    workStats.peak=Math.max(workStats.peak,row.peak);
-   for(const key of ['started','skipped','unknown','proposals','fields','records','waves','merged','calls','computed','shared','graphs','evaluated','evaluationHits','timeouts'])workStats[key]+=row[key];
+   for(const key of ['started','skipped','unknown','proposals','fields','records','waves','merged','calls','computed','shared','graphs','evaluated','evaluationHits','scores','scoreHits','timeouts'])workStats[key]+=row[key];
   }
   async function open({intentRef,input,keys,admitted}){
    const claims=[...new Map(admitted.flatMap(k=>grants.get(k)).map(g=>[JSON.stringify(g),g])).values()];
